@@ -1,0 +1,35 @@
+// Icônes du système de design Boussole : trait 1,8 px, 24 × 24, couleur du texte.
+// Généré depuis bundle.js ; garder les deux en phase.
+export const ICONES = {
+  aujourdhui: "<circle cx=\"12\" cy=\"12\" r=\"8.6\"/><path d=\"M15.4 8.6l-1.9 4.9-4.9 1.9 1.9-4.9z\"/>",
+  ensemble: "<rect x=\"3.8\" y=\"3.8\" width=\"7\" height=\"7\" rx=\"1.6\"/><rect x=\"13.2\" y=\"3.8\" width=\"7\" height=\"7\" rx=\"1.6\"/><rect x=\"3.8\" y=\"13.2\" width=\"7\" height=\"7\" rx=\"1.6\"/><rect x=\"13.2\" y=\"13.2\" width=\"7\" height=\"7\" rx=\"1.6\"/>",
+  transactions: "<path d=\"M8.5 6.5h11M8.5 12h11M8.5 17.5h11\"/><circle cx=\"4.8\" cy=\"6.5\" r=\"1.1\"/><circle cx=\"4.8\" cy=\"12\" r=\"1.1\"/><circle cx=\"4.8\" cy=\"17.5\" r=\"1.1\"/>",
+  analyses: "<path d=\"M4 20h16\"/><rect x=\"5.5\" y=\"11\" width=\"3.4\" height=\"6.5\" rx=\"1\"/><rect x=\"10.3\" y=\"5\" width=\"3.4\" height=\"12.5\" rx=\"1\"/><rect x=\"15.1\" y=\"8.5\" width=\"3.4\" height=\"9\" rx=\"1\"/>",
+  patrimoine: "<path d=\"M4 18.5l5-5.5 3.5 3L20 7.5\"/><path d=\"M15.2 7.5H20v4.8\"/>",
+  simuler: "<path d=\"M4 7h9M18 7h2M4 17h3M11 17h9\"/><circle cx=\"15.5\" cy=\"7\" r=\"2.3\"/><circle cx=\"8.5\" cy=\"17\" r=\"2.3\"/>",
+  deposer: "<path d=\"M12 15V4.5M7.6 8.6L12 4.2l4.4 4.4\"/><path d=\"M4.5 14v4.4c0 .9.7 1.6 1.6 1.6h11.8c.9 0 1.6-.7 1.6-1.6V14\"/>",
+  plus: "<circle cx=\"5.5\" cy=\"12\" r=\"1.2\"/><circle cx=\"12\" cy=\"12\" r=\"1.2\"/><circle cx=\"18.5\" cy=\"12\" r=\"1.2\"/>",
+  check: "<path d=\"M5 12.6l4.4 4.4L19 7.4\"/>",
+  alerte: "<path d=\"M12 4l8.6 15H3.4z\"/><path d=\"M12 10v4.2M12 16.9v.2\"/>",
+  bas: "<path d=\"M12 5v14M6.5 13.5L12 19l5.5-5.5\"/>",
+  haut: "<path d=\"M12 19V5M6.5 10.5L12 5l5.5 5.5\"/>",
+  egal: "<path d=\"M6 10h12M6 14h12\"/>",
+  horloge: "<circle cx=\"12\" cy=\"12\" r=\"8.4\"/><path d=\"M12 7.6V12l3 1.9\"/>",
+  environ: "<path d=\"M5 9.6c2.3-2 4.4-2 7 0s4.7 2 7 0M5 14.6c2.3-2 4.4-2 7 0s4.7 2 7 0\"/>",
+  exemple: "<rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"3\" stroke-dasharray=\"3 2.6\"/>",
+  fichier: "<path d=\"M7.2 3.6h6.9l4.2 4.2v11.6c0 .6-.5 1-1 1H7.2c-.6 0-1-.4-1-1V4.6c0-.6.4-1 1-1z\"/><path d=\"M14 3.8v4.3h4.2\"/>",
+  info: "<circle cx=\"12\" cy=\"12\" r=\"8.4\"/><path d=\"M12 11v5M12 7.9v.2\"/>",
+  fermer: "<path d=\"M6.5 6.5l11 11M17.5 6.5l-11 11\"/>",
+  chevron: "<path d=\"M9.5 6l6 6-6 6\"/>",
+  calendrier: "<rect x=\"4\" y=\"5.6\" width=\"16\" height=\"14\" rx=\"2\"/><path d=\"M4 10.2h16M8.4 3.6v4M15.6 3.6v4\"/>",
+  partage: "<circle cx=\"17.5\" cy=\"6\" r=\"2.4\"/><circle cx=\"6.5\" cy=\"12\" r=\"2.4\"/><circle cx=\"17.5\" cy=\"18\" r=\"2.4\"/><path d=\"M8.6 10.8l6.8-3.6M8.6 13.2l6.8 3.6\"/>",
+  horsligne: "<path d=\"M3.5 3.5l17 17\"/><path d=\"M8.4 8.5A4.9 4.9 0 0 0 6.6 18H17\"/><path d=\"M10.8 6.2A5.6 5.6 0 0 1 18 11.2a3.4 3.4 0 0 1 2.2 5.4\"/>",
+  vide: "<path d=\"M4 13.2l2.6-7.4h10.8l2.6 7.4v5.2c0 .6-.4 1-1 1H5c-.6 0-1-.4-1-1z\"/><path d=\"M4 13.2h4.4l1.2 2.2h4.8l1.2-2.2H20\"/>",
+  rafraichir: "<path d=\"M19.4 12a7.4 7.4 0 1 1-2.2-5.2\"/><path d=\"M19.6 4.4v4.4h-4.4\"/>",
+  cadenas: "<rect x=\"5\" y=\"10.5\" width=\"14\" height=\"9.5\" rx=\"2\"/><path d=\"M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5\"/>",
+  reglages: "<path d=\"M4 6.5h16M4 12h16M4 17.5h16\"/><circle cx=\"9\" cy=\"6.5\" r=\"1.9\" fill=\"var(--surface)\"/><circle cx=\"15\" cy=\"12\" r=\"1.9\" fill=\"var(--surface)\"/><circle cx=\"8\" cy=\"17.5\" r=\"1.9\" fill=\"var(--surface)\"/>",
+  retour: "<path d=\"M15 6l-6 6 6 6\"/>",
+  lune: "<path d=\"M19.5 14.2A7.6 7.6 0 0 1 9.8 4.5a7.6 7.6 0 1 0 9.7 9.7z\"/>",
+} as const
+
+export type NomIcone = keyof typeof ICONES

@@ -1,0 +1,37 @@
+# Boussole en local sur le portable, sans Tailscale ni Home Assistant.
+#   docker compose up --build            → http://localhost:3000 (vos données, dans le volume boussole-donnees)
+#   docker compose --profile demo up     → http://localhost:3001 (famille fictive, base séparée)
+# L'app n'est publiée que sur 127.0.0.1 du portable : personne d'autre sur le réseau ne la voit.
+services:
+  boussole:
+    build: .
+    image: boussole:local
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      HOSTNAME: 0.0.0.0 # dans le conteneur ; le port n'est ouvert que sur 127.0.0.1 du portable
+      BOUSSOLE_IDENTITE: dev # aucun en-tête Tailscale lu : chaque requête est faite au nom de BOUSSOLE_DEV_USER
+      BOUSSOLE_DEV_USER: houssein
+      TZ: America/Toronto
+    volumes:
+      - boussole-donnees:/data
+    restart: unless-stopped
+
+  demo:
+    profiles: ["demo"]
+    image: boussole:local
+    build: .
+    ports:
+      - "127.0.0.1:3001:3000"
+    environment:
+      HOSTNAME: 0.0.0.0
+      BOUSSOLE_IDENTITE: dev
+      BOUSSOLE_DEV_USER: houssein
+      BOUSSOLE_DEMO: "1"
+      TZ: America/Toronto
+    volumes:
+      - boussole-demo:/data
+
+volumes:
+  boussole-donnees:
+  boussole-demo:

@@ -1,0 +1,179 @@
+import { Icone, Retour, Tete } from '@/components/ui'
+import { biens, categories, comptes, dernierSolde, membres } from '@/lib/requetes'
+import { dateCourte, montant } from '@/lib/format'
+import { enregistrerBien, enregistrerCategorie, enregistrerCompte, enregistrerMembre } from '../actions'
+import { Message } from '../Message'
+
+const TYPES: Record<string, string> = {
+  cheques: 'Chèques', carte: 'Carte de crédit', marge: 'Marge de crédit', hypotheque: 'Hypothèque', pret: 'Prêt',
+  cri: 'CRI', reer: 'REER', reee: 'REEE', celi: 'CELI', courtage: 'Courtage', rente: 'Rente',
+}
+const DETTES = ['marge', 'hypotheque', 'pret', 'carte']
+const pct = (v: number | null | undefined) => (v == null ? '' : String(v).replace('.', ','))
+const dollars = (c: number | null | undefined) => (c == null ? '' : (c / 100).toFixed(2).replace('.', ','))
+
+type Ligne = ReturnType<typeof comptes>[number]
+
+function FormCompte({ r, mbs, bs }: { r?: Ligne; mbs: ReturnType<typeof membres>; bs: ReturnType<typeof biens> }) {
+  const c = r?.c
+  const d = r?.d
+  return (
+    <form action={enregistrerCompte} className="form">
+      <input type="hidden" name="id" value={c?.id ?? ''} />
+      <div className="duo">
+        <label className="champ"><span>Institution</span><input className="inp" name="institution" defaultValue={c?.institution} required /></label>
+        <label className="champ"><span>Nom</span><input className="inp" name="nom" defaultValue={c?.nom} required /></label>
+      </div>
+      <div className="duo">
+        <label className="champ"><span>Type</span>
+          <select className="inp" name="type" defaultValue={c?.type ?? 'cheques'}>{Object.entries(TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+        </label>
+        <label className="champ"><span>4 derniers chiffres</span><input className="inp" name="derniers4" defaultValue={c?.derniers4 ?? ''} inputMode="numeric" maxLength={4} pattern="\d{4}" /></label>
+      </div>
+      <div className="duo">
+        <label className="champ"><span>Titulaire</span>
+          <select className="inp" name="titulaire" defaultValue={c?.titulaire ?? ''}><option value="">Commun</option>{mbs.map((m) => <option key={m.id} value={m.id}>{m.nom}</option>)}</select>
+        </label>
+        <label className="champ"><span>Bien</span>
+          <select className="inp" name="bienId" defaultValue={c?.bienId ?? ''}><option value="">Aucun</option>{bs.map((b) => <option key={b.id} value={b.id}>{b.nom}</option>)}</select>
+        </label>
+      </div>
+      <fieldset className="form" style={{ border: 0, padding: 0, margin: 0 }}>
+        <legend className="note b-muted" style={{ marginBottom: 6 }}>Si c’est une dette (marge, hypothèque, prêt, carte)</legend>
+        <div className="duo">
+          <label className="champ"><span>Taux (%)</span><input className="inp" name="taux" defaultValue={pct(d?.taux)} inputMode="decimal" /></label>
+          <label className="champ"><span>Paiement ($)</span><input className="inp" name="paiementCents" defaultValue={dollars(d?.paiementCents)} inputMode="decimal" /></label>
+        </div>
+        <label className="champ"><span>Fin du terme</span><input className="inp" type="date" name="finTerme" defaultValue={d?.finTerme ?? ''} /></label>
+      </fieldset>
+      <label className="corps" style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input type="checkbox" name="releveAttendu" defaultChecked={c?.releveAttendu ?? true} /> Un relevé est attendu chaque mois</label>
+      <label className="corps" style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input type="checkbox" name="actif" defaultChecked={c?.actif ?? true} /> Compte actif</label>
+      <div className="b-actions"><button className="b-btn b-btn--pri" type="submit">{c ? 'Enregistrer' : 'Ajouter le compte'}</button></div>
+    </form>
+  )
+}
+
+export default async function Comptes({ searchParams }: { searchParams: Promise<{ ok?: string; erreur?: string }> }) {
+  const sp = await searchParams
+  const cs = comptes()
+  const mbs = membres()
+  const bs = biens()
+  const cats = categories()
+  const GROUPES: [string, (n: string) => boolean][] = [
+    ['Dépenses', (n) => n === 'depense' || n === 'interets'],
+    ['Revenus', (n) => n === 'revenu'],
+    ['Ni revenu ni dépense', (n) => n === 'transfert' || n === 'capital' || n === 'epargne'],
+  ]
+  return (
+    <>
+      <Retour href="/reglages" libelle="Réglages" />
+      <Tete titre={cs.length ? `${cs.length} comptes, ${bs.length} biens, ${cats.length} catégories` : 'Ajoutez vos comptes, ou laissez le dépôt les créer'} contexte="Chaque changement est inscrit au journal et peut être annulé dans Réglages › Système." />
+      <Message {...sp} />
+
+      <h2 className="titre-section sec-h">Comptes</h2>
+      <div className="stack">
+        {cs.map((r) => {
+          const s = dernierSolde(r.c.id)
+          return (
+            <details key={r.c.id} className="edit">
+              <summary className="more">
+                <span>
+                  <span className="note b-muted" style={{ display: 'block' }}>{r.c.institution} · {TYPES[r.c.type]}{r.c.derniers4 ? ` ·· ${r.c.derniers4}` : ''}{r.c.actif ? '' : ' · inactif'}</span>
+                  <span className="titre-carte" style={{ display: 'block' }}>{r.c.nom}</span>
+                  <span className="note b-muted" style={{ display: 'block' }}>
+                    {s ? `Solde ${montant(s.soldeCents, { decimales: true })} au ${dateCourte(s.date)}` : 'Aucun solde'} · {r.nbOps} opération(s)
+                    {DETTES.includes(r.c.type) && r.d?.taux != null ? ` · ${pct(r.d.taux)} %` : ''}
+                  </span>
+                </span>
+                <Icone nom="chevron" />
+              </summary>
+              <div className="in"><FormCompte r={r} mbs={mbs} bs={bs} /></div>
+            </details>
+          )
+        })}
+        <details className="edit">
+          <summary className="more"><span className="titre-carte">Ajouter un compte</span><Icone nom="chevron" /></summary>
+          <div className="in"><FormCompte mbs={mbs} bs={bs} /></div>
+        </details>
+      </div>
+
+      <h2 className="titre-section sec-h">Biens</h2>
+      <div className="stack">
+        {bs.map((b) => (
+          <details key={b.id} className="edit">
+            <summary className="more">
+              <span>
+                <span className="titre-carte" style={{ display: 'block' }}>{b.nom}</span>
+                <span className="note b-muted" style={{ display: 'block' }}>
+                  {b.proRataLocatif ? `Part louée ${pct(b.proRataLocatif / 100)} %` : 'Aucune part louée'}
+                  {b.coutFiscal != null ? ` · coût fiscal ${montant(b.coutFiscal)}` : ''}
+                </span>
+              </span>
+              <Icone nom="chevron" />
+            </summary>
+            <div className="in">
+              <form action={enregistrerBien} className="form">
+                <input type="hidden" name="id" value={b.id} />
+                <label className="champ"><span>Nom</span><input className="inp" name="nom" defaultValue={b.nom} required /></label>
+                <div className="duo">
+                  <label className="champ"><span>Part louée des frais communs (%)</span><input className="inp" name="proRataLocatif" defaultValue={pct(b.proRataLocatif / 100)} inputMode="decimal" /></label>
+                  <label className="champ"><span>Usage locatif (%)</span><input className="inp" name="usageLocatifPct" defaultValue={pct(b.usageLocatifPct)} inputMode="decimal" /></label>
+                </div>
+                <label className="champ"><span>Coût fiscal, achat et rénovations ($)</span><input className="inp" name="coutFiscal" defaultValue={dollars(b.coutFiscal)} inputMode="decimal" /></label>
+                <div className="b-actions"><button className="b-btn b-btn--pri" type="submit">Enregistrer</button></div>
+              </form>
+            </div>
+          </details>
+        ))}
+      </div>
+
+      <h2 className="titre-section sec-h">Catégories</h2>
+      {GROUPES.map(([g, f]) => (
+        <div key={g} style={{ marginBottom: 12 }}>
+          <p className="note b-muted" style={{ margin: '0 0 6px' }}>{g}</p>
+          <div className="stack">
+            {cats.filter((c) => f(c.nature)).map((c) => (
+              <details key={c.id} className="edit">
+                <summary className="more">
+                  <span>
+                    <span className="titre-carte" style={{ display: 'block' }}>{c.nom}</span>
+                    {c.description && <span className="note b-muted" style={{ display: 'block' }}>{c.description}</span>}
+                  </span>
+                  <Icone nom="chevron" />
+                </summary>
+                <div className="in">
+                  <form action={enregistrerCategorie} className="form">
+                    <input type="hidden" name="id" value={c.id} />
+                    <label className="champ"><span>Nom</span><input className="inp" name="nom" defaultValue={c.nom} required /></label>
+                    <label className="champ"><span>Description</span><input className="inp" name="description" defaultValue={c.description ?? ''} /></label>
+                    <div className="b-actions"><button className="b-btn b-btn--pri" type="submit">Enregistrer</button></div>
+                  </form>
+                </div>
+              </details>
+            ))}
+          </div>
+        </div>
+      ))}
+
+      <h2 className="titre-section sec-h">Membres</h2>
+      <div className="stack">
+        {mbs.map((m) => (
+          <form key={m.id} action={enregistrerMembre} className="b-card form">
+            <input type="hidden" name="id" value={m.id} />
+            <div>
+              <span className="titre-carte">{m.nom}</span>
+              <span className="note b-muted" style={{ display: 'block' }}>{m.actif ? 'Actif' : 'Pas encore activé : l’accès s’ouvrira à la fin des essais.'}</span>
+            </div>
+            <div className="duo">
+              <label className="champ"><span>Thème</span>
+                <select className="inp" name="theme" defaultValue={m.theme}><option value="auto">Auto</option><option value="clair">Clair</option><option value="sombre">Sombre</option></select>
+              </label>
+              <label className="corps" style={{ display: 'flex', gap: 8, alignItems: 'center', paddingTop: 22 }}><input type="checkbox" name="actif" defaultChecked={m.actif} /> Actif</label>
+            </div>
+            <div className="b-actions"><button className="b-btn b-btn--sec" type="submit">Enregistrer</button></div>
+          </form>
+        ))}
+      </div>
+    </>
+  )
+}

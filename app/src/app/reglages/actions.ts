@@ -1,0 +1,141 @@
+'use server'
+// Écritures des Réglages. Chacune : identité → validation → journal (donc annulable).
+import { redirect } from 'next/navigation'
+import { revalidatePath } from 'next/cache'
+import { z } from 'zod'
+import { bd } from '@/lib/db'
+import { dette, TYPES_COMPTE } from '@/lib/db/schema'
+import { eq } from 'drizzle-orm'
+import { idMembreCourant } from '@/lib/identite'
+import { annuler, creer, ErreurJournal, modifier } from '@/lib/journal'
+
+async function qui(): Promise<string> {
+  const id = await idMembreCourant()
+  if (!id) throw new Error('Membre non reconnu.')
+  return id
+}
+
+function retour(chemin: string, o: { ok?: string; erreur?: string }): never {
+  revalidatePath('/', 'layout')
+  const q = new URLSearchParams(o as Record<string, string>).toString()
+  redirect(`${chemin}?${q}`)
+}
+
+const texte = z.string().trim()
+const optionnel = z.string().trim().transform((v) => (v === '' ? null : v))
+const coche = z.union([z.literal('on'), z.literal('')]).transform((v) => v === 'on')
+/** « 1 697,40 » ou « 1697.40 » → 169740 cents ; vide → null. */
+const dollars = z
+  .string()
+  .trim()
+  .transform((v, ctx) => {
+    if (v === '') return null
+    const n = Number(v.replace(/[\s  $]/g, '').replace(',', '.'))
+    if (!Number.isFinite(n)) {
+      ctx.addIssue({ code: 'custom', message: `Montant illisible : « ${v} »` })
+      return z.NEVER
+    }
+    return Math.round(n * 100)
+  })
+const pourcent = z
+  .string()
+  .trim()
+  .transform((v, ctx) => {
+    if (v === '') return null
+    const n = Number(v.replace(',', '.').replace('%', ''))
+    if (!Number.isFinite(n) || n < 0 || n > 100) {
+      ctx.addIssue({ code: 'custom', message: `Pourcentage illisible : « ${v} »` })
+      return z.NEVER
+    }
+    return n
+  })
+
+const SchemaCompte = z.object({
+  id: optionnel,
+  institution: texte.min(1, 'L’institution est requise.'),
+  nom: texte.min(1, 'Le nom est requis.'),
+  type: z.enum(TYPES_COMPTE),
+  titulaire: optionnel,
+  derniers4: z.string().trim().regex(/^(\d{4})?$/, 'Les 4 derniers chiffres seulement.').transform((v) => v || null),
+  bienId: optionnel,
+  releveAttendu: coche,
+  actif: coche,
+  taux: pourcent,
+  paiementCents: dollars,
+  finTerme: optionnel,
+})
+
+const DETTES = ['marge', 'hypotheque', 'pret', 'carte']
+
+function lireForm<T extends z.ZodObject<z.ZodRawShape>>(schema: T, f: FormData): z.infer<T> | string {
+  // Un champ absent du formulaire (case décochée, champ masqué) vaut « ».
+  const brut = Object.fromEntries(Object.keys(schema.shape).map((k) => [k, f.get(k) ?? '']))
+  const r = schema.safeParse(brut)
+  return r.success ? r.data : r.error.issues.map((i) => i.message).join(' ')
+}
+
+export async function enregistrerCompte(f: FormData) {
+  const q = await qui()
+  const v = lireForm(SchemaCompte, f)
+  if (typeof v === 'string') retour('/reglages/comptes', { erreur: v })
+  const { id, taux, paiementCents, finTerme, ...c } = v
+  const base = bd()
+  try {
+    let compteId = id
+    if (!compteId) {
+      compteId = `c-${crypto.randomUUID().slice(0, 8)}`
+      creer(base, 'compte', { id: compteId, ...c }, q, `Compte ajouté : ${c.nom}`)
+    } else modifier(base, 'compte', compteId, c, q, `Compte modifié : ${c.nom}`)
+    if (DETTES.includes(c.type) && (taux !== null || paiementCents !== null || finTerme !== null)) {
+      const existe = base.select().from(dette).where(eq(dette.compteId, compteId)).get()
+      const d = { taux, paiementCents, finTerme }
+      if (existe) modifier(base, 'dette', compteId, d, q, `Conditions de la dette modifiées : ${c.nom}`)
+      else creer(base, 'dette', { compteId, ...d }, q, `Conditions de la dette ajoutées : ${c.nom}`)
+    }
+  } catch (e) {
+    retour('/reglages/comptes', { erreur: e instanceof Error ? e.message : String(e) })
+  }
+  retour('/reglages/comptes', { ok: id ? `« ${c.nom} » est à jour.` : `« ${c.nom} » est ajouté.` })
+}
+
+const SchemaBien = z.object({ id: texte, nom: texte.min(1), proRataLocatif: pourcent, usageLocatifPct: pourcent, coutFiscal: dollars })
+
+export async function enregistrerBien(f: FormData) {
+  const q = await qui()
+  const v = lireForm(SchemaBien, f)
+  if (typeof v === 'string') retour('/reglages/comptes', { erreur: v })
+  modifier(bd(), 'bien', v.id, { nom: v.nom, proRataLocatif: Math.round((v.proRataLocatif ?? 0) * 100), usageLocatifPct: Math.round(v.usageLocatifPct ?? 0), coutFiscal: v.coutFiscal }, q, `Bien modifié : ${v.nom}`)
+  retour('/reglages/comptes', { ok: `« ${v.nom} » est à jour.` })
+}
+
+const SchemaCategorie = z.object({ id: texte, nom: texte.min(1, 'Le nom est requis.'), description: optionnel })
+
+export async function enregistrerCategorie(f: FormData) {
+  const q = await qui()
+  const v = lireForm(SchemaCategorie, f)
+  if (typeof v === 'string') retour('/reglages/comptes', { erreur: v })
+  modifier(bd(), 'categorie', v.id, { nom: v.nom, description: v.description }, q, `Catégorie modifiée : ${v.nom}`)
+  retour('/reglages/comptes', { ok: `« ${v.nom} » est à jour.` })
+}
+
+const SchemaMembre = z.object({ id: texte, theme: z.enum(['auto', 'clair', 'sombre']), actif: coche })
+
+export async function enregistrerMembre(f: FormData) {
+  const q = await qui()
+  const v = lireForm(SchemaMembre, f)
+  if (typeof v === 'string') retour('/reglages/comptes', { erreur: v })
+  if (v.id === q && !v.actif) retour('/reglages/comptes', { erreur: 'Vous ne pouvez pas vous désactiver vous-même.' })
+  modifier(bd(), 'membre', v.id, { theme: v.theme, actif: v.actif }, q, `Membre modifié : ${v.id}`)
+  retour('/reglages/comptes', { ok: 'Membre à jour.' })
+}
+
+export async function annulerModification(f: FormData) {
+  const q = await qui()
+  const id = Number(f.get('journalId'))
+  try {
+    annuler(bd(), id, q)
+  } catch (e) {
+    retour('/reglages/systeme', { erreur: e instanceof ErreurJournal ? e.message : 'Annulation impossible.' })
+  }
+  retour('/reglages/systeme', { ok: 'Modification annulée.' })
+}

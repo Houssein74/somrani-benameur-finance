@@ -1,0 +1,185 @@
+// Schéma SQLite de Boussole (étape 1 : fondations).
+// Montants en cents (entiers), dates ISO (texte), identifiants texte.
+// Toute modification d'une donnée de la famille passe par le journal (src/lib/journal.ts).
+import { sqliteTable, text, integer, real, primaryKey, index } from 'drizzle-orm/sqlite-core'
+
+export const membre = sqliteTable('membre', {
+  id: text('id').primaryKey(), // « houssein », « ferdaous »
+  nom: text('nom').notNull(),
+  // Login Tailscale : jamais dans le code ni dans le dépôt, il vient de la variable MEMBRES.
+  theme: text('theme', { enum: ['auto', 'clair', 'sombre'] }).notNull().default('auto'),
+  actif: integer('actif', { mode: 'boolean' }).notNull().default(false),
+})
+
+export const bien = sqliteTable('bien', {
+  id: text('id').primaryKey(), // « maison », « duplex », « chalet »
+  nom: text('nom').notNull(),
+  // Part locative appliquée aux frais communs (duplex : 1/3 = 3333 dix-millièmes).
+  proRataLocatif: integer('pro_rata_locatif').notNull().default(0),
+  usageLocatifPct: integer('usage_locatif_pct').notNull().default(0),
+  // Coût fiscal (achat + rénovations), en cents ; sert au simulateur.
+  coutFiscal: integer('cout_fiscal'),
+  actif: integer('actif', { mode: 'boolean' }).notNull().default(true),
+})
+
+export const TYPES_COMPTE = ['cheques', 'carte', 'marge', 'hypotheque', 'pret', 'cri', 'reer', 'reee', 'celi', 'courtage', 'rente'] as const
+
+export const compte = sqliteTable('compte', {
+  id: text('id').primaryKey(),
+  institution: text('institution').notNull(),
+  nom: text('nom').notNull(),
+  type: text('type', { enum: TYPES_COMPTE }).notNull(),
+  titulaire: text('titulaire').references(() => membre.id), // null = conjoint
+  derniers4: text('derniers_4'),
+  devise: text('devise').notNull().default('CAD'),
+  bienId: text('bien_id').references(() => bien.id),
+  jourCycle: integer('jour_cycle'),
+  releveAttendu: integer('releve_attendu', { mode: 'boolean' }).notNull().default(true),
+  actif: integer('actif', { mode: 'boolean' }).notNull().default(true),
+})
+
+export const dette = sqliteTable('dette', {
+  compteId: text('compte_id').primaryKey().references(() => compte.id),
+  taux: real('taux'), // en %, ex. 3.75
+  typeTaux: text('type_taux', { enum: ['fixe', 'variable'] }),
+  paiementCents: integer('paiement_cents'),
+  frequence: text('frequence', { enum: ['mensuel', 'aux_deux_semaines', 'hebdomadaire'] }),
+  finTerme: text('fin_terme'),
+  finAmortissement: text('fin_amortissement'),
+  limiteCents: integer('limite_cents'),
+})
+
+export const NATURES = ['depense', 'revenu', 'transfert', 'remboursement', 'capital', 'interets', 'epargne'] as const
+export type Nature = (typeof NATURES)[number]
+
+export const categorie = sqliteTable('categorie', {
+  id: text('id').primaryKey(),
+  nom: text('nom').notNull(),
+  groupe: text('groupe').notNull(),
+  nature: text('nature', { enum: NATURES }).notNull(),
+  description: text('description'),
+  ordre: integer('ordre').notNull().default(0),
+  actif: integer('actif', { mode: 'boolean' }).notNull().default(true),
+})
+
+export const marchand = sqliteTable('marchand', {
+  id: text('id').primaryKey(),
+  nom: text('nom').notNull(),
+  cleNormalisee: text('cle_normalisee').notNull().unique(),
+  categorieDefaut: text('categorie_defaut').references(() => categorie.id),
+})
+
+export const STATUTS_OPERATION = ['actif', 'remplace', 'exclu', 'en_attente_decision'] as const
+
+export const operation = sqliteTable(
+  'operation',
+  {
+    id: text('id').primaryKey(),
+    compteId: text('compte_id').notNull().references(() => compte.id),
+    documentId: text('document_id'),
+    rang: integer('rang'),
+    dateOperation: text('date_operation').notNull(),
+    dateInscription: text('date_inscription'),
+    montantCents: integer('montant_cents').notNull(), // négatif = sortie du compte
+    deviseOrigine: text('devise_origine'),
+    montantOrigineCents: integer('montant_origine_cents'),
+    descriptionMasquee: text('description_masquee').notNull(),
+    marchandId: text('marchand_id').references(() => marchand.id),
+    categorieId: text('categorie_id').references(() => categorie.id),
+    nature: text('nature', { enum: NATURES }),
+    bienId: text('bien_id').references(() => bien.id),
+    carte4: text('carte_4'),
+    statut: text('statut', { enum: STATUTS_OPERATION }).notNull().default('actif'),
+    prioriteSource: integer('priorite_source').notNull().default(0),
+    empreinte: text('empreinte'),
+    confiance: real('confiance'),
+    regleId: text('regle_id'),
+    groupeTransfert: text('groupe_transfert'),
+    parentId: text('parent_id'),
+    note: text('note'),
+    deposePar: text('depose_par').references(() => membre.id),
+  },
+  (t) => [index('operation_date').on(t.dateOperation), index('operation_compte').on(t.compteId)],
+)
+
+export const etiquette = sqliteTable('etiquette', {
+  id: text('id').primaryKey(),
+  nom: text('nom').notNull(),
+  fiscale: integer('fiscale', { mode: 'boolean' }).notNull().default(false),
+})
+
+export const operationEtiquette = sqliteTable(
+  'operation_etiquette',
+  {
+    operationId: text('operation_id').notNull().references(() => operation.id),
+    etiquetteId: text('etiquette_id').notNull().references(() => etiquette.id),
+  },
+  (t) => [primaryKey({ columns: [t.operationId, t.etiquetteId] })],
+)
+
+export const regle = sqliteTable('regle', {
+  id: text('id').primaryKey(),
+  condition: text('condition', { mode: 'json' }).notNull(),
+  action: text('action', { mode: 'json' }).notNull(),
+  priorite: integer('priorite').notNull().default(100),
+  origine: text('origine', { enum: ['vous', 'apprise', 'mcp'] }).notNull().default('vous'),
+  nbAppliquee: integer('nb_appliquee').notNull().default(0),
+  active: integer('active', { mode: 'boolean' }).notNull().default(true),
+})
+
+export const solde = sqliteTable(
+  'solde',
+  {
+    compteId: text('compte_id').notNull().references(() => compte.id),
+    date: text('date').notNull(),
+    soldeCents: integer('solde_cents').notNull(),
+    documentId: text('document_id'),
+  },
+  (t) => [primaryKey({ columns: [t.compteId, t.date] })],
+)
+
+export const evaluation = sqliteTable(
+  'evaluation',
+  {
+    bienId: text('bien_id').notNull().references(() => bien.id),
+    date: text('date').notNull(),
+    valeurCents: integer('valeur_cents').notNull(),
+    source: text('source', { enum: ['evaluation', 'estimation', 'role_municipal'] }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.bienId, t.date] })],
+)
+
+// Un scénario enregistré garde ses leviers ET ses hypothèses (décision du 4 déc.).
+export const scenario = sqliteTable('scenario', {
+  id: text('id').primaryKey(),
+  nom: text('nom').notNull(),
+  leviers: text('leviers', { mode: 'json' }).notNull(),
+  hypotheses: text('hypotheses', { mode: 'json' }).notNull(),
+  versionMoteur: text('version_moteur').notNull(),
+  resultats: text('resultats', { mode: 'json' }),
+  creePar: text('cree_par').references(() => membre.id),
+  creeLe: text('cree_le').notNull(),
+  epingle: integer('epingle', { mode: 'boolean' }).notNull().default(false),
+})
+
+export const parametre = sqliteTable('parametre', {
+  cle: text('cle').primaryKey(),
+  valeur: text('valeur', { mode: 'json' }).notNull(),
+})
+
+export const journal = sqliteTable(
+  'journal',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    quand: text('quand').notNull(),
+    qui: text('qui').notNull(), // id du membre, « mcp » ou « systeme »
+    action: text('action').notNull(), // creer, modifier, supprimer, annuler
+    entite: text('entite').notNull(), // nom de la table
+    entiteId: text('entite_id').notNull(),
+    avant: text('avant', { mode: 'json' }),
+    apres: text('apres', { mode: 'json' }),
+    resume: text('resume').notNull(),
+    annulePar: integer('annule_par'),
+  },
+  (t) => [index('journal_entite').on(t.entite, t.entiteId)],
+)

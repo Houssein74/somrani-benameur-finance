@@ -1,0 +1,75 @@
+// Mode démo : une famille fictive, pour essayer l'app et pour les tests de bout en bout.
+// Aucun chiffre ici ne vient de vos relevés.
+import type { BD } from './index'
+import { compte, dette, evaluation, marchand, operation, solde } from './schema'
+
+const COMPTES = [
+  { id: 'demo-cheques', institution: 'Banque Exemple', nom: 'Compte chèques commun', type: 'cheques' as const, titulaire: null, derniers4: '0001' },
+  { id: 'demo-visa', institution: 'Banque Exemple', nom: 'Visa familiale', type: 'carte' as const, titulaire: 'houssein', derniers4: '0002' },
+  { id: 'demo-marge', institution: 'Banque Exemple', nom: 'Marge de crédit', type: 'marge' as const, titulaire: null, derniers4: '0003' },
+  { id: 'demo-hypo', institution: 'Banque Exemple', nom: 'Hypothèque de la maison', type: 'hypotheque' as const, titulaire: null, derniers4: '0004', bienId: 'maison' },
+  { id: 'demo-reer', institution: 'Courtier Exemple', nom: 'REER de Houssein', type: 'reer' as const, titulaire: 'houssein', derniers4: '0005' },
+  { id: 'demo-reee', institution: 'Courtier Exemple', nom: 'REEE des filles', type: 'reee' as const, titulaire: null, derniers4: '0006' },
+]
+
+const MARCHANDS: [string, string, string][] = [
+  ['demo-epicerie', 'Épicerie du Coin', 'epicerie'],
+  ['demo-entrepot', 'Entrepôt Club', 'epicerie'],
+  ['demo-cafe', 'Café Boréal', 'restos'],
+  ['demo-essence', 'Station Nord', 'auto'],
+  ['demo-telecom', 'Télécom Exemple', 'maison'],
+  ['demo-hydro', 'Électricité Exemple', 'maison'],
+  ['demo-librairie', 'Librairie Exemple', 'magasinage'],
+  ['demo-streaming', 'Vidéo en continu', 'loisirs'],
+]
+
+/** Générateur pseudo-aléatoire déterministe : la démo est la même à chaque démarrage. */
+function hasard(graine: number) {
+  let s = graine >>> 0
+  return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32)
+}
+
+export function semerDemo(bd: BD) {
+  const deja = bd.select({ id: compte.id }).from(compte).limit(1).all()
+  if (deja.length) return
+  const r = hasard(42)
+  bd.transaction((tx) => {
+    tx.insert(compte).values(COMPTES).run()
+    tx.insert(dette).values([
+      { compteId: 'demo-marge', taux: 6.2, typeTaux: 'variable', limiteCents: 5_000_000 },
+      { compteId: 'demo-hypo', taux: 4.1, typeTaux: 'fixe', paiementCents: 185_000, frequence: 'mensuel', finTerme: '2028-06-01' },
+    ]).run()
+    tx.insert(marchand).values(MARCHANDS.map(([id, nom, cat]) => ({ id, nom, cleNormalisee: nom.toLowerCase(), categorieDefaut: cat }))).run()
+    tx.insert(evaluation).values({ bienId: 'maison', date: '2026-02-01', valeurCents: 62_000_000, source: 'evaluation' }).run()
+
+    const ops: (typeof operation.$inferInsert)[] = []
+    let n = 0
+    const ajouter = (o: Omit<typeof operation.$inferInsert, 'id'>) => ops.push({ id: `demo-op-${++n}`, ...o })
+    for (const mois of ['2026-09', '2026-10', '2026-11']) {
+      ajouter({ compteId: 'demo-cheques', dateOperation: `${mois}-01`, montantCents: 520_000, descriptionMasquee: 'PAIE EMPLOYEUR EXEMPLE', categorieId: 'paie', nature: 'revenu' })
+      ajouter({ compteId: 'demo-cheques', dateOperation: `${mois}-15`, montantCents: 520_000, descriptionMasquee: 'PAIE EMPLOYEUR EXEMPLE', categorieId: 'paie', nature: 'revenu' })
+      ajouter({ compteId: 'demo-cheques', dateOperation: `${mois}-02`, montantCents: -130_000, descriptionMasquee: 'HYPOTHEQUE CAPITAL', categorieId: 'capital', nature: 'capital', bienId: 'maison', groupeTransfert: `demo-hypo-${mois}` })
+      ajouter({ compteId: 'demo-hypo', dateOperation: `${mois}-02`, montantCents: 130_000, descriptionMasquee: 'PAIEMENT RECU CAPITAL', categorieId: 'capital', nature: 'capital', bienId: 'maison', groupeTransfert: `demo-hypo-${mois}` })
+      ajouter({ compteId: 'demo-cheques', dateOperation: `${mois}-02`, montantCents: -55_000, descriptionMasquee: 'HYPOTHEQUE INTERETS', categorieId: 'interets', nature: 'interets', bienId: 'maison' })
+      ajouter({ compteId: 'demo-cheques', dateOperation: `${mois}-20`, montantCents: -250_000, descriptionMasquee: 'PAIEMENT VISA', categorieId: 'paiement-carte', nature: 'transfert', groupeTransfert: `demo-visa-${mois}` })
+      ajouter({ compteId: 'demo-visa', dateOperation: `${mois}-20`, montantCents: 250_000, descriptionMasquee: 'PAIEMENT RECU MERCI', categorieId: 'paiement-carte', nature: 'transfert', groupeTransfert: `demo-visa-${mois}` })
+      ajouter({ compteId: 'demo-cheques', dateOperation: `${mois}-10`, montantCents: -25_000, descriptionMasquee: 'COTISATION REEE', categorieId: 'epargne', nature: 'epargne' })
+      for (let i = 0; i < 18; i++) {
+        const [mid, nom, cat] = MARCHANDS[Math.floor(r() * MARCHANDS.length)]
+        const jour = String(1 + Math.floor(r() * 28)).padStart(2, '0')
+        const montant = -Math.round((cat === 'epicerie' ? 60 + r() * 180 : 8 + r() * 90) * 100)
+        ajouter({ compteId: 'demo-visa', dateOperation: `${mois}-${jour}`, montantCents: montant, descriptionMasquee: nom.toUpperCase(), marchandId: mid, categorieId: cat, nature: 'depense', carte4: '0002' })
+      }
+    }
+    ajouter({ compteId: 'demo-visa', dateOperation: '2026-11-22', montantCents: 4_599, descriptionMasquee: 'LIBRAIRIE EXEMPLE RETOUR', marchandId: 'demo-librairie', categorieId: 'magasinage', nature: 'remboursement', carte4: '0002' })
+    tx.insert(operation).values(ops).run()
+    tx.insert(solde).values([
+      { compteId: 'demo-cheques', date: '2026-11-30', soldeCents: 812_345 },
+      { compteId: 'demo-visa', date: '2026-11-30', soldeCents: -183_210 },
+      { compteId: 'demo-marge', date: '2026-11-30', soldeCents: -1_250_000 },
+      { compteId: 'demo-hypo', date: '2026-11-30', soldeCents: -31_400_000 },
+      { compteId: 'demo-reer', date: '2026-11-30', soldeCents: 9_870_000 },
+      { compteId: 'demo-reee', date: '2026-11-30', soldeCents: 2_450_000 },
+    ]).run()
+  })
+}
