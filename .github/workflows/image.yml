@@ -1,13 +1,16 @@
 # Construit l'image Boussole et la publie, privée, sur ghcr.io/houssein74/boussole.
-#  - Étiquette v0.x.y : image « Bonjour » de l'étape 0 (docker/bonjour).
-#  - Étiquette v1.x.y et plus : vraie app (Dockerfile racine, piste B).
-#  - Pull request : construit sans publier (Bonjour toujours, l'app si le Dockerfile racine existe).
+# Publier une version = changer le fichier VERSION sur main (ou lancer le workflow à la main sur main).
+#  - VERSION 0.x.y : image « Bonjour » de l'étape 0 (docker/bonjour).
+#  - VERSION 1.x.y et plus : vraie app (Dockerfile racine, piste B).
+#  - Pull request : construit et vérifie sans publier (Bonjour, plus l'app si le Dockerfile racine existe).
+# Une version déjà publiée n'est jamais écrasée. Après publication, l'étiquette git vX.Y.Z est posée.
 # Les deux passent par la même couche docker/ha (Tailscale + demarrer.sh).
 name: Image
 
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths: [VERSION]
   pull_request:
   workflow_dispatch:
 
@@ -26,7 +29,7 @@ jobs:
   image:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write   # poser l'étiquette git après publication
       packages: write
     steps:
       - uses: actions/checkout@v4
@@ -34,8 +37,8 @@ jobs:
       - name: Version et source
         id: v
         run: |
-          if [ "$GITHUB_REF_TYPE" = tag ]; then
-            VERSION="${GITHUB_REF_NAME#v}"
+          if [ "$GITHUB_EVENT_NAME" != pull_request ] && [ "$GITHUB_REF" = refs/heads/main ]; then
+            VERSION="$(tr -d ' \n' < VERSION)"
             case "$VERSION" in 0.*) SOURCES=bonjour ;; *) SOURCES=app ;; esac
             PUBLIER=true
           else
@@ -44,6 +47,7 @@ jobs:
             [ -f Dockerfile ] && SOURCES="bonjour app"
             PUBLIER=false
           fi
+          echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || [ "$PUBLIER" = false ] || { echo "::error::VERSION invalide : $VERSION"; exit 1; }
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "sources=$SOURCES" >> "$GITHUB_OUTPUT"
           echo "publier=$PUBLIER" >> "$GITHUB_OUTPUT"
@@ -103,5 +107,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          if docker manifest inspect "$IMAGE:$VERSION" >/dev/null 2>&1; then
+            echo "::error::$IMAGE:$VERSION existe déjà : changez VERSION, on n'écrase jamais une version publiée"; exit 1
+          fi
           docker push "$IMAGE:$VERSION"
+          git tag "v$VERSION" && git push origin "v$VERSION"
           echo "Publié : $IMAGE:$VERSION. Mettre la même version dans boussole/config.yaml du dépôt boussole-ha." >> "$GITHUB_STEP_SUMMARY"
