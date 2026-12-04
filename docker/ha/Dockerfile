@@ -10,6 +10,9 @@ FROM tailscale/tailscale:${TAILSCALE_VERSION} AS tailscale
 
 FROM ${APP_IMAGE}
 USER root
+# npm, npx et corepack ne servent pas à l'exécution : on les retire (moins de surface, moins d'alertes Trivy).
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+           /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 COPY --from=tailscale /usr/local/bin/tailscale /usr/local/bin/tailscaled /usr/local/bin/containerboot /usr/local/bin/
 COPY --from=tailscale /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY docker/tailscale/demarrer.sh /usr/local/bin/demarrer.sh
