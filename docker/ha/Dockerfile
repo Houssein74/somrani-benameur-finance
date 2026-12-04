@@ -19,7 +19,7 @@ COPY docker/tailscale/demarrer.sh /usr/local/bin/demarrer.sh
 COPY docker/tailscale/serve.json /etc/boussole/serve.json
 
 ARG VERSION=0.0.0
-ENV NODE_ENV=production DATA_DIR=/data HOST=127.0.0.1 PORT=3000 BOUSSOLE_VERSION=${VERSION} \
+ENV NODE_ENV=production DATA_DIR=/data HOST=127.0.0.1 HOSTNAME=127.0.0.1 PORT=3000 BOUSSOLE_VERSION=${VERSION} \
     SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
 LABEL io.hass.version="${VERSION}" \
       io.hass.type="app" \
