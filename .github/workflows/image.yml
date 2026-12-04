@@ -1,0 +1,107 @@
+# Construit l'image Boussole et la publie, privée, sur ghcr.io/houssein74/boussole.
+#  - Étiquette v0.x.y : image « Bonjour » de l'étape 0 (docker/bonjour).
+#  - Étiquette v1.x.y et plus : vraie app (Dockerfile racine, piste B).
+#  - Pull request : construit sans publier (Bonjour toujours, l'app si le Dockerfile racine existe).
+# Les deux passent par la même couche docker/ha (Tailscale + demarrer.sh).
+name: Image
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE: ghcr.io/houssein74/boussole
+  TRIVY_VERSION: "0.77.0"
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version et source
+        id: v
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+            case "$VERSION" in 0.*) SOURCES=bonjour ;; *) SOURCES=app ;; esac
+            PUBLIER=true
+          else
+            VERSION="0.0.0-ci"
+            SOURCES=bonjour
+            [ -f Dockerfile ] && SOURCES="bonjour app"
+            PUBLIER=false
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "sources=$SOURCES" >> "$GITHUB_OUTPUT"
+          echo "publier=$PUBLIER" >> "$GITHUB_OUTPUT"
+          echo "Version $VERSION, sources : $SOURCES, publier : $PUBLIER" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Construire
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+          SOURCES: ${{ steps.v.outputs.sources }}
+        run: |
+          set -eu
+          for SRC in $SOURCES; do
+            if [ "$SRC" = bonjour ]; then
+              docker build -t boussole-app:ci -f docker/bonjour/Dockerfile .
+            else
+              docker build -t boussole-app:ci .
+            fi
+            docker build -f docker/ha/Dockerfile \
+              --build-arg APP_IMAGE=boussole-app:ci \
+              --build-arg VERSION="$VERSION" \
+              -t "$IMAGE:$VERSION" -t "boussole-$SRC:ci" .
+          done
+
+      - name: Vérifier l'image (démarre, n'écoute que sur 127.0.0.1, refuse sans identité)
+        env:
+          SOURCES: ${{ steps.v.outputs.sources }}
+        run: |
+          set -eu
+          for SRC in $SOURCES; do
+            docker run -d --init --name essai -e BOUSSOLE_SANS_TAILSCALE=true \
+              -e MEMBRES="essai@exemple.ca=houssein" "boussole-$SRC:ci"
+            ok=""
+            for i in $(seq 1 30); do
+              if docker exec essai node -e 'fetch("http://127.0.0.1:3000/").then(r=>process.exit(r.status===403?0:1)).catch(()=>process.exit(1))'; then ok=1; break; fi
+              sleep 1
+            done
+            docker logs essai
+            [ -n "$ok" ] || { echo "::error::$SRC : l'app ne répond pas 403 sans identité"; exit 1; }
+            # Aucun port à l'écoute hors 127.0.0.1 (IPv4 et IPv6).
+            if docker exec essai sh -c 'cat /proc/net/tcp /proc/net/tcp6 2>/dev/null' | awk 'NR>1 && $4=="0A" {print $2}' | grep -v -E '^0100007F:|^00000000000000000000000001000000:'; then
+              echo "::error::$SRC : un port écoute ailleurs que sur 127.0.0.1"; exit 1
+            fi
+            docker rm -f essai
+          done
+
+      - name: Analyse de sécurité (Trivy, vulnérabilités critiques corrigeables)
+        if: steps.v.outputs.publier == 'true'
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy:${TRIVY_VERSION} image --quiet --severity CRITICAL --ignore-unfixed \
+            --exit-code 1 "$IMAGE:${{ steps.v.outputs.version }}"
+
+      - name: Publier sur GHCR
+        if: steps.v.outputs.publier == 'true'
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:$VERSION"
+          echo "Publié : $IMAGE:$VERSION. Mettre la même version dans boussole/config.yaml du dépôt boussole-ha." >> "$GITHUB_STEP_SUMMARY"
