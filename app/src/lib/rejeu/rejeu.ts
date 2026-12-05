@@ -12,6 +12,7 @@ import type { ControleCompte } from '../ingestion/controle'
 import type { Appeler } from '../ingestion/lecteurs/claude'
 import { masquerTexte } from '../ingestion/masquage'
 import { publier, recevoir, traiterDocument, trouverCompte, TYPE_COMPTE } from '../ingestion/pipeline'
+import { REGLE_VENTILATION } from '../ingestion/ventilation'
 import { ajouterJours, ecartJours } from '../ingestion/texte'
 import type { ReleveLu } from '../ingestion/types'
 import { COMPTES_DU_FLUX, estDepense, estRevenu } from '../ledger/definitions'
@@ -144,7 +145,10 @@ export async function rejouer(bd: BD, o: OptionsRejeu): Promise<ResultatRejeu> {
     a.fichier.localeCompare(b.fichier),
   )
   const comptes = mesurerComptes(bd)
-  const ops = operationsActives(bd)
+  const toutes = operationsActives(bd)
+  const ops = toutes.filter((o) => o.statut === 'actif')
+  // Le classeur compte un paiement d'hypothèque entier : on le compare entier, pas par ses parts capital et intérêts.
+  const commeLeClasseur = toutes.filter((o) => o.regle !== REGLE_VENTILATION)
   const res: ResultatRejeu = {
     du: o.du,
     au: o.au,
@@ -154,7 +158,7 @@ export async function rejouer(bd: BD, o: OptionsRejeu): Promise<ResultatRejeu> {
     virements: virements(bd, ops),
     mois: parMois(ops, o.du, o.au),
     sansCategorie: sansCategorie(ops, o.du, o.au),
-    comparaison: o.classeur?.length ? comparer(o.classeur, ops) : null,
+    comparaison: o.classeur?.length ? comparer(o.classeur, commeLeClasseur) : null,
     numerosVisibles: numerosVisibles(bd),
     empreinte: empreinte(bd),
     operations: ops.length,
@@ -197,7 +201,7 @@ function versDoc(d: typeof s.document.$inferSelect, fichier: string): DocRejeu {
   }
 }
 
-type OpActive = { id: string; compteId: string; compte: string; typeCompte: string; date: string; montant: number; description: string; categorieId: string | null; categorie: string | null; nature: s.Nature | null; groupe: string | null }
+type OpActive = { id: string; compteId: string; compte: string; typeCompte: string; date: string; montant: number; description: string; categorieId: string | null; categorie: string | null; nature: s.Nature | null; groupe: string | null; statut: string; regle: string | null }
 
 function operationsActives(bd: BD): OpActive[] {
   return bd
@@ -213,11 +217,13 @@ function operationsActives(bd: BD): OpActive[] {
       categorie: s.categorie.nom,
       nature: s.operation.nature,
       groupe: s.operation.groupeTransfert,
+      statut: s.operation.statut,
+      regle: s.operation.regleId,
     })
     .from(s.operation)
     .innerJoin(s.compte, eq(s.compte.id, s.operation.compteId))
     .leftJoin(s.categorie, eq(s.categorie.id, s.operation.categorieId))
-    .where(eq(s.operation.statut, 'actif'))
+    .where(inArray(s.operation.statut, ['actif', 'ventile']))
     .orderBy(asc(s.operation.dateOperation), asc(s.operation.compteId), asc(s.operation.rang))
     .all()
 }
@@ -326,23 +332,39 @@ function sansCategorie(ops: OpActive[], du: string, au: string) {
 export function comparer(classeur: LigneClasseur[], ops: OpActive[]): Comparaison {
   const dates = classeur.map((l) => l.date).sort()
   const [min, max] = [dates[0], dates.at(-1)!]
-  const candidats: { i: number; j: number; ecart: number }[] = []
   const parMontant = new Map<number, number[]>()
   ops.forEach((o, j) => parMontant.set(o.montant, [...(parMontant.get(o.montant) ?? []), j]))
-  classeur.forEach((l, i) => {
-    for (const j of parMontant.get(l.montantCents) ?? []) {
-      const e = Math.abs(ecartJours(l.date, ops[j].date))
-      if (e <= 3) candidats.push({ i, j, ecart: e })
+  const apparier = (memeCompte?: Map<string, string>) => {
+    const candidats: { i: number; j: number; ecart: number }[] = []
+    classeur.forEach((l, i) => {
+      const voulu = memeCompte?.get(l.compte)
+      for (const j of parMontant.get(l.montantCents) ?? []) {
+        if (voulu && ops[j].compteId !== voulu) continue
+        const e = Math.abs(ecartJours(l.date, ops[j].date))
+        if (e <= 3) candidats.push({ i, j, ecart: e })
+      }
+    })
+    candidats.sort((a, b) => a.ecart - b.ecart)
+    const paire = new Map<number, number>()
+    const prises = new Set<number>()
+    for (const c of candidats) {
+      if (paire.has(c.i) || prises.has(c.j)) continue
+      paire.set(c.i, c.j)
+      prises.add(c.j)
     }
-  })
-  candidats.sort((a, b) => a.ecart - b.ecart)
-  const paire = new Map<number, number>()
-  const prises = new Set<number>()
-  for (const c of candidats) {
-    if (paire.has(c.i) || prises.has(c.j)) continue
-    paire.set(c.i, c.j)
-    prises.add(c.j)
+    return { paire, prises }
   }
+  // Un premier appariement au montant seul dit quel compte de Boussole est chaque compte du classeur (au vote) ;
+  // le second n'apparie plus qu'avec ce compte : un achat de 42,95 $ ne se trompe plus de compte.
+  const premier = apparier()
+  const votes = new Map<string, Map<string, number>>()
+  for (const [i, j] of premier.paire) {
+    const v = votes.get(classeur[i].compte) ?? new Map<string, number>()
+    v.set(ops[j].compteId, (v.get(ops[j].compteId) ?? 0) + 1)
+    votes.set(classeur[i].compte, v)
+  }
+  const correspondance = new Map([...votes].map(([k, v]) => [k, [...v].sort((a, b) => b[1] - a[1])[0][0]]))
+  const { paire, prises } = apparier(correspondance)
   const comptesCouverts = new Set([...paire.values()].map((j) => ops[j].compteId))
   const classeurSeul = classeur
     .filter((_, i) => !paire.has(i))

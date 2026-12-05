@@ -11,7 +11,7 @@ import * as s from '../../db/schema'
 import { enregistrerCle, lireCle, cleValide } from '../../ia/cle'
 import { choisirPlafond, cout, depenseDuMois } from '../../ia/reglages'
 import { publier, recevoir, traiterDocument } from '../pipeline'
-import { bloc, versReleve, type Appeler, type LectureClaude, type Requete } from './claude'
+import { bloc, suffixe, versReleve, type Appeler, type LectureClaude, type Requete } from './claude'
 
 let bd: BD
 let dossier: string
@@ -149,6 +149,10 @@ describe('de la réponse au relevé lu', () => {
 
   it('refuse un document illisible', () => {
     expect(() => versReleve({ ...base, lisible: false })).toThrow('lisible')
+  })
+
+  it('garde les 4 derniers caractères d’un numéro, lettres comprises', () => {
+    expect([suffixe('12-345-67'), suffixe('123ABC-E'), suffixe('··9999'), suffixe('E'), suffixe('')]).toEqual(['4567', 'ABCE', '9999', '', ''])
   })
 
   it('n’envoie que des PDF, des images connues et le texte des CSV', () => {

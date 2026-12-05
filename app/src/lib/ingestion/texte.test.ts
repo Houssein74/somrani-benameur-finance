@@ -64,6 +64,12 @@ describe('masquage et motifs', () => {
     expect(motif('PAIEMENT RECU MERCI')?.transfert).toBe('fort')
     expect(motif('VIREMENT INTERAC A UNE PERSONNE')?.transfert).toBe('faible')
     expect(motif('DEPOT SALAIRE EMPLOYEUR')?.categorie).toBe('paie')
+    expect(motif('INTERNET VIR.DEBIT')?.transfert).toBe('fort')
+    expect(motif('Remboursement D’Impôt GOUV. QUEBEC')?.categorie).toBe('impot-retour')
+    expect(motif('Intérêts sur dépôt')?.categorie).toBe('placements-revenu')
+    expect(motif('Intérêts sur découvert')?.categorie).toBe('interets')
+    expect(motif('Paiement divers VRBO HOLDINGS', 45_000)?.categorie).toBe('location-chalet')
+    expect(motif('AIRBNB * HMXYZ', -45_000)).toBeNull() // un séjour payé en voyage n'est pas un revenu
     expect(motif('VERS. PRET HYP.')).toBeNull() // découpé en capital et intérêts à l'étape 3
   })
 })

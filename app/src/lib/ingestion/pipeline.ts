@@ -5,7 +5,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { and, between, eq, isNull, ne } from 'drizzle-orm'
+import { and, between, eq, inArray, isNull, ne } from 'drizzle-orm'
 import type { BD } from '../db'
 import { dossierDonnees } from '../db'
 import * as s from '../db/schema'
@@ -20,6 +20,7 @@ import { appelerAvecCle, bloc, CONSIGNES, LECTEUR_CLAUDE, versReleve, type Appel
 import { masquer } from './masquage'
 import { ajouterJours, ecartJours, ecartJoursOuvrables } from './texte'
 import { ErreurLecture, type CompteLu, type OperationLue, type ReleveLu } from './types'
+import { defairePaiement, defaireVentilation, REGLE_VENTILATION, ventilerPaiements } from './ventilation'
 
 export type Doc = typeof s.document.$inferSelect
 type Op = typeof s.operation.$inferSelect
@@ -304,6 +305,7 @@ export function publier(bd: BD, id: string, qui: string, options: { malgreEcart?
       }
     })
     recouperVirements(t, inserees)
+    ventilerPaiements(t)
     t.update(s.document)
       .set({ statut: 'publie', raison: nouvelles === 0 && connues > 0 ? 'Toutes ses opérations étaient déjà connues (le même relevé déposé deux fois ?)' : null })
       .where(eq(s.document.id, id))
@@ -339,14 +341,15 @@ function enregistrerOperations(
   })
   // Doublons : seulement dans la période déjà couverte par une autre source du même compte.
   // Deux relevés de même rang dont les périodes se suivent sans se chevaucher n'ont aucune opération en commun :
-  // deux passages de 3,11 $ au même café, l'un le 21 et l'autre le 23, de part et d'autre de la date du relevé, restent deux.
+  // deux passages de 4,50 $ au même café, l'un le 21 et l'autre le 23, de part et d'autre de la date du relevé, restent deux.
   const { debut, fin } = p.c.periode
   const existantes = t
     .select({ op: s.operation, du: s.document.periodeDebut, au: s.document.periodeFin })
     .from(s.operation)
     .innerJoin(s.document, eq(s.document.id, s.operation.documentId))
-    .where(and(eq(s.operation.compteId, p.compteId), eq(s.operation.statut, 'actif'), ne(s.operation.documentId, p.documentId), between(s.operation.dateOperation, ajouterJours(debut, -3), ajouterJours(fin, 3))))
+    .where(and(eq(s.operation.compteId, p.compteId), inArray(s.operation.statut, ['actif', 'ventile']), ne(s.operation.documentId, p.documentId), between(s.operation.dateOperation, ajouterJours(debut, -3), ajouterJours(fin, 3))))
     .all()
+    .filter((x) => x.op.regleId !== REGLE_VENTILATION) // un paiement coupé se compare entier, pas par ses parts
     .filter((x) => x.op.prioriteSource !== p.priorite || !x.du || !x.au || !debut || (x.du <= fin && x.au >= debut))
     .map((x) => x.op)
   const paires = apparier(ops, existantes)
@@ -386,6 +389,7 @@ function enregistrerOperations(
       })
       .run()
     if (ancienne) {
+      if (ancienne.statut === 'ventile') defairePaiement(t, ancienne.id) // la nouvelle source sera coupée à son tour
       // La meilleure source remplace l'autre et reprend vos corrections.
       t.update(s.operation).set({ statut: 'remplace', parentId: id }).where(eq(s.operation.id, ancienne.id)).run()
       connues++
@@ -430,7 +434,7 @@ function similarite(a: string, b: string): number {
 
 /** Motifs connus, puis l'habitude du marchand. Sans catégorie : une sortie est une dépense, un crédit de carte un remboursement. */
 function classer(t: BD, o: OperationLue, typeCompte: string): { categorieId: string | null; nature: s.Nature | null; marchandId: string | null } {
-  const m = motif(o.description)
+  const m = motif(o.description, o.montantCents)
   if (m && m.transfert !== 'faible') return { categorieId: m.categorie, nature: m.nature, marchandId: null }
   if (m?.transfert === 'faible') return { categorieId: null, nature: null, marchandId: null } // tranché par l'appariement des virements
   const cle = cleMarchand(o.marchand ?? o.description)
@@ -466,7 +470,7 @@ export function recouperVirements(t: BD, ids: string[]) {
   for (const id of ids) {
     const op = t.select().from(s.operation).where(eq(s.operation.id, id)).get()
     if (!op || op.groupeTransfert || op.statut !== 'actif') continue
-    const mo = motif(op.descriptionMasquee)
+    const mo = motif(op.descriptionMasquee, op.montantCents)
     const candidats = t
       .select({ op: s.operation, type: s.compte.type })
       .from(s.operation)
@@ -505,6 +509,9 @@ export function retirer(bd: BD, id: string, qui: string) {
     const d = lire(t, id)
     const ops = t.select().from(s.operation).where(eq(s.operation.documentId, id)).all()
     for (const o of ops) {
+      // Une ligne de capital qui part : le paiement qu'elle avait coupé redevient entier.
+      if (o.groupeTransfert) defaireVentilation(t, o.groupeTransfert)
+      if (o.groupeTransfert) t.update(s.operation).set({ groupeTransfert: null }).where(and(eq(s.operation.groupeTransfert, o.groupeTransfert), ne(s.operation.documentId, id), eq(s.operation.categorieId, 'capital'))).run()
       if (o.groupeTransfert)
         t.update(s.operation).set({ groupeTransfert: null, categorieId: null, nature: null }).where(and(eq(s.operation.groupeTransfert, o.groupeTransfert), ne(s.operation.documentId, id))).run()
       // Une opération remplacée par celle-ci redevient active.
