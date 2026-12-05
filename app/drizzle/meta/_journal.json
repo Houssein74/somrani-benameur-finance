@@ -71,6 +71,13 @@
       "when": 1796506668161,
       "tag": "0009_budgets",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796507899121,
+      "tag": "0010_frais_bien",
+      "breakpoints": true
     }
   ]
 }

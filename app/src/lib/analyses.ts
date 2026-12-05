@@ -370,7 +370,7 @@ export type CompteDeResultat = {
   bien: { id: string; nom: string; proRata: number; valeur: { cents: number; date: string; source: string } | null }
   periode: { debut: string; fin: string }
   revenus: Source[]
-  depenses: Source[]
+  depenses: (Source & { origine: LigneFrais['origine'] })[]
   totalRevenus: number
   totalDepenses: number
   resultat: number
@@ -380,15 +380,91 @@ export type CompteDeResultat = {
   interetsEstimes: boolean
   /** Duplex : les dépenses communes sont ramenées à la part du logement loué. */
   proRataApplique: boolean
+  /** Les frais du bien entrés dans l'app, chacun avec ce qui en a été compté. */
+  frais: LigneFrais[]
+  /** La part des dépenses qui vient de montants déclarés (pas vus dans les relevés). */
+  totalDeclare: number
+}
+
+/** Un frais du bien : vu dans les relevés (par son texte), sinon son montant déclaré, sinon rien. */
+export type LigneFrais = {
+  id: string
+  nom: string
+  montantCents: number | null
+  periode: 'mois' | 'an'
+  motif: string | null
+  origine: 'releves' | 'declare' | 'absent'
+  /** Sur 12 mois, part louée appliquée. */
+  cents: number
+  n: number
+}
+export type FraisSaisi = { nom: string; montantCents: number | null; periode: 'mois' | 'an'; motif: string | null }
+
+/** Minuscules, sans accents ni espaces doublés : « Ménage  CHALET » → « menage chalet ». */
+export const normaliser = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
+/** Ce qui peut payer un frais : une sortie d'un compte du flux qui n'est ni capital, ni épargne, ni intérêts, ni revenu. */
+const PEUT_PAYER_UN_FRAIS = (o: OpA) =>
+  (COMPTES_DU_FLUX as readonly string[]).includes(o.typeCompte) && !['capital', 'epargne', 'interets', 'revenu'].includes(o.nature ?? '')
+
+/** Les frais d'un bien comptés sur la période : les paiements reconnus par leur texte, sinon le montant déclaré. */
+function compterFrais(t: BD, bienId: string, ops: OpA[], part: number): { lignes: LigneFrais[]; vus: Set<string> } {
+  const vus = new Set<string>()
+  const frais = t.select().from(s.fraisBien).where(eq(s.fraisBien.bienId, bienId)).orderBy(asc(s.fraisBien.ordre), asc(s.fraisBien.nom)).all()
+  const lignes = frais.map((f): LigneFrais => {
+    const m = f.motif ? normaliser(f.motif) : ''
+    const payes = m ? ops.filter((o) => !vus.has(o.id) && PEUT_PAYER_UN_FRAIS(o) && (normaliser(o.description).includes(m) || normaliser(o.marchandNom ?? '').includes(m))) : []
+    for (const o of payes) vus.add(o.id)
+    const declare = f.montantCents != null ? f.montantCents * (f.periode === 'mois' ? 12 : 1) : null
+    const origine = payes.length ? 'releves' : declare != null ? 'declare' : 'absent'
+    const brut = payes.length ? -payes.reduce((x, o) => x + o.montantCents, 0) : declare ?? 0
+    return { id: f.id, nom: f.nom, montantCents: f.montantCents, periode: f.periode, motif: f.motif, origine, cents: Math.round(brut * part), n: payes.length }
+  })
+  return { lignes, vus }
+}
+
+/** Les frais entrés pour un bien (sans les compter). */
+export function fraisDuBien(t: BD, bienId: string) {
+  return t.select().from(s.fraisBien).where(eq(s.fraisBien.bienId, bienId)).orderBy(asc(s.fraisBien.ordre), asc(s.fraisBien.nom)).all()
+}
+
+export function enregistrerFrais(t: BD, bienId: string, f: FraisSaisi & { id?: string }, qui: Qui) {
+  const nom = f.nom.trim()
+  if (!nom) throw new Error('Donnez un nom au frais.')
+  if (f.montantCents == null && !f.motif?.trim()) throw new Error(`« ${nom} » : entrez un montant, le texte de ses paiements sur vos relevés, ou les deux.`)
+  const v = { nom, montantCents: f.montantCents, periode: f.periode, motif: f.motif?.trim() || null }
+  const quoi = `${nom}${f.montantCents != null ? ` : ${(f.montantCents / 100).toFixed(0)} $ par ${f.periode}` : ''}${v.motif ? ` (relevés : « ${v.motif} »)` : ''}`
+  if (f.id) {
+    const deja = t.select().from(s.fraisBien).where(eq(s.fraisBien.id, f.id)).get()
+    if (!deja) throw new Error('Ce frais n’existe plus.')
+    modifier(t, 'fraisBien', f.id, v, qui, `Frais du ${bienId} modifié : ${quoi}`)
+    return f.id
+  }
+  const meme = fraisDuBien(t, bienId).find((x) => normaliser(x.nom) === normaliser(nom))
+  if (meme) {
+    modifier(t, 'fraisBien', meme.id, v, qui, `Frais du ${bienId} modifié : ${quoi}`)
+    return meme.id
+  }
+  const id = `frais-${bienId}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+  const ordre = fraisDuBien(t, bienId).length
+  creer(t, 'fraisBien', { id, bienId, ...v, ordre }, qui, `Frais du ${bienId} ajouté : ${quoi}`)
+  return id
+}
+
+export function retirerFrais(t: BD, id: string, qui: Qui) {
+  const f = t.select().from(s.fraisBien).where(eq(s.fraisBien.id, id)).get()
+  if (f) supprimer(t, 'fraisBien', id, qui, `Frais du ${f.bienId} retiré : ${f.nom}`)
 }
 
 export function compteDeResultat(t: BD, bienId: string, aujourdhui?: string): CompteDeResultat | null {
   const p = bornes(t, aujourdhui)
   const b = t.select().from(s.bien).where(eq(s.bien.id, bienId)).get()
   if (!p || !b) return null
-  const ops = operationsEntre(t, p.de, p.a).filter((o) => o.bien === bienId)
   // Un bien en partie habité (le duplex) : seule la part louée des frais communs entre au compte de résultat.
   const part = b.proRataLocatif > 0 ? b.proRataLocatif / 10_000 : 1
+  const tous = operationsEntre(t, p.de, p.a)
+  // Les frais du bien d'abord : leurs paiements, reconnus par leur texte, ne sont comptés qu'une fois, sous le frais.
+  const frais = compterFrais(t, bienId, tous, part)
+  const ops = tous.filter((o) => o.bien === bienId && !frais.vus.has(o.id))
   const regrouper = (liste: OpA[], signe: 1 | -1, facteur: number, parCategorie: boolean) => {
     const par = new Map<string, Source>()
     for (const o of liste) {
@@ -403,7 +479,11 @@ export function compteDeResultat(t: BD, bienId: string, aujourdhui?: string): Co
   const revs = ops.filter((o) => estRevenu(o.nature))
   const deps = ops.filter((o) => estDepense(o.nature) || o.nature === 'remboursement')
   const revenusL = regrouper(revs, 1, 1, false)
-  const depensesL = regrouper(deps, -1, part, true)
+  const depensesL = [
+    ...regrouper(deps, -1, part, true).map((x) => ({ ...x, origine: 'releves' as const })),
+    ...frais.lignes.filter((f) => f.cents !== 0).map((f) => ({ cle: `frais-${f.id}`, nom: f.nom, categorie: null, cents: f.cents, n: f.n, origine: f.origine })),
+  ].sort((a, c) => c.cents - a.cents)
+  const totalDeclare = frais.lignes.filter((f) => f.origine === 'declare').reduce((x, f) => x + f.cents, 0)
   const totalRevenus = revenusL.reduce((x, r) => x + r.cents, 0)
   const totalDepenses = depensesL.reduce((x, r) => x + r.cents, 0)
   const capital = Math.round(-ops.filter((o) => o.nature === 'capital' && o.montantCents < 0 && (COMPTES_DU_FLUX as readonly string[]).includes(o.typeCompte)).reduce((x, o) => x + o.montantCents, 0) * part)
@@ -425,6 +505,8 @@ export function compteDeResultat(t: BD, bienId: string, aujourdhui?: string): Co
     parMois: p.mois.map((m) => ({ mois: m, cents: revs.filter((o) => mois(o.dateOperation) === m).reduce((x, o) => x + o.montantCents, 0) })),
     interetsEstimes,
     proRataApplique: part < 1,
+    frais: frais.lignes,
+    totalDeclare,
   }
 }
 

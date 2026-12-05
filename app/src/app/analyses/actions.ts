@@ -4,7 +4,8 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { bd } from '@/lib/db'
 import { idMembreCourant } from '@/lib/identite'
-import { enregistrerBudget, enregistrerObjectif, retirerBudget } from '@/lib/analyses'
+import { enregistrerBudget, enregistrerFrais, enregistrerObjectif, retirerBudget, retirerFrais, type FraisSaisi } from '@/lib/analyses'
+import { lireLotFrais } from '@/lib/frais-lien'
 
 async function qui(): Promise<string> {
   const id = await idMembreCourant()
@@ -58,4 +59,41 @@ export async function objectifAction(f: FormData) {
     retour(chemin, { erreur: message(e) })
   }
   retour(chemin, { ok: cents ? 'Objectif enregistré.' : 'Objectif retiré.' })
+}
+
+const cheminBien = (bien: string) => `/analyses/${bien === 'duplex' ? 'duplex' : 'chalet'}`
+
+/** Ajouter, modifier ou retirer un frais d'un bien. */
+export async function fraisAction(f: FormData) {
+  const q = await qui()
+  const bien = String(f.get('bien') ?? '')
+  const id = String(f.get('id') ?? '') || undefined
+  const chemin = cheminBien(bien)
+  if (f.get('retirer') && id) {
+    retirerFrais(bd(), id, q)
+    retour(chemin, { ok: 'Frais retiré.' })
+  }
+  const montantCents = dollars(f.get('montant'))
+  if (Number.isNaN(montantCents)) retour(chemin, { erreur: 'Montant illisible.' })
+  try {
+    enregistrerFrais(bd(), bien, { id, nom: String(f.get('nom') ?? ''), montantCents, periode: f.get('periode') === 'mois' ? 'mois' : 'an', motif: String(f.get('motif') ?? '') || null }, q)
+  } catch (e) {
+    retour(chemin, { erreur: message(e) })
+  }
+  retour(chemin, { ok: id ? 'Frais modifié.' : 'Frais ajouté.' })
+}
+
+/** Enregistrer d'un coup les frais proposés par un lien (« ?frais=… »), après les avoir vus à l'écran. */
+export async function fraisLotAction(f: FormData) {
+  const q = await qui()
+  const bien = String(f.get('bien') ?? '')
+  const chemin = cheminBien(bien)
+  const lot: FraisSaisi[] | null = lireLotFrais(String(f.get('lot') ?? ''))
+  if (!lot?.length) retour(chemin, { erreur: 'Liste de frais illisible.' })
+  try {
+    for (const x of lot!) enregistrerFrais(bd(), bien, x, q)
+  } catch (e) {
+    retour(chemin, { erreur: message(e) })
+  }
+  retour(chemin, { ok: `${lot!.length} frais enregistrés.` })
 }

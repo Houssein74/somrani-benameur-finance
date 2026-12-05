@@ -1,7 +1,7 @@
 // Mode démo : une famille fictive, pour essayer l'app et pour les tests de bout en bout.
 // Aucun chiffre ici ne vient de vos relevés.
 import type { BD } from './index'
-import { budget, compte, dette, evaluation, marchand, operation, solde } from './schema'
+import { budget, compte, dette, evaluation, fraisBien, marchand, operation, solde } from './schema'
 
 const COMPTES = [
   { id: 'demo-cheques', institution: 'Banque Exemple', nom: 'Compte chèques commun', type: 'cheques' as const, titulaire: null, derniers4: '0001' },
@@ -53,6 +53,13 @@ export function semerDemo(bd: BD) {
     tx.insert(budget).values([
       { categorieId: 'epicerie', periode: 'mois', montantCents: 70_000, depuis: '2026-11-01' },
       { categorieId: 'magasinage', periode: 'an', montantCents: 150_000, depuis: '2026-11-01' },
+    ]).run()
+    // Frais du chalet (fictifs) : un trouvé dans les relevés par son texte, deux déclarés, un ni l'un ni l'autre.
+    tx.insert(fraisBien).values([
+      { id: 'demo-frais-elec', bienId: 'chalet', nom: 'Électricité', montantCents: 11_000, periode: 'mois', motif: 'ELECTRICITE CHALET', ordre: 0 },
+      { id: 'demo-frais-taxes', bienId: 'chalet', nom: 'Taxes municipales et scolaires', montantCents: 210_000, periode: 'an', ordre: 1 },
+      { id: 'demo-frais-assur', bienId: 'chalet', nom: 'Assurance', montantCents: 90_000, periode: 'an', ordre: 2 },
+      { id: 'demo-frais-menage', bienId: 'chalet', nom: 'Ménage', montantCents: null, periode: 'an', motif: 'MENAGE EXEMPLE', ordre: 3 },
     ]).run()
 
     const ops: (typeof operation.$inferInsert)[] = []
