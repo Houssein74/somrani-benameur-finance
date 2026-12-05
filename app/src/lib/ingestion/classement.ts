@@ -2,6 +2,9 @@
 // Ce qui reste n'a pas de catégorie et se classe dans Transactions ; rien ne bloque.
 import type { Nature } from '../db/schema'
 
+/** Règle posée sur une opération classée par la catégorie de son marchand (choisie par vous, Claude ou le classeur). */
+export const REGLE_MARCHAND = 'marchand'
+
 /** Clé d'un marchand : majuscules sans accents, sans numéros de succursale ni références. */
 export function cleMarchand(texte: string): string {
   return texte

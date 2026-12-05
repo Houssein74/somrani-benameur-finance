@@ -85,7 +85,7 @@ export default async function ReglagesClaude({ searchParams }: { searchParams: P
               {appels.map(({ a, nom }) => (
                 <tr key={a.id}>
                   <td style={{ whiteSpace: 'nowrap' }}>{dateHeure(a.quand)}</td>
-                  <td>{nom ?? '—'}{a.resultat !== 'ok' ? <span className="note b-muted"> · {a.resultat === 'refus' ? 'refusé' : 'échec'}</span> : null}</td>
+                  <td>{nom ?? (a.documentId ? '—' : 'Classement des marchands')}{a.resultat !== 'ok' ? <span className="note b-muted"> · {a.resultat === 'refus' ? 'refusé' : 'échec'}</span> : null}</td>
                   <td>{MODELES[a.modele as keyof typeof MODELES]?.nom ?? a.modele}</td>
                   <td className="n">{usd(a.coutMicro / 1_000_000)}</td>
                 </tr>

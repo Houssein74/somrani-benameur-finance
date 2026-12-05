@@ -16,7 +16,7 @@ function Postes({ postes, total }: { postes: Poste[]; total: number }) {
     <div className="g-rows">
       {postes.map((p) => (
         <div className="g-row" key={p.id}>
-          <span className="g-lab">{p.nom}</span>
+          <span className="g-lab">{p.id === 'sans-categorie' ? <Link href="/classer">{p.nom}</Link> : p.nom}</span>
           <span className="g-val">
             {montant(p.cents)} <span className="note b-muted">· {montant(Math.round(p.cents / 12))}/mois</span>
           </span>

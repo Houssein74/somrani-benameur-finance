@@ -68,3 +68,8 @@ table.t td.n,table.t th.n{text-align:right;font-variant-numeric:tabular-nums;whi
 /* Deux cartes côte à côte sur un grand écran, l'une sous l'autre sur un téléphone. */
 .cote{display:grid;gap:var(--s-4);align-items:start}
 @media (min-width:760px){.cote{grid-template-columns:1fr 1fr}}
+/* Classer : un marchand, son montant, et le choix de sa catégorie dessous. */
+.cl-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:baseline;padding:12px 0;border-top:1px solid var(--line)}
+.cl-row .x{display:grid;min-width:0}
+.cl-row form{grid-column:1/-1;display:flex;gap:8px}
+.cl-row select{flex:1;min-width:0}

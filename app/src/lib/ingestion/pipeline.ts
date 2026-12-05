@@ -10,9 +10,10 @@ import type { BD } from '../db'
 import { dossierDonnees } from '../db'
 import * as s from '../db/schema'
 import { lireCle } from '../ia/cle'
+import { demanderClassement, marchandDe } from '../ia/categoriser'
 import { cout, depenseDuMois, modele, plafond } from '../ia/reglages'
 import { inscrire } from '../journal'
-import { cleMarchand, motif } from './classement'
+import { cleMarchand, motif, REGLE_MARCHAND } from './classement'
 import { extraire, genreDe } from './contenu'
 import { balance, controler, type ControleCompte } from './controle'
 import { reconnaitre } from './lecteurs'
@@ -311,6 +312,7 @@ export function publier(bd: BD, id: string, qui: string, options: { malgreEcart?
     })
     recouperVirements(t, inserees)
     estimerPaiements(t) // coupes exactes d'abord, puis estimées d'après les réglages des dettes
+    if (nouvelles) demanderClassement(t) // les nouveaux marchands sont demandés à Claude, une fois, en arrière-plan
     t.update(s.document)
       .set({ statut: 'publie', raison: nouvelles === 0 && connues > 0 ? 'Toutes ses opérations étaient déjà connues (le même relevé déposé deux fois ?)' : null })
       .where(eq(s.document.id, id))
@@ -438,7 +440,7 @@ function similarite(a: string, b: string): number {
 }
 
 /** Motifs connus, puis l'habitude du marchand. Sans catégorie : une sortie est une dépense, un crédit de carte un remboursement. */
-function classer(t: BD, o: OperationLue, typeCompte: string): { categorieId: string | null; nature: s.Nature | null; marchandId: string | null } {
+function classer(t: BD, o: OperationLue, typeCompte: string): { categorieId: string | null; nature: s.Nature | null; marchandId: string | null; regleId?: string } {
   const m = motif(o.description, o.montantCents)
   if (m && m.transfert !== 'faible') return { categorieId: m.categorie, nature: m.nature, marchandId: null }
   if (m?.transfert === 'faible') return { categorieId: null, nature: null, marchandId: null } // tranché par l'appariement des virements
@@ -446,15 +448,9 @@ function classer(t: BD, o: OperationLue, typeCompte: string): { categorieId: str
   let marchandId: string | null = null
   let categorieId: string | null = null
   if (cle) {
-    const existant = t.select().from(s.marchand).where(eq(s.marchand.cleNormalisee, cle)).get()
-    if (existant) {
-      marchandId = existant.id
-      categorieId = existant.categorieDefaut
-    } else {
-      marchandId = court(`marchand|${cle}`)
-      const nom = cle.toLowerCase().replace(/(^|\s)\S/g, (x) => x.toUpperCase())
-      t.insert(s.marchand).values({ id: marchandId, nom, cleNormalisee: cle }).onConflictDoNothing().run()
-    }
+    const m = marchandDe(t, cle)
+    marchandId = m.id
+    categorieId = m.categorieDefaut
   }
   const nature: s.Nature | null = categorieId
     ? (t.select({ n: s.categorie.nature }).from(s.categorie).where(eq(s.categorie.id, categorieId)).get()?.n ?? null)
@@ -463,7 +459,9 @@ function classer(t: BD, o: OperationLue, typeCompte: string): { categorieId: str
       : typeCompte === 'carte'
         ? 'remboursement'
         : null
-  return { categorieId, nature, marchandId }
+  // Un crédit chez un marchand classé est un remboursement d'achat : il réduit sa catégorie.
+  if (categorieId && o.montantCents > 0 && nature === 'depense') return { categorieId, nature: 'remboursement', marchandId, regleId: REGLE_MARCHAND }
+  return { categorieId, nature, marchandId, ...(categorieId ? { regleId: REGLE_MARCHAND } : {}) }
 }
 
 /**
