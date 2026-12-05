@@ -73,7 +73,10 @@ export default async function Abonnements({ searchParams }: { searchParams: Prom
           {arretes.map((a) => <Ligne key={a.marchandId} a={a} />)}
         </details>
       )}
-      <p className="note b-muted">Un service manque ? Ouvrez une de ses opérations dans Transactions et touchez « C’est un abonnement ».</p>
+      <p className="note b-muted">
+        Un service manque ? Ouvrez une de ses opérations dans Transactions et touchez « C’est un abonnement ».{' '}
+        {liste.length > 0 && <a href="/transactions/abonnements/export" download>Exporter pour Excel</a>}
+      </p>
     </>
   )
 }

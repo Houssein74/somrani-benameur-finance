@@ -142,3 +142,13 @@ export function decider(bd: BD, v: { marchandId: string; statut: Statut; note?: 
     return creer(bd, 'abonnement', { id: `ab-${v.marchandId}`, marchandId: v.marchandId, statut: v.statut, depuis: aujourdhui, note, aLaMain: !!v.aLaMain }, qui, `${m.nom} : ${STATUT_LIBELLE[v.statut]}`)
   return modifier(bd, 'abonnement', a.id, { statut: v.statut, note, ...(a.statut !== v.statut ? { depuis: aujourdhui } : {}) }, qui, `${m.nom} : ${STATUT_LIBELLE[v.statut]}`)
 }
+
+/** La liste en CSV pour Excel (point-virgule, virgule décimale), avec « Payé ces 3 mois ? ». */
+export function abonnementsCsv(liste: Abonnement[], champ: (v: string | number | null) => string): string {
+  const d = (c: number) => (c / 100).toFixed(2).replace('.', ',')
+  const tete = ['Service', 'Catégorie', 'Fréquence', 'Dernier montant', 'Par mois', 'Par an', 'Dernier prélèvement', 'Prochain', 'Payé ces 3 mois ?', 'Statut', 'Note']
+  const lignes = liste.map((a) =>
+    [a.nom, a.categorie, a.frequence, d(a.montantCents), d(a.parMoisCents), d(a.parMoisCents * 12), a.dernier, a.arrete ? '' : a.prochain, a.payeCes3Mois ? 'Oui' : 'Non', STATUT_LIBELLE[a.statut], a.note].map(champ).join(';'),
+  )
+  return '﻿' + [tete.join(';'), ...lignes].join('\r\n') + '\r\n'
+}

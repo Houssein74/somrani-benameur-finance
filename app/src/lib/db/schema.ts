@@ -155,6 +155,19 @@ export const budget = sqliteTable('budget', {
   depuis: text('depuis').notNull(),
 })
 
+// Les frais d'un bien (chalet, duplex) : ceux que vous connaissez (taxes, assurance, Hydro…) et ceux que les relevés montrent.
+// Un frais a un montant déclaré (au mois ou à l'an), un texte qui reconnaît ses paiements dans les relevés, ou les deux :
+// quand des paiements sont trouvés sur 12 mois, ils comptent ; sinon, le montant déclaré. Les montants viennent de l'app.
+export const fraisBien = sqliteTable('frais_bien', {
+  id: text('id').primaryKey(),
+  bienId: text('bien_id').notNull().references(() => bien.id),
+  nom: text('nom').notNull(),
+  montantCents: integer('montant_cents'),
+  periode: text('periode', { enum: PERIODES_BUDGET }).notNull().default('an'),
+  motif: text('motif'),
+  ordre: integer('ordre').notNull().default(0),
+})
+
 export const solde = sqliteTable(
   'solde',
   {

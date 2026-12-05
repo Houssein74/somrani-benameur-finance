@@ -4,8 +4,9 @@ import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
 import { ouvrirBase, type BD } from './db'
 import { semerBase } from './db/base'
 import * as s from './db/schema'
-import { budgets, compteDeResultat, dettes, enregistrerBudget, historiqueValeurNette, joursOuvrables, reconciliation, revenus, revenusAttendus } from './analyses'
+import { budgets, compteDeResultat, dettes, enregistrerBudget, enregistrerFrais, retirerFrais, historiqueValeurNette, joursOuvrables, reconciliation, revenus, revenusAttendus } from './analyses'
 import { attribuerBiens } from './ingestion/ventilation'
+import { lireLotFrais } from './frais-lien'
 
 // Tout est fictif : une paie aux deux semaines, un loyer, une location de chalet, une épicerie, un prêt du chalet.
 let bd: BD
@@ -114,6 +115,51 @@ describe('analyses mesurées', () => {
     expect(d.totalRevenus).toBe(12 * 90_000)
     // Un tiers des taxes communes.
     expect(d.totalDepenses).toBe(Math.round(12 * 30_000 * 0.3333))
+  })
+
+  it('compte les frais du chalet : trouvés dans les relevés, sinon déclarés, jamais deux fois', () => {
+    attribuerBiens(bd)
+    // Deux paiements de ménage par virement (aucun bien sur l'opération), un internet par carte, rattaché par erreur au chalet.
+    bd.insert(s.operation).values([
+      { id: 'men1', compteId: 'cheques', dateOperation: '2026-02-03', montantCents: -15_000, descriptionMasquee: 'Virement envoyé Personne ménage chalet AB12', nature: 'transfert' },
+      { id: 'men2', compteId: 'cheques', dateOperation: '2026-07-03', montantCents: -14_000, descriptionMasquee: 'Virement envoyé Personne Ménage Chalet CD34', nature: 'depense', categorieId: 'maison' },
+      { id: 'net1', compteId: 'cheques', dateOperation: '2026-04-09', montantCents: -7_500, descriptionMasquee: 'NBX*INTERNET EXEMPLE', nature: 'depense', categorieId: 'maison', bienId: 'chalet' },
+    ]).run()
+    for (const f of [
+      { nom: 'Taxes', montantCents: 250_000, periode: 'an' as const, motif: null },
+      { nom: 'Électricité', montantCents: 15_000, periode: 'mois' as const, motif: null },
+      { nom: 'Ménage', montantCents: 50_000, periode: 'an' as const, motif: 'menage chalet' },
+      { nom: 'Internet', montantCents: null, periode: 'an' as const, motif: 'INTERNET EXEMPLE' },
+      { nom: 'Déneigement', montantCents: null, periode: 'an' as const, motif: 'DENEIGEMENT' },
+    ]) enregistrerFrais(bd, 'chalet', f, 'h')
+    const c = compteDeResultat(bd, 'chalet', '2026-12-05')!
+    const par = Object.fromEntries(c.frais.map((f) => [f.nom, f]))
+    expect(par['Ménage']).toMatchObject({ origine: 'releves', cents: 29_000, n: 2 }) // les relevés l'emportent sur le montant déclaré
+    expect(par['Taxes']).toMatchObject({ origine: 'declare', cents: 250_000 })
+    expect(par['Électricité']).toMatchObject({ origine: 'declare', cents: 180_000 })
+    expect(par['Internet']).toMatchObject({ origine: 'releves', cents: 7_500 })
+    expect(par['Déneigement']).toMatchObject({ origine: 'absent', cents: 0 })
+    // L'internet n'est compté qu'une fois, sous son frais, pas aussi dans sa catégorie.
+    expect(c.totalDepenses).toBe(12 * 40_000 + 29_000 + 250_000 + 180_000 + 7_500)
+    expect(c.totalDeclare).toBe(430_000)
+    expect(c.depenses.find((x) => x.cle === 'maison')).toBeUndefined()
+    // Un même nom modifie le frais au lieu d'en créer un second ; retirer l'enlève.
+    enregistrerFrais(bd, 'chalet', { nom: 'taxes', montantCents: 300_000, periode: 'an', motif: null }, 'h')
+    expect(compteDeResultat(bd, 'chalet', '2026-12-05')!.frais.filter((f) => f.nom.toLowerCase() === 'taxes')).toHaveLength(1)
+    retirerFrais(bd, par['Déneigement'].id, 'h')
+    expect(compteDeResultat(bd, 'chalet', '2026-12-05')!.frais).toHaveLength(4)
+    expect(() => enregistrerFrais(bd, 'chalet', { nom: 'Bois', montantCents: null, periode: 'an', motif: null }, 'h')).toThrow()
+  })
+
+  it('lit un lien de frais et refuse une ligne illisible', () => {
+    expect(lireLotFrais('Taxes|2 500|an|;Électricité|150,50|mois|;Internet|||NBX*INTERNET')).toEqual([
+      { nom: 'Taxes', montantCents: 250_000, periode: 'an', motif: null },
+      { nom: 'Électricité', montantCents: 15_050, periode: 'mois', motif: null },
+      { nom: 'Internet', montantCents: null, periode: 'an', motif: 'NBX*INTERNET' },
+    ])
+    expect(lireLotFrais('Bois|||')).toBeNull()
+    expect(lireLotFrais('Taxes|abc|an|')).toBeNull()
+    expect(lireLotFrais('')).toBeNull()
   })
 
   it('retrace la valeur nette et classe les dettes de la plus chère à la moins chère', () => {

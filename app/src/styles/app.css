@@ -108,3 +108,9 @@ table.t td.n,table.t th.n{text-align:right;font-variant-numeric:tabular-nums;whi
 .b-form-ligne{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
 .b-form-ligne label{display:grid;gap:4px}
 .b-attendu{display:flex;justify-content:space-between;gap:12px}
+
+.b-frais{border-top:1px solid var(--line)}
+.b-frais summary{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:10px 0;cursor:pointer;list-style:none}
+.b-frais summary::-webkit-details-marker{display:none}
+.b-frais summary .note{grid-column:1}
+.b-frais summary b{grid-column:2;grid-row:1/3;align-self:center;white-space:nowrap}
