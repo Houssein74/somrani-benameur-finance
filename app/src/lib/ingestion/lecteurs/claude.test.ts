@@ -79,7 +79,7 @@ describe('lecture par Claude', () => {
   })
 
   it('un relevé de placement : compte inconnu d’abord, puis sa valeur entre comme solde', async () => {
-    const f = faux({ ...base, genre: 'placement', institution: 'BN', resume: 'Relevé trimestriel du REER.', comptes: [{ derniers4: '1234', type: 'reer', libelle: 'REER autogéré', debut: null, fin: '2026-09-30', ouvertureCents: null, clotureCents: 12_345_600, operations: [] }] })
+    const f = faux({ ...base, genre: 'placement', institution: 'BN', resume: 'Relevé trimestriel du REER.', comptes: [{ numero: '1234', type: 'reer', libelle: 'REER autogéré', debut: null, fin: '2026-09-30', ouvertureCents: null, clotureCents: 12_345_600, operations: [] }] })
     const d = await deposer(PDF, 'reer.pdf', f.appeler)
     expect(d).toMatchObject({ statut: 'a_verifier', raison: 'Compte inconnu' })
     expect(cas()[0].donnees).toMatchObject({ derniers4: '1234', type: 'reer' })
@@ -90,7 +90,7 @@ describe('lecture par Claude', () => {
 
   it('une capture d’écran : ses opérations passent le même contrôle et les mêmes doublons', async () => {
     bd.insert(s.compte).values({ id: 'cheques', institution: 'RBC', nom: 'Chèques', type: 'cheques', derniers4: '5678' }).run()
-    const f = faux({ ...base, genre: 'capture', institution: 'RBC', resume: 'Capture des dernières opérations.', comptes: [{ derniers4: '5678', type: 'cheques', libelle: 'Compte chèques', debut: null, fin: '2026-12-03', ouvertureCents: null, clotureCents: null, operations: [{ date: '2026-12-02', description: 'EPICERIE EXEMPLE', montantCents: -4_210 }, { date: '2026-12-03', description: 'VIREMENT INTERAC', montantCents: 10_000 }] }] })
+    const f = faux({ ...base, genre: 'capture', institution: 'RBC', resume: 'Capture des dernières opérations.', comptes: [{ numero: '5678', type: 'cheques', libelle: 'Compte chèques', debut: null, fin: '2026-12-03', ouvertureCents: null, clotureCents: null, operations: [{ date: '2026-12-02', description: 'EPICERIE EXEMPLE', montantCents: -4_210 }, { date: '2026-12-03', description: 'VIREMENT INTERAC', montantCents: 10_000 }] }] })
     const d = await deposer(PNG, 'capture.png', f.appeler)
     expect(f.recues[0].contenu[0]).toMatchObject({ type: 'image', source: { media_type: 'image/png' } })
     expect(d.statut).toBe('publie')
@@ -100,7 +100,7 @@ describe('lecture par Claude', () => {
 
   it('un relevé lu par Claude qui ne balance pas va dans « À vérifier »', async () => {
     bd.insert(s.compte).values({ id: 'pret', institution: 'Financeit', nom: 'Prêt toiture', type: 'pret', derniers4: '9999' }).run()
-    const f = faux({ ...base, genre: 'releve_pret', institution: 'Financeit', resume: 'Relevé de prêt.', comptes: [{ derniers4: '9999', type: 'pret', libelle: 'Prêt', debut: '2026-11-01', fin: '2026-11-30', ouvertureCents: -1_000_000, clotureCents: -950_000, operations: [{ date: '2026-11-15', description: 'PAIEMENT', montantCents: 40_000 }] }] })
+    const f = faux({ ...base, genre: 'releve_pret', institution: 'Financeit', resume: 'Relevé de prêt.', comptes: [{ numero: '9999', type: 'pret', libelle: 'Prêt', debut: '2026-11-01', fin: '2026-11-30', ouvertureCents: -1_000_000, clotureCents: -950_000, operations: [{ date: '2026-11-15', description: 'PAIEMENT', montantCents: 40_000 }] }] })
     const d = await deposer(PDF, 'pret.pdf', f.appeler)
     expect(d).toMatchObject({ statut: 'a_verifier', raison: 'Un solde ne balance pas' })
     expect(cas()).toEqual([expect.objectContaining({ type: 'solde' })])
@@ -142,9 +142,15 @@ describe('lecture par Claude', () => {
 
 describe('de la réponse au relevé lu', () => {
   it('écarte une opération sans date lisible et ne prétend plus que le relevé balance', () => {
-    const r = versReleve({ ...base, genre: 'releve_compte', comptes: [{ derniers4: 'compte 001234', type: 'cheques', libelle: 'Chèques', debut: '2026-11-01', fin: '2026-11-30', ouvertureCents: 100, clotureCents: 50, operations: [{ date: '2026-11-03', description: 'A', montantCents: -25 }, { date: '3 nov', description: 'B', montantCents: -25 }] }] })
+    const r = versReleve({ ...base, genre: 'releve_compte', comptes: [{ numero: 'compte 001234', type: 'cheques', libelle: 'Chèques', debut: '2026-11-01', fin: '2026-11-30', ouvertureCents: 100, clotureCents: 50, operations: [{ date: '2026-11-03', description: 'A', montantCents: -25 }, { date: '3 nov', description: 'B', montantCents: -25 }] }] })
     expect(r.comptes[0]).toMatchObject({ derniers4: '1234', soldeOuvertureCents: null, operations: [{ dateOperation: '2026-11-03' }] })
     expect(r.avertissements).toHaveLength(1)
+  })
+
+  it('date une capture sans date ni compte du jour où elle a été reçue', () => {
+    const l = { ...base, genre: 'capture' as const, dateDocument: null, comptes: [] }
+    expect(versReleve(l, '2026-12-05').dateReleve).toBe('2026-12-05')
+    expect(() => versReleve(l)).toThrow('Date du document')
   })
 
   it('refuse un document illisible', () => {

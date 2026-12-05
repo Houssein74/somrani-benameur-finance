@@ -139,8 +139,11 @@ export async function rejouer(bd: BD, o: OptionsRejeu): Promise<ResultatRejeu> {
 
   // 2. Les comptes : créés d'après les relevés eux-mêmes, puis chaque relevé retenu est publié, du plus ancien au plus récent.
   const lus = bd.select().from(s.document).where(inArray(s.document.id, [...docs.keys()])).orderBy(asc(s.document.dateReleve), asc(s.document.periodeDebut)).all()
-  for (const d of lus) if (d.lu && d.statut !== 'reference') creerComptes(bd, d.lu as ReleveLu)
-  for (const d of lus) if (d.statut === 'a_verifier' && d.raison === 'Compte inconnu') publier(bd, d.id, 'houssein')
+  // Un relevé après l'autre : les soldes déjà publiés aident à reconnaître un compte sans numéro.
+  for (const d of lus) {
+    if (d.lu && d.statut !== 'reference') creerComptes(bd, d.lu as ReleveLu)
+    if (d.statut === 'a_verifier' && d.raison === 'Compte inconnu') publier(bd, d.id, 'houssein')
+  }
 
   // 3. Les mesures.
   const documents = [...bd.select().from(s.document).where(inArray(s.document.id, [...docs.keys()])).all().map((d) => versDoc(d, docs.get(d.id)!)), ...doublons].sort((a, b) =>
