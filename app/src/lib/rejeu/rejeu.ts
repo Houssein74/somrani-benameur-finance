@@ -16,7 +16,7 @@ import { REGLE_VENTILATION } from '../ingestion/ventilation'
 import { ajouterJours, ecartJours } from '../ingestion/texte'
 import type { ReleveLu } from '../ingestion/types'
 import { COMPTES_DU_FLUX, estDepense, estRevenu } from '../ledger/definitions'
-import { natureClasseur, type LigneClasseur } from './classeur'
+import { categorieClasseur, natureClasseur, type LigneClasseur } from './classeur'
 
 export type OptionsRejeu = {
   releves: string
@@ -70,6 +70,7 @@ export type Comparaison = {
   natures: { date: string; description: string; montant: number; classeur: string; boussole: string; categorieClasseur: string }[]
   parMois: { mois: string; revenusClasseur: number; revenusBoussole: number; depensesClasseur: number; depensesBoussole: number }[]
   comptes: string[]
+  paires: { ligne: LigneClasseur; opId: string }[]
 }
 
 export type ResultatRejeu = {
@@ -82,6 +83,7 @@ export type ResultatRejeu = {
   mois: Mois[]
   sansCategorie: { nombre: number; montant: number; exemples: OpListe[] }
   comparaison: Comparaison | null
+  reprises: { operations: number; marchands: number }
   numerosVisibles: string[]
   empreinte: string
   operations: number
@@ -137,18 +139,25 @@ export async function rejouer(bd: BD, o: OptionsRejeu): Promise<ResultatRejeu> {
 
   // 2. Les comptes : créés d'après les relevés eux-mêmes, puis chaque relevé retenu est publié, du plus ancien au plus récent.
   const lus = bd.select().from(s.document).where(inArray(s.document.id, [...docs.keys()])).orderBy(asc(s.document.dateReleve), asc(s.document.periodeDebut)).all()
-  for (const d of lus) if (d.lu && d.statut !== 'reference') creerComptes(bd, d.lu as ReleveLu)
-  for (const d of lus) if (d.statut === 'a_verifier' && d.raison === 'Compte inconnu') publier(bd, d.id, 'houssein')
+  // Un relevé après l'autre : les soldes déjà publiés aident à reconnaître un compte sans numéro.
+  for (const d of lus) {
+    if (d.lu && d.statut !== 'reference') creerComptes(bd, d.lu as ReleveLu)
+    if (d.statut === 'a_verifier' && d.raison === 'Compte inconnu') publier(bd, d.id, 'houssein')
+  }
 
   // 3. Les mesures.
   const documents = [...bd.select().from(s.document).where(inArray(s.document.id, [...docs.keys()])).all().map((d) => versDoc(d, docs.get(d.id)!)), ...doublons].sort((a, b) =>
     a.fichier.localeCompare(b.fichier),
   )
   const comptes = mesurerComptes(bd)
-  const toutes = operationsActives(bd)
-  const ops = toutes.filter((o) => o.statut === 'actif')
+  // 3a. D'abord avec les seules règles de Boussole ; puis vos choix du classeur sont repris là où elle n'avait rien décidé.
   // Le classeur compte un paiement d'hypothèque entier : on le compare entier, pas par ses parts capital et intérêts.
-  const commeLeClasseur = toutes.filter((o) => o.regle !== REGLE_VENTILATION)
+  const commeLeClasseur = () => operationsActives(bd).filter((x) => x.regle !== REGLE_VENTILATION)
+  const avant = o.classeur?.length ? comparer(o.classeur, commeLeClasseur()) : null
+  const reprises = avant ? reprendreCategories(bd, avant.paires) : { operations: 0, marchands: 0 }
+  // 3b. La comparaison montrée est celle d'après : il n'y reste que les vrais désaccords.
+  const comparaison = o.classeur?.length ? comparer(o.classeur, commeLeClasseur()) : null
+  const ops = operationsActives(bd).filter((x) => x.statut === 'actif')
   const res: ResultatRejeu = {
     du: o.du,
     au: o.au,
@@ -158,7 +167,8 @@ export async function rejouer(bd: BD, o: OptionsRejeu): Promise<ResultatRejeu> {
     virements: virements(bd, ops),
     mois: parMois(ops, o.du, o.au),
     sansCategorie: sansCategorie(ops, o.du, o.au),
-    comparaison: o.classeur?.length ? comparer(o.classeur, commeLeClasseur) : null,
+    comparaison,
+    reprises,
     numerosVisibles: numerosVisibles(bd),
     empreinte: empreinte(bd),
     operations: ops.length,
@@ -400,7 +410,57 @@ export function comparer(classeur: LigneClasseur[], ops: OpActive[]): Comparaiso
     natures,
     parMois: [...mois.values()].sort((a, b) => a.mois.localeCompare(b.mois)),
     comptes: [...new Set([...paire.values()].map((j) => ops[j].compte))].sort(),
+    paires: [...paire].map(([i, j]) => ({ ligne: classeur[i], opId: ops[j].id })),
   }
+}
+
+/**
+ * Les catégories du classeur, reprises sur les opérations que Boussole n'avait pas classées (jamais par-dessus un motif,
+ * un virement apparié ou une coupe capital et intérêts). Un marchand dont toutes les lignes du classeur disent la même
+ * catégorie, au moins deux fois et dans le même sens, la garde comme habitude : pour ses autres opérations de la même
+ * période que le classeur ne liste pas, et pour les relevés suivants.
+ */
+function reprendreCategories(bd: BD, paires: Comparaison['paires']) {
+  let operations = 0
+  const parMarchand = new Map<string, { cats: Set<string>; n: number }>()
+  for (const { ligne, opId } of paires) {
+    const cat = categorieClasseur(ligne.type, ligne.categorie)
+    if (!cat) continue
+    const op = bd.select().from(s.operation).where(eq(s.operation.id, opId)).get()
+    if (!op || op.statut !== 'actif' || op.categorieId || op.groupeTransfert) continue
+    const nature = bd.select({ n: s.categorie.nature }).from(s.categorie).where(eq(s.categorie.id, cat)).get()?.n ?? null
+    bd.update(s.operation).set({ categorieId: cat, nature, regleId: 'classeur' }).where(eq(s.operation.id, opId)).run()
+    operations++
+    if (!op.marchandId) continue
+    const m = parMarchand.get(op.marchandId) ?? { cats: new Set<string>(), n: 0 }
+    m.cats.add(`${cat}|${Math.sign(op.montantCents)}`)
+    m.n++
+    parMarchand.set(op.marchandId, m)
+  }
+  let marchands = 0
+  for (const [id, { cats, n }] of parMarchand) {
+    if (cats.size !== 1 || n < 2) continue
+    const [cat, signe] = [...cats][0].split('|')
+    const r = bd.update(s.marchand).set({ categorieDefaut: cat }).where(and(eq(s.marchand.id, id), isNull(s.marchand.categorieDefaut))).run()
+    if (!r.changes) continue
+    marchands++
+    // L'habitude vaut aussi pour les autres opérations de ce marchand, du même sens, que le classeur ne liste pas.
+    const nature = bd.select({ n: s.categorie.nature }).from(s.categorie).where(eq(s.categorie.id, cat)).get()?.n ?? null
+    operations += bd
+      .update(s.operation)
+      .set({ categorieId: cat, nature, regleId: 'classeur' })
+      .where(
+        and(
+          eq(s.operation.marchandId, id),
+          eq(s.operation.statut, 'actif'),
+          isNull(s.operation.categorieId),
+          isNull(s.operation.groupeTransfert),
+          Number(signe) > 0 ? sql`${s.operation.montantCents} > 0` : sql`${s.operation.montantCents} < 0`,
+        ),
+      )
+      .run().changes
+  }
+  return { operations, marchands }
 }
 
 /** Recherche de numéros complets restés dans la base après masquage : il ne doit y en avoir aucun. */

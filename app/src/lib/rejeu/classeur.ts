@@ -54,3 +54,46 @@ export function natureClasseur(type: string): 'revenu' | 'depense' | 'transfert'
   if (/epargne|reee|reer|placement/.test(t)) return 'epargne'
   return null
 }
+
+/**
+ * Catégorie de Boussole qu'une ligne du classeur annonce, d'après sa colonne « Type » et les mots de sa catégorie.
+ * Les mots sont génériques (salaire, loyer, assurance…) ; une catégorie qui ne dit rien de connu donne null.
+ */
+export function categorieClasseur(type: string, categorie: string): string | null {
+  const nature = natureClasseur(type)
+  const c = norm(categorie)
+  const regles: [RegExp, string][] =
+    nature === 'revenu'
+      ? [
+          [/salaire|paie/, 'paie'],
+          [/loyer/, 'loyer'],
+          [/airbnb|vrbo|location|chalet/, 'location-chalet'],
+          [/youtube/, 'youtube'],
+          [/impot|allocation/, 'impot-retour'],
+          [/dividende|interet/, 'placements-revenu'],
+        ]
+      : nature === 'depense'
+        ? [
+            [/interet/, 'interets'],
+            [/hypotheque|pret|marge/, ''], // un paiement de prêt : capital et intérêts, pas une catégorie de dépense
+            [/frais/, 'frais'],
+            [/assurance/, 'assurances'],
+            [/retrait|comptant|debit/, 'comptant'],
+            [/voyage|devise/, 'voyages'],
+            [/auto|saaq|transport|essence|amende/, 'auto'],
+            [/logiciel|abonnement|loisir|sport|loterie/, 'loisirs'],
+            [/proche|etranger|western|don|education|famille/, 'famille'],
+            [/epicerie/, 'epicerie'],
+            [/resto|cafe|livraison|depanneur|boulanger|alcool/, 'restos'],
+            [/vetement|cadeau|bijou|achats en ligne|magasin/, 'magasinage'],
+            [/sante|soins|animaux|pharmac/, 'sante'],
+            [/bell|telecom|facture|maison|menage|taxe|electricite/, 'maison'],
+          ]
+        : nature === 'transfert'
+          ? [[/./, 'virement']]
+          : nature === 'epargne'
+            ? [[/./, 'epargne']]
+            : []
+  const r = regles.find(([re]) => re.test(c))
+  return r?.[1] || null
+}

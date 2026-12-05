@@ -54,6 +54,17 @@ describe('capital et intérêts d’un paiement de prêt', () => {
     expect(ventilerPaiements(bd)).toBe(0) // une seule fois
   })
 
+  it('laisse entier le paiement d’un autre prêt tombé le même jour', () => {
+    // Un prêt sans relevé, payé chaque mois du même compte : son montant ne revient jamais avec une ligne de capital,
+    // sauf ce mois-ci où il tombe le jour des hypothèques. Il est le plus gros, mais il ne prend pas leur capital.
+    for (const [i, d] of ['2026-01-02', '2026-02-02', '2026-03-13', '2026-04-01'].entries())
+      bd.insert(s.operation).values({ id: `autre${i}`, compteId: 'cheques', dateOperation: d, montantCents: -250_000, descriptionMasquee: 'VERS. PRET HYP.', nature: 'depense' }).run()
+    expect(ventilerPaiements(bd)).toBe(2)
+    const ch = actives('cheques')
+    expect(ch.filter((o) => o.montantCents === -250_000)).toHaveLength(4)
+    expect(ch.filter((o) => o.categorieId === 'interets').map((o) => o.montantCents).sort()).toEqual([-40_000, -35_000].sort())
+  })
+
   it('remet le paiement entier quand la ligne de capital disparaît', () => {
     ventilerPaiements(bd)
     const capA = bd.select().from(s.operation).where(eq(s.operation.compteId, 'hyp-a')).get()!

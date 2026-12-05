@@ -16,7 +16,7 @@ const Operation = z.object({
 })
 
 const Compte = z.object({
-  derniers4: z.string().describe('4 derniers caractères du numéro (chiffres ou lettres, sans tiret ni espace), ou chaîne vide'),
+  numero: z.string().describe('numéro du compte tel qu’écrit sur le document, ou chaîne vide ; Boussole n’en garde que les 4 derniers caractères'),
   type: z.enum(TYPES_COMPTE_LU),
   libelle: z.string(),
   debut: z.string().nullable(),
@@ -41,7 +41,7 @@ export const CONSIGNES = `Tu lis un document financier d'une famille du Québec 
 
 Montants : en cents, entiers. Négatif = argent qui sort du compte. Sur une carte de crédit, les achats sont négatifs et les paiements reçus positifs. Le solde d'une carte, d'une marge, d'un prêt ou d'une hypothèque est négatif : c'est une dette.
 Dates : AAAA-MM-JJ. Si l'année manque à côté d'une opération, déduis-la de la période du document.
-Numéros : derniers4 = les 4 derniers caractères du numéro du compte, chiffres ou lettres, sans tiret ni espace (« 12-345-67 » donne « 4567 », « 123ABC-E » donne « ABCE ») ; chaîne vide s'il n'est pas visible. Le même compte garde le même derniers4 d'un document à l'autre. Ne recopie jamais un numéro complet, une adresse, un numéro d'assurance sociale ni une date de naissance, nulle part.
+Numéros : numero = le numéro du compte recopié tel qu'il est écrit, lettres et suffixe compris (« 123ABC-E ») ; chaîne vide s'il n'est pas visible. Boussole n'en garde que les 4 derniers caractères, dès la réponse reçue. Ailleurs que dans numero, ne recopie jamais un numéro de compte complet ; nulle part une adresse, un numéro d'assurance sociale ni une date de naissance.
 institution : nom court (« BN » pour la Banque Nationale et ses filiales, « RBC » pour la Banque Royale et ses filiales, sinon le nom usuel) ; null si inconnu.
 
 genre :
@@ -105,7 +105,10 @@ export function appelerAvecCle(cle: string): Appeler {
       messages: [{ role: 'user', content: contenu }],
       ...repli,
     })
-    return { lecture: r.parsed_output ?? null, arret: r.stop_reason, modeleServi: r.model, entree: r.usage.input_tokens + (r.usage.cache_read_input_tokens ?? 0) + (r.usage.cache_creation_input_tokens ?? 0), sortie: r.usage.output_tokens }
+    // Le numéro complet ne sort pas d'ici : seuls ses 4 derniers caractères sont gardés (et mis en cache).
+    const l = r.parsed_output
+    const lecture = l ? { ...l, comptes: l.comptes.map((c) => ({ ...c, numero: suffixe(c.numero) })) } : null
+    return { lecture, arret: r.stop_reason, modeleServi: r.model, entree: r.usage.input_tokens + (r.usage.cache_read_input_tokens ?? 0) + (r.usage.cache_creation_input_tokens ?? 0), sortie: r.usage.output_tokens }
   }
 }
 
@@ -118,12 +121,12 @@ export const suffixe = (n: string) => {
   return x.length >= 3 ? x : ''
 }
 
-export function versReleve(l: LectureClaude): ReleveLu {
+export function versReleve(l: LectureClaude, dateParDefaut?: string): ReleveLu {
   if (!l.lisible) throw new ErreurLecture('Claude n’y a pas trouvé de document financier lisible')
   const avertissements: string[] = []
   const comptes = l.genre === 'reference' ? [] : l.comptes
   const lus = comptes.map((c) => {
-    if (!DATE.test(c.fin)) throw new ErreurLecture(`Date de fin illisible pour le compte ··${c.derniers4 || '?'}`)
+    if (!DATE.test(c.fin)) throw new ErreurLecture(`Date de fin illisible pour le compte ··${suffixe(c.numero) || '?'}`)
     const operations = c.operations.filter((o) => {
       const ok = DATE.test(o.date)
       if (!ok) avertissements.push(`Opération sans date lisible ignorée : ${o.description}`)
@@ -134,7 +137,7 @@ export function versReleve(l: LectureClaude): ReleveLu {
     const ouverture = operations.length === c.operations.length && operations.length > 0 ? c.ouvertureCents : null
     const debut = c.debut && DATE.test(c.debut) ? c.debut : operations.map((o) => o.date).sort()[0] ?? c.fin
     return {
-      derniers4: suffixe(c.derniers4),
+      derniers4: suffixe(c.numero),
       type: c.type,
       libelle: c.libelle,
       periode: { debut, fin: c.fin },
@@ -143,7 +146,8 @@ export function versReleve(l: LectureClaude): ReleveLu {
       operations: operations.map((o) => ({ dateOperation: o.date, description: o.description, montantCents: o.montantCents })),
     }
   })
-  const date = l.dateDocument && DATE.test(l.dateDocument) ? l.dateDocument : (lus.map((c) => c.periode.fin).sort().pop() ?? null)
+  // Une capture d'écran sans date ni solde daté (l'app d'un prêteur) : le jour où elle a été reçue.
+  const date = l.dateDocument && DATE.test(l.dateDocument) ? l.dateDocument : (lus.map((c) => c.periode.fin).sort().pop() ?? (lus.length ? null : (dateParDefaut ?? null)))
   if (!date) throw new ErreurLecture('Date du document illisible')
   return {
     lecteur: LECTEUR_CLAUDE.id,

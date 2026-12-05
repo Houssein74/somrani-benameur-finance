@@ -9,7 +9,7 @@ import { ouvrirBase } from '../db'
 import { semerBase } from '../db/base'
 import type { Appeler, LectureClaude } from '../ingestion/lecteurs/claude'
 import { avecCache } from './cache'
-import { lireClasseurs, lignesDeFeuille } from './classeur'
+import { categorieClasseur, lireClasseurs, lignesDeFeuille } from './classeur'
 import { rapportHtml } from './rapport'
 import { rejouer } from './rejeu'
 
@@ -28,12 +28,14 @@ afterEach(() => {
 const sansNumero = (libelle: string, fin: string, clotureCents: number): LectureClaude => ({
   ...placement,
   dateDocument: fin,
-  comptes: [{ derniers4: '', type: 'reer', libelle, debut: null, fin, ouvertureCents: clotureCents - 1_000, clotureCents, operations: [] }],
+  comptes: [{ numero: '', type: 'reer', libelle, debut: null, fin, ouvertureCents: clotureCents - 1_000, clotureCents, operations: [] }],
 })
 const lectures: Record<string, () => LectureClaude> = {
   'actions-ete.pdf': () => sansNumero('Régime d’actions exemple', '2026-08-31', 100_000),
   'actions-automne.pdf': () => sansNumero('Régime d’actions exemple', '2026-11-30', 110_000),
   'courtage.pdf': () => sansNumero('Courtage exemple', '2026-11-30', 70_000),
+  // Le même relevé reçu deux fois, que Claude nomme un peu autrement : même solde le même jour, même compte.
+  'actions-copie.pdf': () => sansNumero('Régime d’actions', '2026-11-30', 110_000),
 }
 const lectureDe = (r: Parameters<Appeler>[0]) => {
   const nom = Object.keys(lectures).find((n) => JSON.stringify(r.contenu).includes(`Fichier : ${n}`))
@@ -46,7 +48,7 @@ const placement: LectureClaude = {
   institution: 'BN',
   dateDocument: '2026-11-30',
   resume: 'Relevé trimestriel d’un REER fictif.',
-  comptes: [{ derniers4: '1234', type: 'reer', libelle: 'REER exemple', debut: null, fin: '2026-11-30', ouvertureCents: null, clotureCents: 5_000_000, operations: [] }],
+  comptes: [{ numero: '1234', type: 'reer', libelle: 'REER exemple', debut: null, fin: '2026-11-30', ouvertureCents: null, clotureCents: 5_000_000, operations: [] }],
   faits: [],
 }
 
@@ -58,7 +60,7 @@ async function preparer() {
   fs.writeFileSync(path.join(bn, '2026-11-25.pdf'), await releveExemple())
   fs.writeFileSync(
     path.join(bn, '2026-12-25.pdf'),
-    await releveExemple({ date: '2026-12-25', precedent: '25 NOV', ouverture: 344_500, lignes: [['02 DEC', 'VERS. PRET HYP.', 150_000, null], ['05 DEC', 'DEPOT SALAIRE EMPLOYEUR EXEMPLE', null, 250_000]] }),
+    await releveExemple({ date: '2026-12-25', precedent: '25 NOV', ouverture: 344_500, lignes: [['02 DEC', 'VERS. PRET HYP.', 150_000, null], ['05 DEC', 'DEPOT SALAIRE EMPLOYEUR EXEMPLE', null, 250_000], ['08 DEC', 'DEPOT CHEQUE', null, 64_000], ['22 DEC', 'DEPOT CHEQUE', null, 64_000]] }),
   )
   // Février sans janvier, et un solde d'ouverture qui ne suit pas : un relevé manque.
   fs.writeFileSync(path.join(bn, '2027-02-25.pdf'), await releveExemple({ date: '2027-02-25', precedent: '25 JANV', ouverture: 10_000, lignes: [['02 FEV', 'RETRAIT', 5_000, null]] }))
@@ -66,7 +68,7 @@ async function preparer() {
   fs.mkdirSync(path.join(releves, 'REER'))
   fs.writeFileSync(path.join(releves, 'REER', 'reer.pdf'), new TextEncoder().encode('%PDF-1.4 placement fictif'))
   // Deux comptes sans numéro visible, du même type et de la même banque : ils ne se confondent pas.
-  for (const n of ['actions-ete', 'actions-automne', 'courtage']) fs.writeFileSync(path.join(releves, 'REER', `${n}.pdf`), new TextEncoder().encode(`%PDF-1.4 ${n} fictif`))
+  for (const n of ['actions-ete', 'actions-automne', 'actions-copie', 'courtage']) fs.writeFileSync(path.join(releves, 'REER', `${n}.pdf`), new TextEncoder().encode(`%PDF-1.4 ${n} fictif`))
   fs.writeFileSync(path.join(releves, 'desktop.ini'), 'ignoré')
   const classeurs = path.join(dossier, 'Analyse')
   fs.mkdirSync(classeurs)
@@ -78,6 +80,8 @@ async function preparer() {
       '2026-11-02,2026-11,BN chèques,VERS. PRET HYP.,Dépense,Hypothèque du chalet,-1500',
       '2026-11-12,2026-11,BN chèques,PAIEMENT CARTE,Virement interne,Interne,-1200.00',
       '2026-11-30,2026-11,BN chèques,ACHAT FANTOME,Dépense,Divers,-42.00',
+      '2026-12-08,2026-12,BN chèques,DEPOT CHEQUE,Revenu,Loyer du logement,640.00',
+      '2026-12-22,2026-12,BN chèques,DEPOT CHEQUE,Revenu,Loyer du logement,640.00',
     ].join('\n'),
   )
   return { releves, classeurs }
@@ -107,7 +111,7 @@ describe('le rejeu', () => {
     const cache = avecCache(faux, path.join(dossier, 'cache'))
     const r = await unRejeu(releves, classeurs, cache.appeler)
 
-    expect(r.fichiers).toBe(8) // desktop.ini ignoré
+    expect(r.fichiers).toBe(9) // desktop.ini ignoré
     const verdicts = Object.fromEntries(r.documents.map((d) => [d.fichier, d.verdict]))
     expect(verdicts).toEqual({
       'BN cheques/2026-11-25.pdf': 'balance',
@@ -115,6 +119,7 @@ describe('le rejeu', () => {
       'BN cheques/2027-02-25.pdf': 'balance',
       'BN cheques/copie.pdf': 'doublon',
       'REER/actions-automne.pdf': 'non_controle',
+      'REER/actions-copie.pdf': 'non_controle',
       'REER/actions-ete.pdf': 'non_controle',
       'REER/courtage.pdf': 'non_controle',
       'REER/reer.pdf': 'non_controle',
@@ -129,19 +134,25 @@ describe('le rejeu', () => {
     ])
     expect(cheques.ruptures).toEqual([expect.objectContaining({ type: 'trou', detail: expect.stringContaining('du 2026-12-26 au 2027-01-25') })])
     // Le trou de janvier se voit aussi dans la réconciliation : la variation des soldes n'est pas la somme des opérations.
-    expect(cheques.ecart).toBe(5_000 - 120_000 - (224_500 + 100_000 - 5_000))
+    expect(cheques.ecart).toBe(5_000 - 120_000 - (224_500 + 228_000 - 5_000))
     expect(r.comptes.find((c) => c.nom.endsWith('··1234'))).toMatchObject({ soldeFin: 5_000_000 })
     // Des soldes sans opérations : pas de relevé manquant à signaler entre l'été et l'automne.
-    expect(r.comptes.find((c) => c.nom.includes('Régime d’actions'))).toMatchObject({ soldeFin: 110_000, ruptures: [], maillons: [expect.anything(), expect.anything()] })
+    expect(r.comptes.find((c) => c.nom.includes('Régime d’actions'))).toMatchObject({ soldeFin: 110_000, ruptures: [], maillons: [expect.anything(), expect.anything(), expect.objectContaining({ fichier: 'actions-copie.pdf' })] })
     expect(r.comptes.find((c) => c.nom.includes('Courtage exemple'))).toMatchObject({ soldeFin: 70_000 })
+    expect(r.comptes.filter((c) => c.nom.includes('Régime d’actions'))).toHaveLength(1)
 
     const nov = r.mois.find((m) => m.mois === '2026-11')!
     expect(nov.revenus).toBe(500_000)
 
     const cmp = r.comparaison!
-    expect(cmp).toMatchObject({ lignes: 4, appariees: 3 })
+    expect(cmp).toMatchObject({ lignes: 6, appariees: 5 })
+    // Les deux dépôts et le paiement de carte, que Boussole ne savait pas classer, prennent la catégorie du classeur ;
+    // le paiement d'hypothèque, non (capital et intérêts ne sont pas une catégorie de dépense).
+    expect(r.reprises).toEqual({ operations: 3, marchands: 1 })
+    expect(r.mois.find((m) => m.mois === '2026-12')!.revenus).toBe(250_000 + 128_000)
     expect(cmp.classeurSeul.map((l) => l.description)).toEqual(['ACHAT FANTOME'])
-    expect(cmp.natures).toEqual([expect.objectContaining({ montant: -120_000, classeur: 'Virement interne' })])
+    // Le paiement de carte était « classé autrement » ; il a pris la catégorie du classeur, il ne reste aucun désaccord.
+    expect(cmp.natures).toEqual([])
     expect(r.numerosVisibles).toEqual([])
 
     const html = rapportHtml(r, { genereLe: 'maintenant', claude: cache.compteurs, empreintePrecedente: null, classeurs })
@@ -151,8 +162,8 @@ describe('le rejeu', () => {
     // Rejouer donne exactement le même résultat, sans redemander à Claude.
     const r2 = await unRejeu(releves, classeurs, cache.appeler)
     expect(r2.empreinte).toBe(r.empreinte)
-    expect(appels).toBe(4)
-    expect(cache.compteurs).toMatchObject({ appels: 4, depuisCache: 4 })
+    expect(appels).toBe(5)
+    expect(cache.compteurs).toMatchObject({ appels: 5, depuisCache: 5 })
   })
 
   it('signale un relevé qui ne balance pas comme bloquant', async () => {
@@ -168,6 +179,14 @@ describe('le rejeu', () => {
 })
 
 describe('les classeurs et la période', () => {
+  it('traduit le type et la catégorie du classeur en catégorie de Boussole', () => {
+    expect(categorieClasseur('Revenu', 'Salaire')).toBe('paie')
+    expect(categorieClasseur('Revenu', 'Location chalet (Airbnb)')).toBe('location-chalet')
+    expect(categorieClasseur('Dépense', 'Épicerie')).toBe('epicerie')
+    expect(categorieClasseur('Dépense', 'Hypothèque du chalet')).toBeNull()
+    expect(categorieClasseur('Dépense', 'Divers')).toBeNull()
+    expect(categorieClasseur('Virement interne', 'Interne')).toBe('virement')
+  })
   it('trouve la liste de transactions dans une feuille, quelle que soit sa ligne d’en-tête', () => {
     const l = lignesDeFeuille('x', [['Titre'], ['Date', 'Compte', 'Description', 'Type', 'Catégorie', 'Montant ($)'], ['2026-11-02', 'BN', 'A', 'Dépense', 'Divers', '-12.5'], ['total', '', '', '', '', '99']])
     expect(l).toEqual([expect.objectContaining({ date: '2026-11-02', montantCents: -1_250, type: 'Dépense' })])

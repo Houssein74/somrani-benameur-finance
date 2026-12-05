@@ -150,7 +150,7 @@ async function lireParClaude(bd: BD, d: Doc, octets: Uint8Array, appeler?: Appel
   if (r.arret === 'refusal') throw new ErreurLecture('Claude a refusé de lire ce document')
   if (r.arret === 'max_tokens') throw new ErreurLecture('document trop long pour une seule lecture')
   if (!r.lecture) throw new ErreurLecture('réponse de Claude incomplète')
-  return versReleve(r.lecture)
+  return versReleve(r.lecture, d.recuLe.slice(0, 10))
 }
 
 function noterAppel(bd: BD, documentId: string, m: string, entree: number, sortie: number, resultat: 'ok' | 'refus' | 'erreur') {
@@ -209,7 +209,11 @@ export function trouverCompte(bd: BD, institution: string, c: CompteLu): string 
     // Deux comptes de courtage de la même banque (courtage en direct, régime d'actions de l'employeur) ne se confondent pas.
     const sans = bd.select().from(s.compte).where(and(isNull(s.compte.derniers4), eq(s.compte.type, TYPE_COMPTE[c.type]))).all().filter(memeInst)
     const memeNom = c.libelle ? sans.filter((x) => nomNorm(x.nom) === nomNorm(c.libelle)) : sans
-    return memeNom.length === 1 ? memeNom[0].id : null
+    if (memeNom.length === 1) return memeNom[0].id
+    // Le même document reçu deux fois sous des noms un peu différents : même solde, au cent, le même jour.
+    if (c.soldeClotureCents == null) return null
+    const memeSolde = sans.filter((x) => bd.select().from(s.solde).where(and(eq(s.solde.compteId, x.id), eq(s.solde.date, c.periode.fin), eq(s.solde.soldeCents, c.soldeClotureCents!))).get())
+    return memeSolde.length === 1 ? memeSolde[0].id : null
   }
   const candidats = bd.select().from(s.compte).where(eq(s.compte.derniers4, c.derniers4)).all()
   const parInst = candidats.filter(memeInst)

@@ -32,6 +32,7 @@ export function ventilerPaiements(t: BD): number {
     const k = `${c.op.dateOperation}|${c.institution}`
     parJour.set(k, [...(parJour.get(k) ?? []), c])
   }
+  const regularite = regularites(t)
   let n = 0
   for (const groupe of parJour.values()) {
     const { dateOperation } = groupe[0].op
@@ -51,11 +52,15 @@ export function ventilerPaiements(t: BD): number {
       )
       .all()
       .filter((p) => p.op.montantCents < 0 && PAIEMENT_PRET.test(p.op.descriptionMasquee) && p.institution === groupe[0].institution)
-    // Le plus proche en date d'abord, puis les plus gros paiements avec les plus gros capitaux.
-    const proches = paiements.sort(
-      (a, b) => Math.abs(ecartJours(a.op.dateOperation, dateOperation)) - Math.abs(ecartJours(b.op.dateOperation, dateOperation)) || a.op.montantCents - b.op.montantCents,
-    )
-    const jour = proches.filter((p) => p.op.dateOperation === proches[0]?.op.dateOperation)
+    // Le plus proche en date d'abord. Le même jour, un autre prêt peut être payé du même compte (l'hypothèque du chalet,
+    // sans relevé) : on garde les paiements dont le montant revient d'habitude avec une ligne de capital, puis les plus
+    // gros paiements vont avec les plus gros capitaux.
+    const proches = paiements.sort((a, b) => Math.abs(ecartJours(a.op.dateOperation, dateOperation)) - Math.abs(ecartJours(b.op.dateOperation, dateOperation)))
+    const jour = proches
+      .filter((p) => p.op.dateOperation === proches[0]?.op.dateOperation)
+      .sort((a, b) => (regularite.get(cle(b.op)) ?? 0) - (regularite.get(cle(a.op)) ?? 0) || a.op.montantCents - b.op.montantCents)
+      .slice(0, groupe.length)
+      .sort((a, b) => a.op.montantCents - b.op.montantCents)
     const caps = [...groupe].sort((a, b) => b.op.montantCents - a.op.montantCents)
     caps.forEach((c, i) => {
       const p = jour[i]
@@ -65,6 +70,38 @@ export function ventilerPaiements(t: BD): number {
     })
   }
   return n
+}
+
+const cle = (o: { compteId: string; montantCents: number }) => `${o.compteId}|${o.montantCents}`
+
+/**
+ * Pour chaque montant de paiement de prêt d'un compte, la part de ses occurrences qui tombent à 3 jours d'une ligne de
+ * capital de la même banque. Un paiement d'hypothèque Tout-En-Un revient toujours avec la sienne (1) ; celui d'un prêt
+ * sans relevé ne la croise que par hasard (proche de 0).
+ */
+function regularites(t: BD): Map<string, number> {
+  const lignes = t
+    .select({ date: s.operation.dateOperation, institution: s.compte.institution })
+    .from(s.operation)
+    .innerJoin(s.compte, eq(s.compte.id, s.operation.compteId))
+    .where(and(inArray(s.compte.type, ['hypotheque', 'pret']), eq(s.operation.categorieId, 'capital'), inArray(s.operation.statut, ['actif'])))
+    .all()
+  const paiements = t
+    .select({ op: s.operation, institution: s.compte.institution })
+    .from(s.operation)
+    .innerJoin(s.compte, eq(s.compte.id, s.operation.compteId))
+    .where(and(inArray(s.compte.type, ['cheques', 'marge']), inArray(s.operation.statut, ['actif', 'ventile']), isNull(s.operation.parentId)))
+    .all()
+    .filter((p) => p.op.montantCents < 0 && PAIEMENT_PRET.test(p.op.descriptionMasquee))
+  const compte = new Map<string, { avec: number; total: number }>()
+  for (const p of paiements) {
+    const k = cle(p.op)
+    const c = compte.get(k) ?? { avec: 0, total: 0 }
+    c.total++
+    if (lignes.some((l) => l.institution === p.institution && Math.abs(ecartJours(l.date, p.op.dateOperation)) <= 3)) c.avec++
+    compte.set(k, c)
+  }
+  return new Map([...compte].map(([k, c]) => [k, c.avec / c.total]))
 }
 
 function couper(t: BD, paiement: typeof s.operation.$inferSelect, capital: typeof s.operation.$inferSelect) {
