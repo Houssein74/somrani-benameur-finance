@@ -7,8 +7,8 @@ import path from 'node:path'
 import { bd, etatBase, modeDemo } from '@/lib/db'
 import { reprendreRejeu, restaurer } from '@/lib/rejeu/reprise'
 import { estimerPaiements } from '@/lib/ingestion/estimation'
-import { dette, TYPES_COMPTE } from '@/lib/db/schema'
-import { eq } from 'drizzle-orm'
+import { dette, solde, TYPES_COMPTE } from '@/lib/db/schema'
+import { and, eq } from 'drizzle-orm'
 import { idMembreCourant } from '@/lib/identite'
 import { annuler, creer, ErreurJournal, modifier } from '@/lib/journal'
 
@@ -67,6 +67,8 @@ const SchemaCompte = z.object({
   paiementCents: dollars,
   finTerme: optionnel,
   motifPaiement: optionnel,
+  soldeDu: dollars,
+  soldeLe: optionnel,
 })
 
 const DETTES = ['marge', 'hypotheque', 'pret', 'carte']
@@ -82,7 +84,8 @@ export async function enregistrerCompte(f: FormData) {
   const q = await qui()
   const v = lireForm(SchemaCompte, f)
   if (typeof v === 'string') retour('/reglages/comptes', { erreur: v })
-  const { id, taux, paiementCents, finTerme, motifPaiement, ...c } = v
+  const { id, taux, paiementCents, finTerme, motifPaiement, soldeDu, soldeLe, ...c } = v
+  if ((soldeDu === null) !== (soldeLe === null)) retour('/reglages/comptes', { erreur: 'Pour un solde connu, donnez le montant dû et sa date.' })
   const base = bd()
   try {
     let compteId = id
@@ -95,6 +98,14 @@ export async function enregistrerCompte(f: FormData) {
       const d = { taux, paiementCents, finTerme, motifPaiement }
       if (existe) modifier(base, 'dette', compteId, d, q, `Conditions de la dette modifiées : ${c.nom}`)
       else creer(base, 'dette', { compteId, ...d }, q, `Conditions de la dette ajoutées : ${c.nom}`)
+    }
+    // Un solde connu sans relevé (contrat, appli du prêteur) : il sert de point de départ aux estimations.
+    // Un solde lu sur un relevé, au même jour, l'emporte et n'est pas remplacé.
+    if (soldeDu !== null && soldeLe !== null && DETTES.includes(c.type)) {
+      const cents = -Math.abs(soldeDu)
+      const deja = base.select().from(solde).where(and(eq(solde.compteId, compteId), eq(solde.date, soldeLe))).get()
+      if (!deja) base.insert(solde).values({ compteId, date: soldeLe, soldeCents: cents }).run()
+      else if (deja.documentId == null) base.update(solde).set({ soldeCents: cents }).where(and(eq(solde.compteId, compteId), eq(solde.date, soldeLe))).run()
     }
   } catch (e) {
     retour('/reglages/comptes', { erreur: e instanceof Error ? e.message : String(e) })
