@@ -1,0 +1,1 @@
+ALTER TABLE `dette` ADD `motif_paiement` text;

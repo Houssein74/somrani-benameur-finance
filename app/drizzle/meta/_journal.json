@@ -22,6 +22,13 @@
       "when": 1796490016084,
       "tag": "0002_lecture_claude",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796498989634,
+      "tag": "0003_motif_paiement",
+      "breakpoints": true
     }
   ]
 }

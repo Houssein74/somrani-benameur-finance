@@ -19,6 +19,13 @@ export async function viderFile(bd: BD = base()): Promise<number> {
     for (;;) {
       const t = bd.select().from(s.tache).where(eq(s.tache.etat, 'attente')).orderBy(asc(s.tache.id)).get()
       if (!t) return n
+      // Une lecture n'a lieu que pour un document qui l'attend (reçu, ou relancé après une erreur) : jamais pour un
+      // document déjà lu, publié ou disparu, ce qui repaierait Claude pour rien.
+      const doc = t.type === 'lire_document' && t.documentId ? bd.select({ statut: s.document.statut }).from(s.document).where(eq(s.document.id, t.documentId)).get() : null
+      if (t.type === 'lire_document' && (!doc || !['recu', 'en_lecture'].includes(doc.statut))) {
+        bd.update(s.tache).set({ etat: 'faite', fin: new Date().toISOString(), message: doc ? `Ignorée : document déjà ${doc.statut}` : 'Ignorée : document introuvable' }).where(eq(s.tache.id, t.id)).run()
+        continue
+      }
       bd.update(s.tache).set({ etat: 'en_cours', debut: new Date().toISOString(), essais: t.essais + 1 }).where(eq(s.tache.id, t.id)).run()
       try {
         if (t.type === 'lire_document' && t.documentId) await traiterDocument(bd, t.documentId)

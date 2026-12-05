@@ -1,5 +1,5 @@
 import { Icone, Retour, Tete } from '@/components/ui'
-import { biens, categories, comptes, dernierSolde, membres } from '@/lib/requetes'
+import { biens, categories, comptes, dernierSolde, membres, motifsDePaiements, paiementsCoupes } from '@/lib/requetes'
 import { dateCourte, montant } from '@/lib/format'
 import { enregistrerBien, enregistrerCategorie, enregistrerCompte, enregistrerMembre } from '../actions'
 import { Message } from '../Message'
@@ -28,7 +28,7 @@ function FormCompte({ r, mbs, bs }: { r?: Ligne; mbs: ReturnType<typeof membres>
         <label className="champ"><span>Type</span>
           <select className="inp" name="type" defaultValue={c?.type ?? 'cheques'}>{Object.entries(TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
         </label>
-        <label className="champ"><span>4 derniers chiffres</span><input className="inp" name="derniers4" defaultValue={c?.derniers4 ?? ''} inputMode="numeric" maxLength={4} pattern="\d{4}" /></label>
+        <label className="champ"><span>4 derniers caractères</span><input className="inp" name="derniers4" defaultValue={c?.derniers4 ?? ''} maxLength={4} pattern="[0-9A-Za-z]{3,4}" /></label>
       </div>
       <div className="duo">
         <label className="champ"><span>Titulaire</span>
@@ -45,6 +45,13 @@ function FormCompte({ r, mbs, bs }: { r?: Ligne; mbs: ReturnType<typeof membres>
           <label className="champ"><span>Paiement ($)</span><input className="inp" name="paiementCents" defaultValue={dollars(d?.paiementCents)} inputMode="decimal" /></label>
         </div>
         <label className="champ"><span>Fin du terme</span><input className="inp" type="date" name="finTerme" defaultValue={d?.finTerme ?? ''} /></label>
+        <label className="champ">
+          <span>Texte de ses paiements, sur le compte qui paie</span>
+          <input className="inp" name="motifPaiement" defaultValue={d?.motifPaiement ?? ''} list="motifs-paiements" placeholder="ex. PRET AUTO" />
+        </label>
+        <p className="note b-muted" style={{ margin: 0 }}>
+          Avec le taux, Boussole estime la part capital et la part intérêts de chaque paiement, quand le relevé du prêt ne les donne pas.
+        </p>
       </fieldset>
       <label className="corps" style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input type="checkbox" name="releveAttendu" defaultChecked={c?.releveAttendu ?? true} /> Un relevé est attendu chaque mois</label>
       <label className="corps" style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input type="checkbox" name="actif" defaultChecked={c?.actif ?? true} /> Compte actif</label>
@@ -59,6 +66,8 @@ export default async function Comptes({ searchParams }: { searchParams: Promise<
   const mbs = membres()
   const bs = biens()
   const cats = categories()
+  const motifs = motifsDePaiements()
+  const coupes = paiementsCoupes()
   const GROUPES: [string, (n: string) => boolean][] = [
     ['Dépenses', (n) => n === 'depense' || n === 'interets'],
     ['Revenus', (n) => n === 'revenu'],
@@ -71,6 +80,12 @@ export default async function Comptes({ searchParams }: { searchParams: Promise<
       <Message {...sp} />
 
       <h2 className="titre-section sec-h">Comptes</h2>
+      <datalist id="motifs-paiements">{motifs.map((m) => <option key={m} value={m} />)}</datalist>
+      {(coupes.exacts > 0 || coupes.estimes > 0) && (
+        <p className="corps b-muted">
+          Paiements de prêts coupés en capital et intérêts : {coupes.exacts} d’après le relevé du prêt, {coupes.estimes} par estimation.
+        </p>
+      )}
       <div className="stack">
         {cs.map((r) => {
           const s = dernierSolde(r.c.id)
