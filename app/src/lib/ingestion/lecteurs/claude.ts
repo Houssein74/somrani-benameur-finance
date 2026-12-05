@@ -126,7 +126,13 @@ export function versReleve(l: LectureClaude, dateParDefaut?: string): ReleveLu {
   const avertissements: string[] = []
   const comptes = l.genre === 'reference' ? [] : l.comptes
   const lus = comptes.map((c) => {
-    if (!DATE.test(c.fin)) throw new ErreurLecture(`Date de fin illisible pour le compte ··${suffixe(c.numero) || '?'}`)
+    // Un relevé sans date de fin ne se contrôle pas. Une capture ou un placement sans date (l'app d'un prêteur) :
+    // sa dernière opération, la date du document, sinon le jour où il a été reçu.
+    const souple = l.genre === 'capture' || l.genre === 'placement' || (l.genre === 'releve_pret' && !c.operations.length)
+    const dateOps = c.operations.map((o) => o.date).filter((d) => DATE.test(d)).sort().pop()
+    const fin = DATE.test(c.fin) ? c.fin : souple ? (dateOps ?? (l.dateDocument && DATE.test(l.dateDocument) ? l.dateDocument : dateParDefaut)) : undefined
+    if (!fin) throw new ErreurLecture(`Date de fin illisible pour le compte ··${suffixe(c.numero) || '?'}`)
+    c = { ...c, fin }
     const operations = c.operations.filter((o) => {
       const ok = DATE.test(o.date)
       if (!ok) avertissements.push(`Opération sans date lisible ignorée : ${o.description}`)

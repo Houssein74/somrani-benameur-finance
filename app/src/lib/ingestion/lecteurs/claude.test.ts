@@ -147,6 +147,13 @@ describe('de la réponse au relevé lu', () => {
     expect(r.avertissements).toHaveLength(1)
   })
 
+  it('date le solde d’une capture sans date du jour où elle a été reçue', () => {
+    const compte = { numero: 'PRET-0001', type: 'pret' as const, libelle: 'Prêt auto', debut: null, fin: 'inconnue', ouvertureCents: null, clotureCents: -2_000_000, operations: [] }
+    expect(versReleve({ ...base, genre: 'capture', dateDocument: null, comptes: [compte] }, '2026-12-05').comptes[0]).toMatchObject({ derniers4: '0001', periode: { fin: '2026-12-05' }, soldeClotureCents: -2_000_000 })
+    const releve = { ...base, genre: 'releve_compte' as const, dateDocument: null, comptes: [{ ...compte, operations: [{ date: '2026-11-03', description: 'A', montantCents: -25 }] }] }
+    expect(() => versReleve(releve, '2026-12-05')).toThrow('Date de fin')
+  })
+
   it('date une capture sans date ni compte du jour où elle a été reçue', () => {
     const l = { ...base, genre: 'capture' as const, dateDocument: null, comptes: [] }
     expect(versReleve(l, '2026-12-05').dateReleve).toBe('2026-12-05')

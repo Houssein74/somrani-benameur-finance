@@ -36,7 +36,7 @@ export const PRIORITE: Record<string, number> = { releve_compte: 3, releve_carte
 
 export function recevoir(
   bd: BD,
-  f: { octets: Uint8Array; nom: string; mime?: string; deposePar: string | null; source?: 'depot' | 'partage' },
+  f: { octets: Uint8Array; nom: string; mime?: string; deposePar: string | null; source?: 'depot' | 'partage'; recuLe?: string },
 ): { id: string; deja: boolean; nom: string } {
   const empreinte = sha256(f.octets)
   const existant = bd.select().from(s.document).where(eq(s.document.sha256, empreinte)).get()
@@ -48,7 +48,7 @@ export function recevoir(
   const absolu = path.join(dossierDonnees(), relatif)
   fs.mkdirSync(path.dirname(absolu), { recursive: true })
   fs.writeFileSync(absolu, f.octets)
-  const quand = maintenant()
+  const quand = f.recuLe ?? maintenant()
   bd.transaction((tx) => {
     tx.insert(s.document)
       .values({ id, sha256: empreinte, nomOriginal: f.nom, mime: f.mime ?? null, taille: f.octets.length, genre, cheminArchive: relatif, source: f.source ?? 'depot', deposePar: f.deposePar, recuLe: quand })

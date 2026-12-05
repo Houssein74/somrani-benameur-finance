@@ -123,7 +123,9 @@ export async function rejouer(bd: BD, o: OptionsRejeu): Promise<ResultatRejeu> {
   // 1. Reçus et lus, un par un, comme au dépôt.
   for (const [i, f] of fichiers.entries()) {
     const rel = path.relative(o.releves, f).split(path.sep).join('/')
-    const r = recevoir(bd, { octets: new Uint8Array(fs.readFileSync(f)), nom: path.basename(f), deposePar: 'houssein' })
+    // Reçu le jour où le fichier a été enregistré : une capture d'écran sans date prend ce jour-là, d'un rejeu à l'autre.
+    const recuLe = fs.statSync(f).mtime.toISOString()
+    const r = recevoir(bd, { octets: new Uint8Array(fs.readFileSync(f)), nom: path.basename(f), deposePar: 'houssein', recuLe })
     if (r.deja) {
       doublons.push({ ...vide(rel), verdict: 'doublon', raison: `Même fichier que ${docs.get(r.id) ?? r.nom}` })
       continue

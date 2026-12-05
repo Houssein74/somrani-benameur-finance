@@ -82,6 +82,7 @@ export function annuler(bd: BD, journalId: number, qui: Qui): number {
     if (!j) throw new ErreurJournal('Entrée du journal introuvable.')
     if (j.annulePar) throw new ErreurJournal('Cette modification est déjà annulée.')
     if (j.action === 'annuler') throw new ErreurJournal('Une annulation ne s’annule pas : refaites la modification.')
+    if (j.action === 'reprendre') throw new ErreurJournal('Une reprise du rejeu se défait en restaurant la sauvegarde d’avant (Réglages › Système › Sauvegardes).')
     const nonAnnulees = t
       .select({ id: s.journal.id })
       .from(s.journal)

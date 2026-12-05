@@ -1,0 +1,75 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import Database from 'better-sqlite3'
+import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
+import { eq } from 'drizzle-orm'
+import { ouvrirBase } from '../db'
+import { semerBase } from '../db/base'
+import * as s from '../db/schema'
+import { baseRejeu, etatRejeu, reprendreRejeu, restaurer, sauvegardes } from './reprise'
+
+// Tout est fictif. Une base d'app avec un essai de l'étape 2 et un réglage ; une base de rejeu avec ses relevés.
+let dossier: string
+const avant = process.env.DATA_DIR
+const migrations = path.resolve(__dirname, '../../../drizzle')
+
+function base(chemin: string) {
+  const e = ouvrirBase(chemin)
+  migrate(e.bd, { migrationsFolder: migrations })
+  semerBase(e.bd)
+  return e
+}
+
+beforeEach(() => {
+  dossier = fs.mkdtempSync(path.join(os.tmpdir(), 'boussole-reprise-'))
+  process.env.DATA_DIR = dossier
+  const r = base(baseRejeu())
+  r.bd.insert(s.compte).values({ id: 'rejeu-cheques', institution: 'Banque Nationale', nom: 'Chèques exemple', type: 'cheques', derniers4: '4567' }).run()
+  r.bd.insert(s.document).values({ id: 'doc1', sha256: 'abc', nomOriginal: 'releve.pdf', taille: 10, genre: 'pdf', cheminArchive: 'archive/2026/releve.pdf', statut: 'publie', recuLe: '2026-12-05' }).run()
+  r.bd.insert(s.operation).values({ id: 'op1', compteId: 'rejeu-cheques', documentId: 'doc1', dateOperation: '2026-11-05', montantCents: 250_000, descriptionMasquee: 'DEPOT SALAIRE', categorieId: 'paie', nature: 'revenu' }).run()
+  r.bd.insert(s.appelIa).values({ quand: '2026-12-05T10:00:00Z', documentId: 'doc1', modele: 'claude-sonnet-5-5', entree: 1000, sortie: 100, coutMicro: 4_500, resultat: 'ok' }).run()
+  r.sqlite.close()
+  fs.mkdirSync(path.join(dossier, 'rejeu', 'donnees', 'archive', '2026'), { recursive: true })
+  fs.writeFileSync(path.join(dossier, 'rejeu', 'donnees', 'archive', '2026', 'releve.pdf'), '%PDF fictif')
+})
+afterEach(() => {
+  process.env.DATA_DIR = avant
+  fs.rmSync(dossier, { recursive: true, force: true })
+})
+
+describe('reprendre le rejeu', () => {
+  it('remplace comptes et relevés par ceux du rejeu, garde les réglages, et se restaure', async () => {
+    const app = base(path.join(dossier, 'boussole.sqlite'))
+    app.bd.insert(s.compte).values({ id: 'essai', institution: 'RBC', nom: 'Compte d’essai', type: 'cheques', derniers4: '9999' }).run()
+    app.bd.insert(s.parametre).values({ cle: 'claude.modele', valeur: 'claude-haiku-5-5' }).run()
+
+    expect(etatRejeu(Database)).toMatchObject({ documents: 1, publies: 1, comptes: 1, operations: 1, echecs: 0 })
+    const r = await reprendreRejeu(app.sqlite, 'houssein')
+    expect(r).toMatchObject({ comptes: 1, documents: 1, operations: 1 })
+    expect(app.bd.select().from(s.compte).all().map((c) => c.id)).toEqual(['rejeu-cheques'])
+    expect(app.bd.select().from(s.parametre).where(eq(s.parametre.cle, 'claude.modele')).get()?.valeur).toBe('claude-haiku-5-5')
+    expect(app.bd.select().from(s.appelIa).all()).toHaveLength(1)
+    expect(app.bd.select().from(s.journal).all().pop()).toMatchObject({ action: 'reprendre', qui: 'houssein' })
+    expect(fs.readFileSync(path.join(dossier, 'archive', '2026', 'releve.pdf'), 'utf8')).toBe('%PDF fictif')
+    expect(app.sqlite.pragma('foreign_keys', { simple: true })).toBe(1)
+
+    // La sauvegarde d'avant remet la base telle quelle.
+    expect(sauvegardes().map((x) => x.nom)).toEqual([path.basename(r.sauvegarde)])
+    await restaurer(app.sqlite, path.basename(r.sauvegarde))
+    expect(app.bd.select().from(s.compte).all().map((c) => c.id)).toEqual(['essai'])
+    expect(app.bd.select().from(s.appelIa).all()).toHaveLength(0)
+    expect(sauvegardes()).toHaveLength(2)
+    app.sqlite.close()
+  })
+
+  it('ne fait rien sans rejeu', async () => {
+    fs.rmSync(path.join(dossier, 'rejeu'), { recursive: true })
+    const app = base(path.join(dossier, 'boussole.sqlite'))
+    expect(etatRejeu(Database)).toBeNull()
+    await expect(reprendreRejeu(app.sqlite, 'houssein')).rejects.toThrow('Aucun rejeu')
+    expect(sauvegardes()).toEqual([])
+    app.sqlite.close()
+  })
+})
