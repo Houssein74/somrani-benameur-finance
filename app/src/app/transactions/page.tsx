@@ -8,7 +8,7 @@ export default function Transactions() {
     return (
       <>
         <div className="topline"><span className="note">Transactions</span></div>
-        <Vide icone="transactions" titre="Aucune opération" texte="Les opérations apparaîtront ici après vos premiers dépôts (étape 2). En mode démo, une famille fictive remplit cet écran." />
+        <Vide icone="transactions" titre="Aucune opération" texte="Les opérations apparaîtront ici après vos premiers dépôts. En mode démo, une famille fictive remplit cet écran." />
       </>
     )
   const parMois = new Map<string, typeof ops>()
@@ -19,7 +19,7 @@ export default function Transactions() {
   return (
     <>
       <div className="topline"><span className="note">Transactions</span></div>
-      <Tete titre={`${ops.length} opérations, les plus récentes d’abord`} contexte="Journal en lecture seule à l’étape 1 ; la recherche, les corrections et les factures arrivent à l’étape 2." />
+      <Tete titre={`${ops.length} opérations, les plus récentes d’abord`} contexte="En lecture seule pour l’instant : la recherche, les filtres et les corrections arrivent avec le lot 1. Pour donner une catégorie à un marchand, passez par Classer." />
       {[...parMois.entries()].map(([m, rows]) => (
         <section key={m}>
           <h2 className="titre-section mois-h">{dateCourte(m + '-01').replace(/^1 /, '')}</h2>

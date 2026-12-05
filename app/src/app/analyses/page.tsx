@@ -19,7 +19,7 @@ export default function Analyses() {
       <div className="topline"><span className="note">Analyses</span></div>
       <Tete titre="Neuf questions sur l’argent de la famille" contexte="Leurs réponses arrivent à l’étape 4, une fois vos 12 mois rejoués au cent près." />
       <div className="stack">
-        {QUESTIONS_ANALYSES.map(([ecran, q]) => <Ligne key={ecran} sur={ecran} titre={q} note="Étape 4" desactivee />)}
+        {QUESTIONS_ANALYSES.map(([ecran, q]) => <Ligne key={ecran} sur={ecran} titre={q} note="À venir" desactivee />)}
       </div>
     </>
   )

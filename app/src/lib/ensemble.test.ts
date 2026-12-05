@@ -4,7 +4,7 @@ import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
 import { ouvrirBase, type BD } from './db'
 import { semerBase } from './db/base'
 import * as s from './db/schema'
-import { ensemble, periode } from './ensemble'
+import { ensemble, periode, soldeAu } from './ensemble'
 
 // Tout est fictif : une paie, une épicerie et un loyer par mois, un prêt et un REER.
 let bd: BD
@@ -68,6 +68,42 @@ describe('vue d’ensemble', () => {
     ])
     expect(e.total.resultat + e.pont.reduce((x, l) => x + l.cents, 0)).toBe(e.total.flux)
     expect(e.variations).toEqual([expect.objectContaining({ compteId: 'cheques', avant: 100_000, apres: 100_000 + 12 * 390_000 })])
+  })
+
+  it('mesure chaque solde aux dates exactes, même quand le relevé se ferme le 25', () => {
+    // Relevés fermés le 25 : sans ajustement, les opérations du 26 au 30 manqueraient.
+    bd.insert(s.solde).values([
+      { compteId: 'cheques', date: '2025-11-25', soldeCents: 100_000 },
+      { compteId: 'cheques', date: '2026-11-25', soldeCents: 100_000 + 12 * 390_000 },
+    ]).run()
+    bd.insert(s.operation).values({ id: 'tard', compteId: 'cheques', dateOperation: '2026-11-28', montantCents: -7_000, descriptionMasquee: 'EPICERIE', nature: 'depense', categorieId: 'epicerie' }).run()
+    expect(soldeAu(bd, 'cheques', '2026-11-30')).toBe(100_000 + 12 * 390_000 - 7_000)
+    // Avant le premier relevé connu : on remonte depuis le suivant.
+    expect(soldeAu(bd, 'cheques', '2025-11-20')).toBe(100_000)
+    const e = ensemble(bd, '2026-12-05')!
+    const v = e.variations[0]
+    expect(v.apres! - v.avant!).toBe(e.total.flux)
+  })
+
+  it('reconnaît une carte payée à chaque paie et un compte couvert par la marge', () => {
+    bd.insert(s.compte).values([
+      { id: 'carte', institution: 'Banque Exemple', nom: 'Carte', type: 'carte' },
+      { id: 'marge', institution: 'Banque Exemple', nom: 'Marge', type: 'marge' },
+    ]).run()
+    const ops: (typeof s.operation.$inferInsert)[] = []
+    for (let i = 0; i < 24; i++) {
+      const d = `2026-${String(1 + Math.floor(i / 2)).padStart(2, '0')}-${i % 2 ? '20' : '05'}`
+      ops.push({ id: `pc${i}`, compteId: 'carte', dateOperation: d, montantCents: 50_000, descriptionMasquee: 'PAIEMENT RECU MERCI', nature: 'transfert', categorieId: 'paiement-carte' })
+    }
+    ops.push({ id: 'dec', compteId: 'cheques', dateOperation: '2026-03-03', montantCents: 2_000, descriptionMasquee: 'PROTEC. DECOUVERT', nature: 'transfert', categorieId: 'avance-marge' })
+    bd.insert(s.operation).values(ops).run()
+    bd.insert(s.solde).values([
+      { compteId: 'carte', date: '2025-11-25', soldeCents: -10_000 },
+      { compteId: 'cheques', date: '2025-11-25', soldeCents: 0 },
+    ]).run()
+    const e = ensemble(bd, '2026-12-05')!
+    expect(e.variations.find((v) => v.compteId === 'carte')).toMatchObject({ paiements: 22 }) // les 2 de décembre 2026 sont hors période
+    expect(e.variations.find((v) => v.compteId === 'cheques')).toMatchObject({ couvertures: 1 })
   })
 
   it('compte l’immobilier à sa dernière valeur', () => {
