@@ -35,7 +35,7 @@ export default function Aujourdhui() {
       )}
 
       <div className="duo">
-        <Ligne titre="Vue d’ensemble" note="Étape 4" desactivee />
+        <Ligne href="/ensemble" titre="Vue d’ensemble" note="12 mois, dettes, avoirs, valeur nette" />
         <Ligne titre="Insights" note="Étape 4" desactivee />
       </div>
 

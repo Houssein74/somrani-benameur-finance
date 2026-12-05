@@ -107,6 +107,8 @@ Les dossiers se changent avec `RELEVES`, `CLASSEURS` et `RAPPORT` (fichier `.env
 | Catégories du classeur reprises dans le rejeu là où Boussole n'a rien décidé ; habitudes de marchand apprises | `src/lib/rejeu/rejeu.ts`, `classeur.ts` |
 | Reprendre le rejeu : Réglages › Système › « Reprendre ces relevés ». Comptes, documents, opérations et soldes du rejeu remplacent ceux de l'app, sans repayer Claude ; la base d'avant est sauvegardée dans `/data/sauvegardes` et se restaure au même endroit. Les tâches du rejeu ne sont pas reprises (rien n'est relu) ; un rejeu fait par une version d'avant est repris d'une copie mise à jour | `src/lib/rejeu/reprise.ts` |
 | Capital et intérêts estimés pour un prêt sans relevé qui les donne : Réglages › Comptes, taux du prêt et texte de ses paiements ; la dette part du solde connu le plus proche, au taux donné (deux fois l'an pour une hypothèque, chaque mois pour un prêt) | `src/lib/ingestion/estimation.ts` |
+| Vue d'ensemble (Aujourd'hui › Vue d'ensemble) : les 12 derniers mois complets, revenus et dépenses de chaque mois, où va l'argent, d'où il vient, dettes, avoirs, valeur nette | `src/lib/ensemble.ts`, `src/app/ensemble/page.tsx` |
+| Valeur d'un bien à une date (évaluation, estimation, rôle municipal) : Réglages › Comptes › Biens | `src/app/reglages/actions.ts` |
 | La file de lecture ne relit jamais un document déjà lu, publié ou disparu | `src/lib/ingestion/file.ts` |
 
 ## Variables

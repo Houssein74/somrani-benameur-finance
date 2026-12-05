@@ -138,6 +138,7 @@ export default async function Comptes({ searchParams }: { searchParams: Promise<
                 <span className="note b-muted" style={{ display: 'block' }}>
                   {b.proRataLocatif ? `Part louée ${pct(b.proRataLocatif / 100)} %` : 'Aucune part louée'}
                   {b.coutFiscal != null ? ` · coût fiscal ${montant(b.coutFiscal)}` : ''}
+                  {b.valeur ? ` · vaut ${montant(b.valeur.valeurCents)} au ${dateCourte(b.valeur.date)}` : ' · valeur à entrer'}
                 </span>
               </span>
               <Icone nom="chevron" />
@@ -151,6 +152,18 @@ export default async function Comptes({ searchParams }: { searchParams: Promise<
                   <label className="champ"><span>Usage locatif (%)</span><input className="inp" name="usageLocatifPct" defaultValue={pct(b.usageLocatifPct)} inputMode="decimal" /></label>
                 </div>
                 <label className="champ"><span>Coût fiscal, achat et rénovations ($)</span><input className="inp" name="coutFiscal" defaultValue={dollars(b.coutFiscal)} inputMode="decimal" /></label>
+                <div className="duo">
+                  <label className="champ"><span>Valeur ($)</span><input className="inp" name="valeur" inputMode="decimal" placeholder={b.valeur ? dollars(b.valeur.valeurCents) : 'ex. 550 000'} /></label>
+                  <label className="champ"><span>à la date du</span><input className="inp" type="date" name="valeurLe" /></label>
+                </div>
+                <label className="champ"><span>Source de la valeur</span>
+                  <select className="inp" name="valeurSource" defaultValue="estimation">
+                    <option value="evaluation">Évaluation (banque, évaluateur)</option>
+                    <option value="estimation">Votre estimation</option>
+                    <option value="role_municipal">Rôle municipal</option>
+                  </select>
+                </label>
+                {b.valeur && <p className="note b-muted" style={{ margin: 0 }}>Dernière valeur : {montant(b.valeur.valeurCents)} au {dateCourte(b.valeur.date)}. Une nouvelle date ajoute une valeur ; la même date la remplace.</p>}
                 <div className="b-actions"><button className="b-btn b-btn--pri" type="submit">Enregistrer</button></div>
               </form>
             </div>
