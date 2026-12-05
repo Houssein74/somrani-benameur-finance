@@ -276,3 +276,64 @@ export function Courbe({ points, libelle, couleur = 'var(--data)' }: { points: P
     </div>
   )
 }
+
+export type Serie = { nom: string; couleur: string; valeurs: (number | null)[]; pointille?: boolean }
+
+/** Plusieurs courbes sur les mêmes années (dette totale de deux scénarios) ; le survol donne chaque valeur. */
+export function Courbes({ etiquettes, series, libelle }: { etiquettes: string[]; series: Serie[]; libelle: string }) {
+  const [actif, setActif] = useState<number | null>(null)
+  const [boite, L] = useLargeur()
+  const H = 200
+  const g = 58
+  const b = 24
+  const toutes = series.flatMap((s) => s.valeurs.filter((v): v is number => v != null))
+  if (!toutes.length) return null
+  const max0 = Math.max(0, ...toutes)
+  const min0 = Math.min(0, ...toutes)
+  const unite = pas(Math.max(100, max0 - min0))
+  const haut = Math.ceil(max0 / unite) * unite
+  const bas = Math.floor(min0 / unite) * unite
+  const y = (v: number) => 8 + ((haut - v) / (haut - bas || 1)) * (H - b - 8)
+  const n = etiquettes.length
+  const pasX = (L - g - 12) / Math.max(1, n - 1)
+  const x = (i: number) => g + 6 + i * pasX
+  const lignes = Array.from({ length: Math.round((haut - bas) / unite) + 1 }, (_, i) => bas + i * unite)
+  const etiquette = (v: number) => (Math.abs(v) >= 100_000_000 ? `${(v / 100_000_000).toFixed(unite >= 10_000_000 ? 1 : 2).replace('.', ',')}${NB}M$` : unite >= 100_000 ? k(v) : dollars(v))
+  const chaque = Math.max(1, Math.ceil(n / (L < 520 ? 4 : 8)))
+  return (
+    <div className="g-fig" ref={boite} onMouseLeave={() => setActif(null)}>
+      <svg viewBox={`0 0 ${L} ${H}`} style={{ height: H }} role="img" aria-label={libelle}>
+        {lignes.map((v) => (
+          <g key={v}>
+            <line className={v === 0 ? 'g-base' : 'g-grid'} x1={g} x2={L} y1={y(v)} y2={y(v)} />
+            <text x={g - 6} y={y(v) + 4} textAnchor="end">{v < 0 ? `−${etiquette(-v)}` : etiquette(v)}</text>
+          </g>
+        ))}
+        {actif != null && <line x1={x(actif)} x2={x(actif)} y1={8} y2={H - b} stroke="var(--line)" />}
+        {series.map((s) => {
+          const d = s.valeurs.map((v, i) => (v == null ? null : `${x(i)},${y(v)}`)).filter(Boolean).join(' L')
+          return <path key={s.nom} d={`M${d}`} fill="none" stroke={s.couleur} strokeWidth={2} strokeDasharray={s.pointille ? '5 4' : undefined} strokeLinejoin="round" strokeLinecap="round" />
+        })}
+        {actif != null && series.map((s) => (s.valeurs[actif] != null ? <circle key={s.nom} cx={x(actif)} cy={y(s.valeurs[actif]!)} r={4.5} fill={s.couleur} stroke="var(--surface)" strokeWidth={2} /> : null))}
+        {etiquettes.map((e, i) => (
+          <g key={e + i}>
+            {((i % chaque === 0 && (i === n - 1 || n - 1 - i >= chaque * 0.6)) || i === n - 1) && <text x={x(i)} y={H - 6} textAnchor={i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}>{e}</text>}
+            <rect x={x(i) - pasX / 2} y={0} width={pasX} height={H} fill="transparent" onMouseEnter={() => setActif(i)} onClick={() => setActif(i)}>
+              <title>{`${e} : ${series.map((s) => `${s.nom} ${s.valeurs[i] == null ? '—' : dollars(s.valeurs[i]!)}`).join(', ')}`}</title>
+            </rect>
+          </g>
+        ))}
+      </svg>
+      {actif != null && (
+        <div className="g-tip is-on" style={{ left: Math.min(L - 110, Math.max(110, x(actif))), top: 30, whiteSpace: 'normal', width: 200 }}>
+          {etiquettes[actif]} · {series.map((s) => `${s.nom} ${s.valeurs[actif] == null ? '—' : dollars(s.valeurs[actif]!)}`).join(' · ')}
+        </div>
+      )}
+      <div className="g-legend">
+        {series.map((s) => (
+          <span key={s.nom}><i className="sw" style={{ background: s.couleur }} />{s.nom}</span>
+        ))}
+      </div>
+    </div>
+  )
+}
