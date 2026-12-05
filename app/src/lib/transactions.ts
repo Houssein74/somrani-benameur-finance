@@ -223,7 +223,7 @@ export function marchandParMois(bd: BD, marchandId: string) {
   return { marchand: m, mois, total: mois.reduce((x, r) => x + r.cents, 0) }
 }
 
-const champ = (v: string | number | null | undefined) => {
+export const champ = (v: string | number | null | undefined) => {
   const t = v == null ? '' : String(v)
   return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t
 }

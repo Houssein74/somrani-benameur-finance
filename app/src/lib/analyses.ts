@@ -555,6 +555,8 @@ export type Dette = {
   finTerme: string | null
   limite: number | null
   interetsAn: number | null
+  /** Le bien que la dette a financé (toiture du duplex, chalet). */
+  bienId: string | null
 }
 export type Reco = { titre: string; detail: string; economieAn: number | null; lien?: string }
 export type Dettes = {
@@ -595,6 +597,7 @@ export function dettes(t: BD = base(), aujourdhui = aujourdhuiIso()): Dettes {
       limite: d?.limiteCents ?? null,
       // Une carte payée chaque mois ne porte pas d'intérêts : seules les dettes à taux en portent.
       interetsAn: d?.taux != null && c.type !== 'carte' ? Math.round((du * d.taux) / 100) : null,
+      bienId: c.bienId,
     })
   }
   // Les cartes, payées chaque mois, ferment la liste ; les autres vont de la plus chère à la moins chère.
@@ -623,12 +626,16 @@ export function dettes(t: BD = base(), aujourdhui = aujourdhuiIso()): Dettes {
   // Recommandations à règles écrites : rembourser une dette chère avec une source à moins de 5 %, renouvellement proche.
   const recommandations: Reco[] = []
   const source = res.filter((x) => x.type === 'marge' && x.taux != null && x.taux < 5).sort((a, b) => a.taux! - b.taux!)[0]
+  const biensLoues = new Set(t.select().from(s.bien).all().filter((b) => b.proRataLocatif > 0 || b.id === 'chalet').map((b) => b.id))
   for (const x of res) {
     if (!source || x === source || x.taux == null || x.taux <= 8 || x.type === 'carte') continue
     const place = source.limite != null ? source.limite - source.solde : null
     recommandations.push({
       titre: `Rembourser ${x.nom} (${virgule(x.taux)} %) avec ${source.nom} (${virgule(source.taux!)} %)`,
-      detail: place != null && place < x.solde ? `La limite de ${source.nom} ne laisse que ${montant(place)} de place : un remboursement partiel.` : 'Même dette, moins d’intérêts. Vérifiez qu’il n’y a pas de pénalité de remboursement anticipé.',
+      detail:
+        (place != null && place < x.solde ? `La limite de ${source.nom} ne laisse que ${montant(place)} de place : un remboursement partiel.` : 'Même dette, moins d’intérêts. Vérifiez qu’il n’y a pas de pénalité de remboursement anticipé.') +
+        // Une dette qui a financé un bien loué : l'emprunt de remplacement doit rester à part pour que ses intérêts restent déductibles.
+        (x.bienId && biensLoues.has(x.bienId) ? ` Empruntez dans un sous-compte à part ou une marge inutilisée, pas dans la marge de tous les jours : l’emprunt reste lié au ${x.bienId}, et la part louée de ses intérêts reste déductible.` : ''),
       economieAn: Math.round((Math.min(x.solde, place ?? x.solde) * (x.taux - source.taux!)) / 100),
     })
   }
