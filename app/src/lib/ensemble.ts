@@ -135,12 +135,12 @@ export function soldeAu(t: BD, compteId: string, date: string): number | null {
   return null
 }
 
-const veille = (mois: string) => {
+export const veille = (mois: string) => {
   const d = new Date(`${mois}-01T12:00:00Z`)
   d.setUTCDate(0)
   return d.toISOString().slice(0, 10)
 }
-const finDuMois = (mois: string) => {
+export const finDuMois = (mois: string) => {
   const d = new Date(`${mois}-01T12:00:00Z`)
   d.setUTCMonth(d.getUTCMonth() + 1, 0)
   return d.toISOString().slice(0, 10)

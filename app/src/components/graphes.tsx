@@ -144,3 +144,135 @@ export function BarresParMois({ donnees, libelle }: { donnees: MontantMois[]; li
     </div>
   )
 }
+
+/** Hook commun : la largeur réelle du graphique. */
+function useLargeur() {
+  const boite = useRef<HTMLDivElement>(null)
+  const [L, setL] = useState(640)
+  useEffect(() => {
+    const el = boite.current
+    if (!el) return
+    const o = new ResizeObserver(([e]) => setL(Math.max(280, Math.round(e.contentRect.width))))
+    o.observe(el)
+    return () => o.disconnect()
+  }, [])
+  return [boite, L] as const
+}
+
+/** Des montants qui passent sous zéro (le flux de chaque mois) : vert au-dessus, rouge en dessous. */
+export function PlusMoinsParMois({ donnees, libelle, positif = 'surplus', negatif = 'déficit' }: { donnees: MontantMois[]; libelle: string; positif?: string; negatif?: string }) {
+  const [actif, setActif] = useState<number | null>(null)
+  const [boite, L] = useLargeur()
+  const H = 200
+  const etroit = L < 520
+  const g = 50
+  const b = 24
+  const max = Math.max(100, ...donnees.map((d) => Math.abs(d.cents)))
+  const unite = pas(max)
+  const haut = Math.ceil(Math.max(0, ...donnees.map((d) => d.cents)) / unite) * unite
+  const bas = Math.ceil(Math.max(0, ...donnees.map((d) => -d.cents)) / unite) * unite
+  const etendue = haut + bas || unite
+  const y = (v: number) => 8 + ((haut - v) / etendue) * (H - b - 8)
+  const col = (L - g) / Math.max(1, donnees.length)
+  const largeur = Math.max(4, Math.min(24, col - 10))
+  const lignes = Array.from({ length: Math.round(etendue / unite) + 1 }, (_, i) => haut - i * unite)
+  const d = actif != null ? donnees[actif] : null
+  const kOuDollars = (v: number) => (etendue >= 500_000 ? k(v) : dollars(v))
+  return (
+    <div className="g-fig" ref={boite} onMouseLeave={() => setActif(null)}>
+      <svg viewBox={`0 0 ${L} ${H}`} style={{ height: H }} role="img" aria-label={libelle}>
+        {lignes.map((v) => (
+          <g key={v}>
+            <line className={v === 0 ? 'g-base' : 'g-grid'} x1={g} x2={L} y1={y(v)} y2={y(v)} />
+            <text x={g - 6} y={y(v) + 4} textAnchor="end">{v < 0 ? `−${kOuDollars(-v)}` : kOuDollars(v)}</text>
+          </g>
+        ))}
+        {donnees.map((m, i) => {
+          const x0 = g + i * col + col / 2
+          const y0 = y(0)
+          const y1 = y(m.cents)
+          const h = Math.abs(y1 - y0)
+          const r = Math.min(4, h, largeur / 2)
+          const x = x0 - largeur / 2
+          // Le bout arrondi est celui qui s'éloigne de zéro.
+          const chemin = m.cents >= 0
+            ? `M${x},${y0} V${y1 + r} Q${x},${y1} ${x + r},${y1} H${x + largeur - r} Q${x + largeur},${y1} ${x + largeur},${y1 + r} V${y0} Z`
+            : `M${x},${y0} V${y1 - r} Q${x},${y1} ${x + r},${y1} H${x + largeur - r} Q${x + largeur},${y1} ${x + largeur},${y1 - r} V${y0} Z`
+          return (
+            <g key={m.mois}>
+              {actif === i && <rect x={g + i * col + 2} y={4} width={col - 4} height={H - b - 4} rx={6} fill="var(--surface-sunk)" />}
+              {m.cents !== 0 && <path d={chemin} fill={m.cents > 0 ? 'var(--good)' : 'var(--problem)'} />}
+              {(!etroit || i % 2 === 0) && <text x={x0} y={H - 6} textAnchor="middle">{etroit ? nomMois(m.mois).slice(0, 3) : nomMois(m.mois)}</text>}
+              <rect x={g + i * col} y={0} width={col} height={H} fill="transparent" onMouseEnter={() => setActif(i)} onClick={() => setActif(i)}>
+                <title>{`${nomMois(m.mois)} ${m.mois.slice(0, 4)} : ${m.cents > 0 ? '+' : ''}${dollars(m.cents)}`}</title>
+              </rect>
+            </g>
+          )
+        })}
+      </svg>
+      {d && actif != null && (
+        <div className="g-tip is-on" style={{ left: Math.min(L - 80, Math.max(80, g + actif * col + col / 2)), top: Math.max(30, Math.min(y(d.cents), y(0))) }}>
+          {nomMois(d.mois)} {d.mois.slice(0, 4)} · {d.cents > 0 ? '+' : ''}{dollars(d.cents)}
+        </div>
+      )}
+      <div className="g-legend">
+        <span><i className="sw" style={{ background: 'var(--good)' }} />{positif}</span>
+        <span><i className="sw" style={{ background: 'var(--problem)' }} />{negatif}</span>
+      </div>
+    </div>
+  )
+}
+
+export type Point = { date: string; cents: number | null }
+
+/** Une courbe dans le temps (valeur nette, solde d'une marge) ; le survol donne la valeur à la date. */
+export function Courbe({ points, libelle, couleur = 'var(--data)' }: { points: Point[]; libelle: string; couleur?: string }) {
+  const [actif, setActif] = useState<number | null>(null)
+  const [boite, L] = useLargeur()
+  const H = 180
+  const g = 54
+  const b = 24
+  const connus = points.filter((p) => p.cents != null).map((p) => p.cents!)
+  if (!connus.length) return null
+  const min0 = Math.min(...connus)
+  const max0 = Math.max(...connus)
+  const marge = Math.max(1, (max0 - min0) * 0.1)
+  const unite = pas(Math.max(100, max0 - min0 + 2 * marge))
+  const bas = Math.floor((min0 - marge) / unite) * unite
+  const haut = Math.ceil((max0 + marge) / unite) * unite
+  const y = (v: number) => 8 + ((haut - v) / (haut - bas || 1)) * (H - b - 8)
+  const pasX = (L - g - 12) / Math.max(1, points.length - 1)
+  const x = (i: number) => g + 6 + i * pasX
+  const lignes = Array.from({ length: Math.round((haut - bas) / unite) + 1 }, (_, i) => bas + i * unite)
+  const trace = points.map((p, i) => (p.cents == null ? null : `${x(i)},${y(p.cents)}`)).filter(Boolean).join(' L')
+  const etiquette = (v: number) => (unite >= 1_000_000 && Math.abs(v) >= 100_000_000 ? `${(v / 100_000_000).toFixed(2).replace('.', ',')}${NB}M$` : unite >= 100_000 ? k(v) : dollars(v))
+  const d = actif != null ? points[actif] : null
+  const nomDate = (iso: string) => `${nomMois(iso)} ${iso.slice(0, 4)}`
+  return (
+    <div className="g-fig" ref={boite} onMouseLeave={() => setActif(null)}>
+      <svg viewBox={`0 0 ${L} ${H}`} style={{ height: H }} role="img" aria-label={libelle}>
+        {lignes.map((v) => (
+          <g key={v}>
+            <line className={v === 0 ? 'g-base' : 'g-grid'} x1={g} x2={L} y1={y(v)} y2={y(v)} />
+            <text x={g - 6} y={y(v) + 4} textAnchor="end">{v < 0 ? `−${etiquette(-v)}` : etiquette(v)}</text>
+          </g>
+        ))}
+        <path d={`M${trace}`} fill="none" stroke={couleur} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+        {points.map((p, i) => (
+          <g key={p.date}>
+            {p.cents != null && actif === i && <circle cx={x(i)} cy={y(p.cents)} r={5} fill={couleur} stroke="var(--surface)" strokeWidth={2} />}
+            {(i === 0 || i === points.length - 1 || (L >= 520 && i % 3 === 0)) && <text x={x(i)} y={H - 6} textAnchor={i === 0 ? 'start' : i === points.length - 1 ? 'end' : 'middle'}>{nomDate(p.date)}</text>}
+            <rect x={x(i) - pasX / 2} y={0} width={pasX} height={H} fill="transparent" onMouseEnter={() => setActif(i)} onClick={() => setActif(i)}>
+              <title>{`${nomDate(p.date)} : ${p.cents == null ? 'inconnu' : dollars(p.cents)}`}</title>
+            </rect>
+          </g>
+        ))}
+      </svg>
+      {d && actif != null && d.cents != null && (
+        <div className="g-tip is-on" style={{ left: Math.min(L - 90, Math.max(90, x(actif))), top: Math.max(30, y(d.cents)) }}>
+          {nomDate(d.date)} · {dollars(d.cents)}
+        </div>
+      )}
+    </div>
+  )
+}

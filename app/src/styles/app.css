@@ -101,3 +101,10 @@ table.t td.n,table.t th.n{text-align:right;font-variant-numeric:tabular-nums;whi
 .ab-m{white-space:nowrap;font-weight:500}
 .ab-form{grid-column:1/-1;display:grid;grid-template-columns:minmax(110px,160px) minmax(0,1fr) auto;gap:8px}
 @media (max-width:520px){.ab-form{grid-template-columns:1fr 1fr}.ab-form input{grid-column:1/-1;grid-row:1}}
+/* Analyses : jauge de budget (barre noire = budget, trait fin = rythme du mois). */
+.b-jauge .g-track{background:var(--surface-sunk);border-radius:4px}
+.b-jauge-cible{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink);border-radius:1px}
+.b-jauge-rythme{position:absolute;top:0;bottom:0;width:0;border-left:1.5px dashed var(--ink-muted,var(--ink))}
+.b-form-ligne{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+.b-form-ligne label{display:grid;gap:4px}
+.b-attendu{display:flex;justify-content:space-between;gap:12px}

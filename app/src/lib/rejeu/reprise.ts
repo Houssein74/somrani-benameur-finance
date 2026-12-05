@@ -3,7 +3,7 @@
 //
 // Repris du rejeu : comptes, documents (et leurs fichiers), opérations, soldes, marchands, cas « À vérifier »,
 // et le coût des lectures de Claude. Gardés de l'app : membres, biens, catégories, règles, scénarios, réglages,
-// évaluations, étiquettes et journal ; vos choix de catégorie par marchand (et ceux de Claude) et vos abonnements
+// évaluations, budgets, étiquettes et journal ; vos choix de catégorie par marchand (et ceux de Claude) et vos abonnements
 // suivent leur marchand par sa clé.
 import fs from 'node:fs'
 import path from 'node:path'

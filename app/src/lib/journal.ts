@@ -20,6 +20,7 @@ export const ENTITES = {
   regle: { table: s.regle, cle: s.regle.id, champCle: 'id', libelle: 'Règle' },
   scenario: { table: s.scenario, cle: s.scenario.id, champCle: 'id', libelle: 'Scénario' },
   abonnement: { table: s.abonnement, cle: s.abonnement.id, champCle: 'id', libelle: 'Abonnement' },
+  budget: { table: s.budget, cle: s.budget.categorieId, champCle: 'categorieId', libelle: 'Budget' },
   parametre: { table: s.parametre, cle: s.parametre.cle, champCle: 'cle', libelle: 'Réglage' },
 } satisfies Record<string, Entree>
 

@@ -7,7 +7,7 @@ import crypto from 'node:crypto'
 import { and, eq, inArray, isNull } from 'drizzle-orm'
 import type { BD } from '../db'
 import * as s from '../db/schema'
-import { defairePaiement, ventilerPaiements } from './ventilation'
+import { attribuerBiens, defairePaiement, ventilerPaiements } from './ventilation'
 import { ecartJours } from './texte'
 
 export const REGLE_ESTIMATION = 'estimation'
@@ -107,14 +107,15 @@ export function estimerPaiements(t: BD): number {
       // Intérêts courus depuis le paiement précédent (ou l'écart avec le suivant pour le premier).
       const n0 = i > 0 ? jours(paiements[i - 1].date, p.date) : paiements[1] ? jours(p.date, paiements[1].date) : 30
       const interets = Math.min(p.cents, Math.max(0, Math.round(dette * (1 - (1 + r) ** (-n0 / 365)))))
-      couperEstime(t, ops.find((o) => o.id === p.id)!, p.cents - interets, interets, c.nom)
+      couperEstime(t, ops.find((o) => o.id === p.id)!, p.cents - interets, interets, c.nom, c.bienId)
       n++
     })
   }
+  attribuerBiens(t)
   return n
 }
 
-function couperEstime(t: BD, paiement: typeof s.operation.$inferSelect, capital: number, interets: number, pret: string) {
+function couperEstime(t: BD, paiement: typeof s.operation.$inferSelect, capital: number, interets: number, pret: string, bienDuPret: string | null) {
   const commun = {
     compteId: paiement.compteId,
     documentId: paiement.documentId,
@@ -123,7 +124,8 @@ function couperEstime(t: BD, paiement: typeof s.operation.$inferSelect, capital:
     prioriteSource: paiement.prioriteSource,
     confiance: 0.5,
     deposePar: paiement.deposePar,
-    bienId: paiement.bienId,
+    // Le bien du prêt (chalet, duplex) : ses intérêts entrent au compte de résultat du bien.
+    bienId: paiement.bienId ?? bienDuPret,
     parentId: paiement.id,
     regleId: REGLE_ESTIMATION,
   }

@@ -145,6 +145,16 @@ export const abonnement = sqliteTable('abonnement', {
   aLaMain: integer('a_la_main', { mode: 'boolean' }).notNull().default(false),
 })
 
+// Un budget : un plafond par catégorie de dépense, au mois (épicerie) ou sur 12 mois glissants (voyages, magasinage).
+// Les montants sont ceux que vous entrez dans l'app : jamais dans le code.
+export const PERIODES_BUDGET = ['mois', 'an'] as const
+export const budget = sqliteTable('budget', {
+  categorieId: text('categorie_id').primaryKey().references(() => categorie.id),
+  periode: text('periode', { enum: PERIODES_BUDGET }).notNull(),
+  montantCents: integer('montant_cents').notNull(),
+  depuis: text('depuis').notNull(),
+})
+
 export const solde = sqliteTable(
   'solde',
   {
