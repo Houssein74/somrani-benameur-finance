@@ -15,7 +15,7 @@ WORKDIR /src
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=deps /src/node_modules ./node_modules
 COPY app/ ./
-RUN npm test && npm run build
+RUN npm test && npm run build && npm run build:rejeu
 
 FROM node:22-bookworm-slim AS app
 WORKDIR /app
@@ -28,6 +28,8 @@ ENV NODE_ENV=production \
 COPY --from=build /src/.next/standalone ./
 COPY --from=build /src/.next/static ./.next/static
 COPY --from=build /src/public ./public
+# Le rejeu des 12 mois : docker compose --profile rejeu run --rm rejeu
+COPY --from=build /src/dist/rejeu.mjs ./rejeu.mjs
 RUN mkdir -p /data && chown node:node /data
 USER node
 VOLUME /data

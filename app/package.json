@@ -9,7 +9,9 @@
     "start": "next start",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "rejeu": "tsx scripts/rejeu.ts",
+    "build:rejeu": "esbuild scripts/rejeu.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/rejeu.mjs --external:better-sqlite3 --external:pdfjs-dist --alias:@=./src --log-level=warning --banner:js=\"import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);\""
   },
   "engines": {
     "node": ">=22"

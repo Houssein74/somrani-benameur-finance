@@ -37,7 +37,7 @@ export const SchemaLecture = z.object({
 })
 export type LectureClaude = z.infer<typeof SchemaLecture>
 
-export const CONSIGNES = `Tu lis un document financier d'une famille du Québec pour Boussole, son app de finances. Rends ce que dit le document, sans rien inventer et sans calculer ce qui n'y est pas écrit.
+export const CONSIGNES = `Tu lis un document financier d'une famille du Québec pour Boussole, son app de finances. Rends ce que dit le document (PDF, image ou texte d'un CSV), sans rien inventer et sans calculer ce qui n'y est pas écrit.
 
 Montants : en cents, entiers. Négatif = argent qui sort du compte. Sur une carte de crédit, les achats sont négatifs et les paiements reçus positifs. Le solde d'une carte, d'une marge, d'un prêt ou d'une hypothèque est négatif : c'est une dette.
 Dates : AAAA-MM-JJ. Si l'année manque à côté d'une opération, déduis-la de la période du document.
@@ -71,6 +71,7 @@ const IMAGES: Record<string, 'image/png' | 'image/jpeg' | 'image/gif' | 'image/w
   '52494646': 'image/webp',
 }
 const TAILLE_MAX_CLAUDE = 30 * 1024 * 1024 // la requête entière est limitée à 32 Mo
+const TAILLE_MAX_CSV = 200 * 1024
 
 /** Le bloc à envoyer, ou la raison pour laquelle Claude ne peut pas le lire. */
 export function bloc(f: Fichier): Anthropic.Beta.Messages.BetaContentBlockParam | string {
@@ -83,7 +84,12 @@ export function bloc(f: Fichier): Anthropic.Beta.Messages.BetaContentBlockParam 
     if (!type) return 'Format d’image non lu (HEIC…) : faites une capture d’écran ou enregistrez-la en JPEG ou PNG.'
     return { type: 'image', source: { type: 'base64', media_type: type, data } }
   }
-  return 'Claude ne lit que les PDF et les images.'
+  if (f.genre === 'csv') {
+    // Un CSV qu'aucun lecteur ne reconnaît (historique de paiements d'un prêt…) : Claude le lit comme du texte.
+    if (f.octets.length > TAILLE_MAX_CSV) return 'Fichier CSV trop gros pour être lu par Claude (200 Ko au plus).'
+    return { type: 'text', text: `Contenu du fichier CSV « ${f.nom} » :\n${new TextDecoder().decode(f.octets)}` }
+  }
+  return 'Claude ne lit que les PDF, les images et les CSV.'
 }
 
 /** L'appel réel à l'API : sortie structurée (validée par le schéma) ; repli automatique si Sonnet refuse. */
