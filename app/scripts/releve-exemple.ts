@@ -11,7 +11,7 @@ const fr = (c: number) => {
   return `${c < 0 ? '-' : ''}${e.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')},${d}`
 }
 
-export async function releveExemple(o: { date?: string; compte?: string; ouverture?: number; precedent?: string; totalAffiche?: number; lignes?: LigneExemple[] } = {}): Promise<Uint8Array> {
+export async function releveExemple(o: { date?: string; compte?: string; ouverture?: number; precedent?: string; totalAffiche?: number; sautApres?: number; lignes?: LigneExemple[] } = {}): Promise<Uint8Array> {
   const date = o.date ?? '2026-11-25'
   const lignes: LigneExemple[] = o.lignes ?? [
     ['26 OCT', 'VIREMENT INTERAC', null, 7_000],
@@ -23,7 +23,7 @@ export async function releveExemple(o: { date?: string; compte?: string; ouvertu
   ]
   const pdf = await PDFDocument.create()
   const police = await pdf.embedFont(StandardFonts.Helvetica)
-  const page = pdf.addPage([612, 792])
+  let page = pdf.addPage([612, 792])
   const h = 792
   const ecrire = (t: string, x: number, y: number, taille = 8) => page.drawText(t, { x, y: h - y, size: taille, font: police })
   const aDroite = (t: string, xDroite: number, y: number) => ecrire(t, xDroite - police.widthOfTextAtSize(t, 8), y)
@@ -38,18 +38,31 @@ export async function releveExemple(o: { date?: string; compte?: string; ouvertu
   ecrire('CHEQUES/ FORFAIT EXEMPLE', 175, 120)
   ecrire('BANQUE NATIONALE DU CANADA', 315, 120)
   ecrire('FAMILLE EXEMPLE', 445, 120)
-  ecrire('Date', 121, 140)
-  ecrire('Description', 175, 140)
-  aDroite('Retraits ($)', 446, 140)
-  aDroite('Dépôts ($)', 522, 140)
-  aDroite('Soldes ($)', 590, 140)
+  const entete = (y: number) => {
+    ecrire('Date', 121, y)
+    ecrire('Description', 175, y)
+    aDroite('Retraits ($)', 446, y)
+    aDroite('Dépôts ($)', 522, y)
+    aDroite('Soldes ($)', 590, y)
+  }
+  entete(140)
 
   let solde = o.ouverture ?? 120_000
   let y = 154
   ecrire(o.precedent ?? '25 OCT', 121, y)
   ecrire('SOLDE PRECEDENT', 175, y)
   aDroite(fr(solde), 590, y)
-  for (const [jour, desc, ret, dep] of lignes) {
+  for (const [i, [jour, desc, ret, dep]] of lignes.entries()) {
+    if (i === o.sautApres) {
+      // sautApres : le tableau continue sur une autre page (en-tête répété, SOLDE REPORTE sans date).
+      page = pdf.addPage([612, 792])
+      ecrire(`en date du ${date}`, 470, 50)
+      ecrire('Suite > Compte(s) de transactions', 59, 90)
+      entete(110)
+      ecrire('SOLDE REPORTE', 175, 124)
+      aDroite(fr(solde), 590, 124)
+      y = 124
+    }
     y += 12
     solde += (dep ?? 0) - (ret ?? 0)
     ecrire(jour, 121, y)

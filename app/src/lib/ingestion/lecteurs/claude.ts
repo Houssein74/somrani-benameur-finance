@@ -123,8 +123,9 @@ export function versReleve(l: LectureClaude): ReleveLu {
       if (!ok) avertissements.push(`Opération sans date lisible ignorée : ${o.description}`)
       return ok
     })
-    // Une opération écartée fausse le contrôle : on ne prétend pas qu'il balance.
-    const ouverture = operations.length === c.operations.length ? c.ouvertureCents : null
+    // Une opération écartée fausse le contrôle : on ne prétend pas qu'il balance. Sans aucune opération
+    // (relevé annuel d'un prêt, placement), le document donne des soldes, pas un relevé à contrôler.
+    const ouverture = operations.length === c.operations.length && operations.length > 0 ? c.ouvertureCents : null
     const debut = c.debut && DATE.test(c.debut) ? c.debut : operations.map((o) => o.date).sort()[0] ?? c.fin
     return {
       derniers4: (c.derniers4.match(/\d{4}$/)?.[0] ?? '') as string,

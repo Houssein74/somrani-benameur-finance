@@ -1,7 +1,7 @@
 # Boussole en local sur le portable, sans Tailscale ni Home Assistant.
 #   docker compose up --build            → http://localhost:3000 (vos données, dans le volume boussole-donnees)
 #   docker compose --profile demo up     → http://localhost:3001 (famille fictive, base séparée)
-#   docker compose --profile rejeu run --rm rejeu → rejeu des 12 mois, rapport dans ../Rejeu/rapport.html
+#   docker compose --profile rejeu run --build --rm rejeu → rejeu des 12 mois, rapport dans ../Rejeu/rapport.html
 # L'app n'est publiée que sur 127.0.0.1 du portable : personne d'autre sur le réseau ne la voit.
 services:
   boussole:
@@ -33,7 +33,7 @@ services:
     volumes:
       - boussole-demo:/data
 
-  # Le rejeu des 12 mois, sur ce portable seulement : docker compose --profile rejeu run --rm rejeu
+  # Le rejeu des 12 mois, sur ce portable seulement : docker compose --profile rejeu run --build --rm rejeu
   # Relit les relevés du dossier Statements dans une base neuve (votre vraie base n'est pas touchée),
   # compare avec le classeur d'Analyse 360 et écrit rapport.html dans le dossier Rejeu, à côté de Statements.
   # Les dossiers se changent avec RELEVES, CLASSEURS et RAPPORT (chemins relatifs à ce fichier).

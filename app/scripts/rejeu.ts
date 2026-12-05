@@ -2,7 +2,7 @@
 // (DATA_DIR/rejeu/donnees, effacée à chaque fois), compare avec les classeurs et écrit rapport.html.
 // La vraie base n'est jamais touchée. Les lectures de Claude sont gardées en cache : rejouer ne les repaie pas.
 //
-//   Dans Docker (portable) : docker compose --profile rejeu run --rm rejeu
+//   Dans Docker (portable) : docker compose --profile rejeu run --build --rm rejeu
 //   En développement :      npm run rejeu -- --releves <dossier> [--classeurs <dossier>] [--rapport <dossier>] [--du AAAA-MM-JJ] [--au AAAA-MM-JJ]
 import fs from 'node:fs'
 import path from 'node:path'

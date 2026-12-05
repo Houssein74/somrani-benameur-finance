@@ -27,6 +27,14 @@ describe('relevé PDF de la Banque Nationale (fictif)', () => {
     expect(balance(controler(r))).toBe(true)
   })
 
+  it('suit un tableau qui continue sur une autre page, sans perdre les opérations d’après', async () => {
+    const r = bnBancaire.lire({ genre: 'pdf', pages: await pagesPdf(await releveExemple({ sautApres: 3, totalAffiche: 344_500 })) })
+    expect(r.comptes).toHaveLength(1)
+    expect(r.comptes[0].operations).toHaveLength(6)
+    expect(r.comptes[0].soldeClotureCents).toBe(344_500)
+    expect(balance(controler(r))).toBe(true)
+  })
+
   it('signale un relevé qui ne balance pas', async () => {
     const r = bnBancaire.lire({ genre: 'pdf', pages: await pagesPdf(await releveExemple()) })
     r.comptes[0].soldeClotureCents! += 1
@@ -37,6 +45,11 @@ describe('relevé PDF de la Banque Nationale (fictif)', () => {
 })
 
 describe('exports CSV et Excel', () => {
+  it('laisse à Claude un tableau qui n’est pas une liste d’opérations (historique d’un prêt…)', () => {
+    expect(reconnaitre({ genre: 'tableur', feuilles: [{ nom: 'pret.csv', lignes: [['No', 'Échéance', 'Versement'], ['1', '2026-11-05', '123,45']] }] })).toBeNull()
+    expect(reconnaitre({ genre: 'tableur', feuilles: [{ nom: 'a.csv', lignes: [['Date', 'Description', 'Montant']] }] })?.id).toBe('tableur')
+  })
+
   it('lit un CSV français (point-virgule, virgule décimale, windows-1252)', async () => {
     const texte = 'Compte;Date;Description;Débit;Crédit;Solde\n12-345-67;2026-11-02;Épicerie;45,10;;954,90\n12-345-67;2026-11-03;Dépôt;;100,00;1 054,90\n'
     const octets = new Uint8Array([...texte].map((ch) => ch.charCodeAt(0))) // latin-1 : « É » sur un octet

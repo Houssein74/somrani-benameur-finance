@@ -85,7 +85,7 @@ Relit tous les relevés d'un dossier dans une **base neuve**, contrôle tout, co
 La vraie base n'est jamais touchée : le rejeu travaille dans `/data/rejeu/donnees`, effacé à chaque fois.
 
 ```sh
-docker compose --profile rejeu run --rm rejeu      # portable : lit ../Statements et ../Analyse 360, écrit ../Rejeu/rapport.html
+docker compose --profile rejeu run --build --rm rejeu      # portable : lit ../Statements et ../Analyse 360, écrit ../Rejeu/rapport.html
 npm run rejeu -- --releves <dossier> [--classeurs <dossier>] [--rapport <dossier>] [--du AAAA-MM-JJ] [--au AAAA-MM-JJ]
 ```
 
