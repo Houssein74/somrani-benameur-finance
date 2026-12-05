@@ -71,6 +71,8 @@ export const marchand = sqliteTable('marchand', {
   nom: text('nom').notNull(),
   cleNormalisee: text('cle_normalisee').notNull().unique(),
   categorieDefaut: text('categorie_defaut').references(() => categorie.id),
+  // Qui a choisi la catégorie : « vous », « claude » (sans catégorie : Claude n'a pas su), « classeur ». Vide : personne.
+  classePar: text('classe_par', { enum: ['vous', 'claude', 'classeur'] }),
 })
 
 export const STATUTS_OPERATION = ['actif', 'remplace', 'exclu', 'en_attente_decision', 'ventile'] as const

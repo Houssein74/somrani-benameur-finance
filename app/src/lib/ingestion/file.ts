@@ -1,9 +1,11 @@
-// File de tâches : chaque document déposé est lu en arrière-plan, un à la fois, dans le serveur lui-même.
+// File de tâches : chaque document déposé est lu en arrière-plan, un à la fois, dans le serveur lui-même ;
+// le classement des nouveaux marchands par Claude passe par la même file.
 // La file vit dans SQLite : un redémarrage reprend les tâches là où elles étaient.
 import { and, asc, eq } from 'drizzle-orm'
 import { bd as base, type BD } from '../db'
 import * as s from '../db/schema'
 import { traiterDocument } from './pipeline'
+import { categoriserMarchands, TACHE_CLASSER } from '../ia/categoriser'
 
 const ESSAIS_MAX = 3
 type Etat = { minuterie: ReturnType<typeof setInterval> | null; occupe: boolean }
@@ -28,8 +30,10 @@ export async function viderFile(bd: BD = base()): Promise<number> {
       }
       bd.update(s.tache).set({ etat: 'en_cours', debut: new Date().toISOString(), essais: t.essais + 1 }).where(eq(s.tache.id, t.id)).run()
       try {
+        let message: string | null = null
         if (t.type === 'lire_document' && t.documentId) await traiterDocument(bd, t.documentId)
-        bd.update(s.tache).set({ etat: 'faite', fin: new Date().toISOString(), message: null }).where(eq(s.tache.id, t.id)).run()
+        if (t.type === TACHE_CLASSER) message = (await categoriserMarchands(bd)).message
+        bd.update(s.tache).set({ etat: 'faite', fin: new Date().toISOString(), message }).where(eq(s.tache.id, t.id)).run()
       } catch (e) {
         const message = e instanceof Error ? e.message : String(e)
         console.error(`[boussole] tâche ${t.id} : ${message}`)

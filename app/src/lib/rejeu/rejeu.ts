@@ -451,7 +451,7 @@ function reprendreCategories(bd: BD, paires: Comparaison['paires']) {
   for (const [id, { cats, n }] of parMarchand) {
     if (cats.size !== 1 || n < 2) continue
     const [cat, signe] = [...cats][0].split('|')
-    const r = bd.update(s.marchand).set({ categorieDefaut: cat }).where(and(eq(s.marchand.id, id), isNull(s.marchand.categorieDefaut))).run()
+    const r = bd.update(s.marchand).set({ categorieDefaut: cat, classePar: 'classeur' }).where(and(eq(s.marchand.id, id), isNull(s.marchand.categorieDefaut))).run()
     if (!r.changes) continue
     marchands++
     // L'habitude vaut aussi pour les autres opérations de ce marchand, du même sens, que le classeur ne liste pas.

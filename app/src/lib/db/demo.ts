@@ -39,7 +39,7 @@ export function semerDemo(bd: BD) {
       { compteId: 'demo-marge', taux: 6.2, typeTaux: 'variable', limiteCents: 5_000_000 },
       { compteId: 'demo-hypo', taux: 4.1, typeTaux: 'fixe', paiementCents: 185_000, frequence: 'mensuel', finTerme: '2028-06-01' },
     ]).run()
-    tx.insert(marchand).values(MARCHANDS.map(([id, nom, cat]) => ({ id, nom, cleNormalisee: nom.toLowerCase(), categorieDefaut: cat }))).run()
+    tx.insert(marchand).values(MARCHANDS.map(([id, nom, cat]) => ({ id, nom, cleNormalisee: nom.toLowerCase(), categorieDefaut: cat, classePar: 'vous' as const }))).run()
     tx.insert(evaluation).values({ bienId: 'duplex', date: '2026-02-01', valeurCents: 62_000_000, source: 'evaluation' }).run()
 
     const ops: (typeof operation.$inferInsert)[] = []
