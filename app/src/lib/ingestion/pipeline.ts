@@ -1,6 +1,7 @@
 // L'ingestion d'un document, étape par étape : Reçu → Reconnu → Lu → Masqué → Contrôlé → Recoupé → Classé → Publié.
 // Vous déposez ; l'app ne pose aucune question. Ce qu'elle ne peut pas trancher va dans « À vérifier »,
 // sans bloquer le reste, et les opérations du document ne comptent pas tant que vous n'avez pas décidé.
+import Anthropic from '@anthropic-ai/sdk'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -8,11 +9,14 @@ import { and, between, eq, isNull, ne } from 'drizzle-orm'
 import type { BD } from '../db'
 import { dossierDonnees } from '../db'
 import * as s from '../db/schema'
+import { lireCle } from '../ia/cle'
+import { cout, depenseDuMois, modele, plafond } from '../ia/reglages'
 import { inscrire } from '../journal'
 import { cleMarchand, motif } from './classement'
 import { extraire, genreDe } from './contenu'
 import { balance, controler, type ControleCompte } from './controle'
 import { reconnaitre } from './lecteurs'
+import { appelerAvecCle, bloc, CONSIGNES, LECTEUR_CLAUDE, versReleve, type Appeler } from './lecteurs/claude'
 import { masquer } from './masquage'
 import { ajouterJours, ecartJours, ecartJoursOuvrables } from './texte'
 import { ErreurLecture, type CompteLu, type OperationLue, type ReleveLu } from './types'
@@ -25,7 +29,7 @@ const sha256 = (b: Uint8Array) => crypto.createHash('sha256').update(b).digest('
 const court = (texte: string) => crypto.createHash('sha256').update(texte).digest('hex').slice(0, 20)
 
 /** Priorité des sources : relevé PDF > export Excel ou CSV > capture. */
-export const PRIORITE: Record<string, number> = { releve_compte: 3, releve_carte: 3, releve_pret: 3, export: 2, capture: 1 }
+export const PRIORITE: Record<string, number> = { releve_compte: 3, releve_carte: 3, releve_pret: 3, placement: 3, export: 2, capture: 1 }
 
 // 1. Reçu ---------------------------------------------------------------------------------------------------
 
@@ -56,45 +60,100 @@ export function recevoir(
 // 2 à 5. Reconnu, lu, masqué, contrôlé ------------------------------------------------------------------------
 
 const RAISON_NON_LU: Record<string, string> = {
-  image: 'Les photos et captures d’écran seront lues par Claude à une prochaine étape. Le fichier est gardé.',
   xls: 'Ancien format Excel (.xls) : enregistrez-le en .xlsx ou en CSV, puis déposez-le de nouveau.',
-  pdf: 'Boussole ne lit pas encore ce type de document (placements, prêts, factures…). Il est gardé et sera lu dès que son lecteur existera.',
   inconnu: 'Format de fichier inconnu. Il est gardé.',
 }
+const SANS_CLE = 'Gardé. Boussole ne le lit pas seule : ajoutez la clé Claude dans Réglages › Claude et il sera lu.'
 
-export async function traiterDocument(bd: BD, id: string): Promise<Doc> {
+export type Options = { appeler?: Appeler }
+
+export async function traiterDocument(bd: BD, id: string, options: Options = {}): Promise<Doc> {
   const d = bd.select().from(s.document).where(eq(s.document.id, id)).get()
   if (!d) throw new Error(`Document introuvable : ${id}`)
   bd.update(s.document).set({ statut: 'en_lecture' }).where(eq(s.document.id, id)).run()
   const octets = new Uint8Array(fs.readFileSync(path.join(dossierDonnees(), d.cheminArchive)))
-  const contenu = await extraire(d.genre as Parameters<typeof extraire>[0], octets, d.nomOriginal)
+  let contenu: Awaited<ReturnType<typeof extraire>>
+  try {
+    contenu = await extraire(d.genre as Parameters<typeof extraire>[0], octets, d.nomOriginal)
+  } catch (e) {
+    // PDF protégé ou mal formé pour pdf.js : aucun lecteur local, mais Claude peut encore essayer.
+    if (d.genre !== 'pdf') throw e
+    contenu = { genre: 'inconnu' }
+  }
   const pages = contenu.genre === 'pdf' ? contenu.pages.length : null
   const lecteur = reconnaitre(contenu)
-  if (!lecteur) {
-    bd.update(s.document).set({ statut: 'non_lu', pages, raison: RAISON_NON_LU[d.genre] ?? RAISON_NON_LU.inconnu, traiteLe: maintenant() }).where(eq(s.document.id, id)).run()
-    return lire(bd, id)
-  }
+  const lecteurId = lecteur?.id ?? LECTEUR_CLAUDE.id
   let lu: ReleveLu
   try {
-    lu = masquer(lecteur.lire(contenu))
+    if (lecteur) lu = masquer(lecteur.lire(contenu))
+    else {
+      const r = await lireParClaude(bd, d, octets, options.appeler)
+      if (typeof r === 'string') {
+        bd.update(s.document).set({ statut: 'non_lu', pages, raison: r, traiteLe: maintenant() }).where(eq(s.document.id, id)).run()
+        return lire(bd, id)
+      }
+      lu = masquer(r)
+    }
   } catch (e) {
     if (!(e instanceof ErreurLecture)) throw e
+    const nom = lecteur?.nom ?? LECTEUR_CLAUDE.nom
     bd.transaction((tx) => {
-      tx.update(s.document).set({ statut: 'a_verifier', pages, lecteur: lecteur.id, raison: `Lecture impossible : ${e.message}`, traiteLe: maintenant() }).where(eq(s.document.id, id)).run()
-      ouvrirCas(tx as unknown as BD, { type: 'lecture', documentId: id, titre: `${d.nomOriginal} n’a pas pu être lu`, detail: `${lecteur.nom} : ${e.message}` })
+      tx.update(s.document).set({ statut: 'a_verifier', pages, lecteur: lecteurId, raison: `Lecture impossible : ${e.message}`, traiteLe: maintenant() }).where(eq(s.document.id, id)).run()
+      ouvrirCas(tx as unknown as BD, { type: 'lecture', documentId: id, titre: `${d.nomOriginal} n’a pas pu être lu`, detail: `${nom} : ${e.message}` })
     })
     return lire(bd, id)
   }
   const controles = controler(lu)
-  const debut = lu.comptes.map((c) => c.periode.debut).sort()[0]
-  const fin = lu.comptes.map((c) => c.periode.fin).sort().pop()!
+  const debut = lu.comptes.map((c) => c.periode.debut).sort()[0] ?? null
+  const fin = lu.comptes.map((c) => c.periode.fin).sort().pop() ?? null
+  const confiance = lecteurId === LECTEUR_CLAUDE.id ? 0.9 : lu.typeDocument === 'export' ? 0.85 : 1
   bd.update(s.document)
-    .set({ lecteur: lecteur.id, institution: lu.institution || null, typeDocument: lu.typeDocument, dateReleve: lu.dateReleve, periodeDebut: debut, periodeFin: fin, pages, lu, controles, confiance: lu.typeDocument === 'export' ? 0.85 : 1, traiteLe: maintenant() })
+    .set({ lecteur: lecteurId, institution: lu.institution || null, typeDocument: lu.typeDocument, dateReleve: lu.dateReleve, periodeDebut: debut, periodeFin: fin, pages, lu, controles, confiance, traiteLe: maintenant() })
     .where(eq(s.document.id, id))
     .run()
   ranger(bd, id, lu)
+  if (lu.typeDocument === 'reference' || !lu.comptes.length) {
+    // Rien à publier : le document est gardé avec ce qu'il dit (résumé et faits), consultable depuis Déposer.
+    bd.update(s.document).set({ statut: 'reference', raison: null }).where(eq(s.document.id, id)).run()
+    return lire(bd, id)
+  }
   publier(bd, id, d.deposePar ?? 'systeme')
   return lire(bd, id)
+}
+
+/** Lecture par Claude ; renvoie la raison de ne pas lire (texte) quand il ne faut pas l'appeler. */
+async function lireParClaude(bd: BD, d: Doc, octets: Uint8Array, appeler?: Appeler): Promise<ReleveLu | string> {
+  if (d.genre !== 'pdf' && d.genre !== 'image') return RAISON_NON_LU[d.genre] ?? RAISON_NON_LU.inconnu
+  const cle = lireCle()
+  if (!cle && !appeler) return SANS_CLE
+  const b = bloc({ octets, genre: d.genre, mime: d.mime, nom: d.nomOriginal })
+  if (typeof b === 'string') return b
+  const max = plafond(bd)
+  if (depenseDuMois(bd) >= max) return `Gardé : le plafond de Claude pour ce mois (${max} $ US) est atteint. Relevez-le dans Réglages › Claude, ou il sera lu le mois prochain.`
+  const m = modele(bd)
+  let r: Awaited<ReturnType<Appeler>>
+  try {
+    r = await (appeler ?? appelerAvecCle(cle!))({ modele: m, systeme: CONSIGNES, contenu: [b, { type: 'text', text: `Fichier : ${d.nomOriginal}. Lis ce document.` }] })
+  } catch (e) {
+    if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) {
+      noterAppel(bd, d.id, m, 0, 0, 'erreur')
+      return 'Gardé : Anthropic a refusé la clé Claude. Vérifiez-la dans Réglages › Claude, puis relancez la lecture.'
+    }
+    if (e instanceof Anthropic.BadRequestError) {
+      noterAppel(bd, d.id, m, 0, 0, 'erreur')
+      throw new ErreurLecture('Claude n’a pas pu ouvrir ce fichier (abîmé, protégé par un mot de passe ou trop de pages ?)')
+    }
+    throw e // réseau, limite de débit, panne : la file réessaie
+  }
+  noterAppel(bd, d.id, r.modeleServi, r.entree, r.sortie, r.arret === 'refusal' ? 'refus' : r.lecture ? 'ok' : 'erreur')
+  if (r.arret === 'refusal') throw new ErreurLecture('Claude a refusé de lire ce document')
+  if (r.arret === 'max_tokens') throw new ErreurLecture('document trop long pour une seule lecture')
+  if (!r.lecture) throw new ErreurLecture('réponse de Claude incomplète')
+  return versReleve(r.lecture)
+}
+
+function noterAppel(bd: BD, documentId: string, m: string, entree: number, sortie: number, resultat: 'ok' | 'refus' | 'erreur') {
+  bd.insert(s.appelIa).values({ quand: maintenant(), documentId, modele: m, entree, sortie, coutMicro: cout(m, entree, sortie), resultat }).run()
 }
 
 const lire = (bd: BD, id: string) => bd.select().from(s.document).where(eq(s.document.id, id)).get()!
@@ -103,7 +162,8 @@ const lire = (bd: BD, id: string) => bd.select().from(s.document).where(eq(s.doc
 function ranger(bd: BD, id: string, lu: ReleveLu) {
   const d = lire(bd, id)
   const c = lu.comptes[0]
-  const nom = [lu.institution, lu.comptes.length > 1 ? lu.comptes.map((x) => x.type).filter((v, i, a) => a.indexOf(v) === i).join('+') : c.type, c.derniers4 ? `··${c.derniers4}` : '']
+  const types = lu.comptes.map((x) => x.type).filter((v, i, a) => a.indexOf(v) === i).join('+')
+  const nom = [lu.institution, types || lu.typeDocument, lu.comptes.length === 1 && c.derniers4 ? `··${c.derniers4}` : '']
     .filter(Boolean)
     .join(' ')
     .replace(/[\\/:*?"<>|]/g, '-')
@@ -160,6 +220,12 @@ export const TYPE_COMPTE: Record<CompteLu['type'], (typeof s.TYPES_COMPTE)[numbe
   marge: 'marge',
   hypotheque: 'hypotheque',
   pret: 'pret',
+  reer: 'reer',
+  celi: 'celi',
+  reee: 'reee',
+  cri: 'cri',
+  courtage: 'courtage',
+  rente: 'rente',
 }
 
 // 6 à 8. Recoupé, classé, publié --------------------------------------------------------------------------------

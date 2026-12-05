@@ -7,7 +7,8 @@ export type Page = { n: number; largeur: number; hauteur: number; mots: Mot[] }
 /** Une ligne de texte : mots triés de gauche à droite, à la même hauteur. */
 export type Ligne = { y: number; page: number; mots: Mot[]; texte: string }
 
-export type TypeCompteLu = 'cheques' | 'epargne' | 'carte' | 'marge' | 'hypotheque' | 'pret'
+export const TYPES_COMPTE_LU = ['cheques', 'epargne', 'carte', 'marge', 'hypotheque', 'pret', 'reer', 'celi', 'reee', 'cri', 'courtage', 'rente'] as const
+export type TypeCompteLu = (typeof TYPES_COMPTE_LU)[number]
 
 export type OperationLue = {
   dateOperation: string
@@ -34,10 +35,15 @@ export type CompteLu = {
 export type ReleveLu = {
   lecteur: string // identifiant du lecteur, ex. « bn-bancaire »
   institution: string // « BN », « RBC »
-  typeDocument: 'releve_compte' | 'releve_carte' | 'releve_pret' | 'export'
+  // « placement » : valeur des comptes à une date, sans opérations ; « capture » : opérations vues dans une
+  // capture d'écran ; « reference » : rien à publier (retraite, avis, rapport de crédit).
+  typeDocument: 'releve_compte' | 'releve_carte' | 'releve_pret' | 'export' | 'placement' | 'capture' | 'reference'
   dateReleve: string
   comptes: CompteLu[]
   avertissements: string[]
+  /** Lecture par Claude : une phrase sur le document, et ce qu'il dit d'utile qui n'est pas un compte. */
+  resume?: string
+  faits?: { libelle: string; valeur: string }[]
 }
 
 export type Contenu =

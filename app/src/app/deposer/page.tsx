@@ -7,6 +7,7 @@ import { documents, enCours, nbAVerifier, relevesManquants, type Manque } from '
 import { dateCourte, dateHeure } from '@/lib/format'
 import { modeDemo } from '@/lib/db'
 import type { ReleveLu } from '@/lib/ingestion/types'
+import { lireCle } from '@/lib/ia/cle'
 
 function phraseManque(m: Manque) {
   if (m.type === 'aucun') return 'Aucun relevé reçu pour ce compte.'
@@ -20,6 +21,7 @@ export default async function Deposer({ searchParams }: { searchParams: Promise<
   const n = enCours()
   const verif = nbAVerifier()
   const manques = relevesManquants()
+  const cle = !!lireCle()
   const lus = docs.filter((d) => d.statut !== 'non_lu')
   const nonLus = docs.filter((d) => d.statut === 'non_lu')
   const titre = !docs.length
@@ -68,8 +70,12 @@ export default async function Deposer({ searchParams }: { searchParams: Promise<
           {lus.map((d) => {
             const st = STATUT[d.statut]
             const lu = d.lu as ReleveLu | null
+            const comptes = lu?.comptes.filter((c) => c.derniers4).map((c) => `··${c.derniers4}`) ?? []
+            const periode = d.periodeDebut && d.periodeDebut !== d.periodeFin ? `, ${dateCourte(d.periodeDebut)} au ${dateCourte(d.periodeFin!)}` : d.dateReleve ? `, ${dateCourte(d.dateReleve)}` : ''
             const quoi = lu
-              ? `${nomLecteur(d.lecteur) ?? 'Relevé'}${lu.comptes.length ? ` ··${lu.comptes.map((c) => c.derniers4).join(', ··')}` : ''}${d.periodeDebut ? `, ${dateCourte(d.periodeDebut)} au ${dateCourte(d.periodeFin!)}` : ''}`
+              ? lu.resume
+                ? `${lu.resume}${comptes.length ? ` (${comptes.join(', ')})` : ''}`
+                : `${nomLecteur(d.lecteur) ?? 'Relevé'}${comptes.length ? ` ${comptes.join(', ')}` : ''}${periode}`
               : `Reçu ${dateHeure(d.recuLe)}`
             return (
               <li key={d.id} className={`b-file${st.classe}`}>
@@ -94,7 +100,7 @@ export default async function Deposer({ searchParams }: { searchParams: Promise<
           <summary className="more">
             <span>
               <span className="titre-carte" style={{ display: 'block' }}>Gardés, pas encore lus ({nonLus.length})</span>
-              <span className="note b-muted" style={{ display: 'block' }}>Placements, prêts, captures… Ils seront lus dès que leur lecteur existera.</span>
+              <span className="note b-muted" style={{ display: 'block' }}>{cle ? 'Ils attendent : voir la raison de chacun.' : 'Placements, prêts, retraite, captures… Ajoutez la clé Claude dans Réglages › Claude pour qu’ils soient lus.'}</span>
             </span>
             <Icone nom="chevron" />
           </summary>

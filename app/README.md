@@ -57,7 +57,18 @@ Reçu → reconnu → lu → masqué → contrôlé → recoupé → classé →
 | Retirer, relire, annuler une publication depuis le journal | `pipeline.ts`, `src/lib/journal.ts` |
 | Partage Android (PWA, `share_target`) | `src/app/manifest.ts`, `src/app/partage/` |
 
-Photos, placements, prêts et autres documents sont gardés (« Gardés, pas encore lus ») : Claude les lira à l'étape suivante.
+### Étape 2b : lecture par Claude
+
+Ce qu'aucun lecteur local ne reconnaît (placements, prêts, régimes de retraite, captures d'écran, factures…) est lu par Claude,
+si une clé est enregistrée dans **Réglages › Claude** (`src/app/reglages/claude/`). Sans clé, ces fichiers sont gardés sans être lus.
+
+| Quoi | Où |
+|---|---|
+| Clé de l'API : essayée (sans rien envoyer) avant d'être gardée dans `/data/secrets/claude.json` (0600), jamais réaffichée | `src/lib/ia/cle.ts` |
+| Modèle (Sonnet 5.5 par défaut, Haiku 5.5 moins cher), plafond mensuel en $ US, coût de chaque lecture (table `appel_ia`) | `src/lib/ia/reglages.ts` |
+| Lecture : PDF ou image envoyé tel quel, sortie structurée validée (zod), consignes de signe et de masquage | `src/lib/ingestion/lecteurs/claude.ts` |
+| Ce que Claude lit passe par le même masquage, le même contrôle des soldes et les mêmes doublons ; un document sans compte (retraite, avis…) est « Lu et gardé » avec son résumé et ses faits | `pipeline.ts` |
+| Refus, réponse incomplète : « À vérifier ». Clé refusée, plafond atteint : gardé, avec la raison. Panne réseau : la file réessaie | `pipeline.ts` (`lireParClaude`) |
 
 Vérifier les lecteurs sur vos vrais relevés, sans rien enregistrer (n'affiche que les 4 derniers chiffres et les totaux) :
 
