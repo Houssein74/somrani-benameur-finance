@@ -5,7 +5,7 @@ import '@/styles/app.css'
 import { Navigation } from '@/components/Navigation'
 import { Etiquette } from '@/components/ui'
 import { idMembreCourant } from '@/lib/identite'
-import { membre } from '@/lib/requetes'
+import { membre, nbAVerifier } from '@/lib/requetes'
 import { modeDemo } from '@/lib/db'
 
 export const dynamic = 'force-dynamic'
@@ -13,6 +13,7 @@ export const dynamic = 'force-dynamic'
 export const metadata: Metadata = {
   title: 'Boussole',
   description: 'Comprendre, simuler, décider : les finances de la famille, à deux.',
+  icons: { icon: '/icones/boussole-192.png', apple: '/icones/apple-touch-icon.png' },
 }
 
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover' }
@@ -41,7 +42,7 @@ export default async function Racine({ children }: { children: React.ReactNode }
     <html lang="fr" data-theme={theme}>
       <body>
         <div className="app">
-          <Navigation aVerifier={0} />
+          <Navigation aVerifier={nbAVerifier()} />
           <main>
             {modeDemo() && (
               <div className="banniere">
