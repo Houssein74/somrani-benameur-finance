@@ -9,6 +9,7 @@ import { ouvrirBase } from '../db'
 import { semerBase } from '../db/base'
 import * as s from '../db/schema'
 import { baseRejeu, etatRejeu, reprendreRejeu, restaurer, sauvegardes } from './reprise'
+import { viderFile } from '../ingestion/file'
 
 // Tout est fictif. Une base d'app avec un essai de l'étape 2 et un réglage ; une base de rejeu avec ses relevés.
 let dossier: string
@@ -29,6 +30,7 @@ beforeEach(() => {
   r.bd.insert(s.compte).values({ id: 'rejeu-cheques', institution: 'Banque Nationale', nom: 'Chèques exemple', type: 'cheques', derniers4: '4567' }).run()
   r.bd.insert(s.document).values({ id: 'doc1', sha256: 'abc', nomOriginal: 'releve.pdf', taille: 10, genre: 'pdf', cheminArchive: 'archive/2026/releve.pdf', statut: 'publie', recuLe: '2026-12-05' }).run()
   r.bd.insert(s.operation).values({ id: 'op1', compteId: 'rejeu-cheques', documentId: 'doc1', dateOperation: '2026-11-05', montantCents: 250_000, descriptionMasquee: 'DEPOT SALAIRE', categorieId: 'paie', nature: 'revenu' }).run()
+  r.bd.insert(s.tache).values({ type: 'lire_document', documentId: 'doc1', creeLe: '2026-12-05T10:00:00Z', etat: 'attente' }).run()
   r.bd.insert(s.appelIa).values({ quand: '2026-12-05T10:00:00Z', documentId: 'doc1', modele: 'claude-sonnet-5-5', entree: 1000, sortie: 100, coutMicro: 4_500, resultat: 'ok' }).run()
   r.sqlite.close()
   fs.mkdirSync(path.join(dossier, 'rejeu', 'donnees', 'archive', '2026'), { recursive: true })
@@ -54,6 +56,14 @@ describe('reprendre le rejeu', () => {
     expect(app.bd.select().from(s.journal).all().pop()).toMatchObject({ action: 'reprendre', qui: 'houssein' })
     expect(fs.readFileSync(path.join(dossier, 'archive', '2026', 'releve.pdf'), 'utf8')).toBe('%PDF fictif')
     expect(app.sqlite.pragma('foreign_keys', { simple: true })).toBe(1)
+    // Les tâches du rejeu ne sont pas reprises : aucun document n'est relu (ni Claude repayé).
+    expect(app.bd.select().from(s.tache).all()).toEqual([])
+    // Et une tâche oubliée pour un document déjà publié est close sans relecture.
+    app.bd.insert(s.tache).values({ type: 'lire_document', documentId: 'doc1', creeLe: '2026-12-05T11:00:00Z' }).run()
+    await viderFile(app.bd)
+    expect(app.bd.select().from(s.tache).get()).toMatchObject({ etat: 'faite', essais: 0 })
+    expect(app.bd.select().from(s.document).get()?.statut).toBe('publie')
+    expect(app.bd.select().from(s.appelIa).all()).toHaveLength(1)
 
     // La sauvegarde d'avant remet la base telle quelle.
     expect(sauvegardes().map((x) => x.nom)).toEqual([path.basename(r.sauvegarde)])
@@ -61,6 +71,22 @@ describe('reprendre le rejeu', () => {
     expect(app.bd.select().from(s.compte).all().map((c) => c.id)).toEqual(['essai'])
     expect(app.bd.select().from(s.appelIa).all()).toHaveLength(0)
     expect(sauvegardes()).toHaveLength(2)
+    app.sqlite.close()
+  })
+
+  it('reprend un rejeu fait par la version d’avant, en mettant sa copie à jour', async () => {
+    // Le rejeu a été fait avant la dernière migration : sa base a une migration de moins.
+    const r = new Database(baseRejeu())
+    r.prepare('alter table dette drop column motif_paiement').run()
+    r.prepare('delete from __drizzle_migrations where created_at = (select max(created_at) from __drizzle_migrations)').run()
+    r.close()
+    const app = base(path.join(dossier, 'boussole.sqlite'))
+    expect(await reprendreRejeu(app.sqlite, 'houssein')).toMatchObject({ comptes: 1, operations: 1 })
+    // L'original du rejeu n'est pas touché, et la copie de travail est effacée.
+    const apres = new Database(baseRejeu(), { readonly: true })
+    expect((apres.prepare('select count(*) n from pragma_table_info(?) where name = ?').get('dette', 'motif_paiement') as { n: number }).n).toBe(0)
+    apres.close()
+    expect(fs.readdirSync(path.join(dossier, 'sauvegardes')).filter((n) => n.startsWith('.'))).toEqual([])
     app.sqlite.close()
   })
 

@@ -137,6 +137,8 @@ export async function rejouer(bd: BD, o: OptionsRejeu): Promise<ResultatRejeu> {
     } catch (e) {
       bd.update(s.document).set({ statut: 'echec', raison: `Erreur technique : ${(e as Error).message}` }).where(eq(s.document.id, r.id)).run()
     }
+    // Lu ici même : sa tâche est faite, rien ne doit la reprendre plus tard.
+    bd.update(s.tache).set({ etat: 'faite', fin: new Date().toISOString() }).where(and(eq(s.tache.documentId, r.id), eq(s.tache.etat, 'attente'))).run()
   }
 
   // 2. Les comptes : créés d'après les relevés eux-mêmes, puis chaque relevé retenu est publié, du plus ancien au plus récent.
@@ -160,7 +162,7 @@ export async function rejouer(bd: BD, o: OptionsRejeu): Promise<ResultatRejeu> {
   const comptes = mesurerComptes(bd)
   // 3a. D'abord avec les seules règles de Boussole ; puis vos choix du classeur sont repris là où elle n'avait rien décidé.
   // Le classeur compte un paiement d'hypothèque entier : on le compare entier, pas par ses parts capital et intérêts.
-  const commeLeClasseur = () => operationsActives(bd).filter((x) => x.regle !== REGLE_VENTILATION)
+  const commeLeClasseur = () => operationsActives(bd).filter((x) => x.regle !== REGLE_VENTILATION && x.regle !== 'estimation')
   const avant = o.classeur?.length ? comparer(o.classeur, commeLeClasseur()) : null
   const reprises = avant ? reprendreCategories(bd, avant.paires) : { operations: 0, marchands: 0 }
   // 3b. La comparaison montrée est celle d'après : il n'y reste que les vrais désaccords.

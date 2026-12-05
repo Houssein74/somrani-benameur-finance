@@ -7,14 +7,18 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type Database from 'better-sqlite3'
-import { dossierDonnees } from '../db'
+import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
+import { dossierDonnees, ouvrirBase } from '../db'
+import { dossierMigrations } from '../db/migrer'
 
 export const dossierRejeu = () => path.join(dossierDonnees(), 'rejeu', 'donnees')
 export const baseRejeu = () => path.join(dossierRejeu(), 'boussole.sqlite')
 export const dossierSauvegardes = () => path.join(dossierDonnees(), 'sauvegardes')
 
 /** Remplacées par celles du rejeu, dans l'ordre où on les vide (les dépendantes d'abord). */
-const REMPLACEES = ['operation_etiquette', 'a_verifier', 'solde', 'operation', 'tache', 'document', 'dette', 'compte', 'marchand']
+const REMPLACEES = ['operation_etiquette', 'a_verifier', 'solde', 'operation', 'document', 'dette', 'compte', 'marchand']
+/** Vidées sans rien reprendre : les tâches du rejeu sont faites là-bas ; les recopier relancerait la lecture de chaque document. */
+const VIDEES = ['tache']
 
 export type EtatRejeu = { quand: string; documents: number; publies: number; echecs: number; comptes: number; operations: number; aVerifier: number }
 
@@ -44,10 +48,45 @@ const colonnes = (sqlite: Database.Database, table: string) => (sqlite.prepare(`
 const tables = (sqlite: Database.Database, schema: string) =>
   (sqlite.prepare(`select name from ${schema}.sqlite_master where type = 'table' and name not like 'sqlite_%' and name not like '__drizzle%'`).all() as { name: string }[]).map((t) => t.name)
 
+const version = (sqlite: Database.Database, schema: string) => (sqlite.prepare(`select count(*) n from ${schema}.__drizzle_migrations`).get() as { n: number }).n
+
 /** Même schéma des deux côtés : sinon on ne mélange rien. */
 function memeVersion(sqlite: Database.Database) {
-  const v = (s: string) => (sqlite.prepare(`select count(*) n from ${s}.__drizzle_migrations`).get() as { n: number }).n
-  if (v('main') !== v('src')) throw new Error('La base à reprendre n’a pas la même version que l’app : relancez le rejeu avec cette version, puis reprenez-le.')
+  if (version(sqlite, 'main') !== version(sqlite, 'src')) throw new Error('La base à reprendre n’a pas la même version que l’app : relancez le rejeu avec cette version, puis reprenez-le.')
+}
+
+/**
+ * Une base faite par une version plus ancienne de l'app (rejeu d'hier, sauvegarde d'avant une mise à jour) est copiée
+ * puis mise à jour comme au démarrage ; l'original n'est pas touché. Rend le chemin à attacher et de quoi nettoyer.
+ */
+function sourceAJour(sqlite: Database.Database, source: string): { chemin: string; nettoyer: () => void } {
+  sqlite.prepare('attach database ? as src').run(source)
+  let enRetard: boolean
+  try {
+    enRetard = version(sqlite, 'src') < version(sqlite, 'main')
+  } finally {
+    sqlite.prepare('detach database src').run()
+  }
+  if (!enRetard) return { chemin: source, nettoyer: () => {} }
+  const copie = path.join(dossierSauvegardes(), `.mise-a-jour-${horodatage()}.sqlite`)
+  fs.mkdirSync(dossierSauvegardes(), { recursive: true })
+  fs.rmSync(copie, { force: true })
+  sqlite.prepare('attach database ? as src').run(source)
+  try {
+    sqlite.prepare('vacuum src into ?').run(copie)
+  } finally {
+    sqlite.prepare('detach database src').run()
+  }
+  const e = ouvrirBase(copie)
+  try {
+    migrate(e.bd, { migrationsFolder: dossierMigrations() })
+  } finally {
+    e.sqlite.close()
+  }
+  const nettoyer = () => {
+    for (const f of [copie, `${copie}-wal`, `${copie}-shm`]) fs.rmSync(f, { force: true })
+  }
+  return { chemin: copie, nettoyer }
 }
 
 /** Copie la base entière dans dossierSauvegardes() et rend le chemin du fichier. */
@@ -60,7 +99,8 @@ export async function sauvegarder(sqlite: Database.Database, motif: string): Pro
 
 /** Applique `faire` avec la base `source` attachée sous le nom « src », clés étrangères vérifiées avant de valider. */
 function avecSource<T>(sqlite: Database.Database, source: string, faire: () => T): T {
-  sqlite.prepare('attach database ? as src').run(source)
+  const { chemin, nettoyer } = sourceAJour(sqlite, source)
+  sqlite.prepare('attach database ? as src').run(chemin)
   sqlite.pragma('foreign_keys = OFF')
   try {
     memeVersion(sqlite)
@@ -73,6 +113,7 @@ function avecSource<T>(sqlite: Database.Database, source: string, faire: () => T
   } finally {
     sqlite.pragma('foreign_keys = ON')
     sqlite.prepare('detach database src').run()
+    nettoyer()
   }
 }
 
@@ -84,7 +125,7 @@ export async function reprendreRejeu(sqlite: Database.Database, qui: string): Pr
   if (!fs.existsSync(source)) throw new Error('Aucun rejeu à reprendre : lancez d’abord le rejeu des 12 mois.')
   const sauvegarde = await sauvegarder(sqlite, 'avant-reprise-du-rejeu')
   const res = avecSource(sqlite, source, () => {
-    for (const t of REMPLACEES) sqlite.prepare(`delete from main.${t}`).run()
+    for (const t of [...VIDEES, ...REMPLACEES]) sqlite.prepare(`delete from main.${t}`).run()
     // Les catégories du rejeu viennent de la même base de départ ; celles que l'app n'aurait pas sont ajoutées.
     const cc = colonnes(sqlite, 'categorie')
     sqlite.prepare(`insert or ignore into main.categorie (${cc}) select ${cc} from src.categorie`).run()

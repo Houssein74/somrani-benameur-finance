@@ -131,9 +131,11 @@ function couper(t: BD, paiement: typeof s.operation.$inferSelect, capital: typeo
 
 /** Défait la coupe d'un paiement : ses deux parts disparaissent, il redevient entier, la ligne de capital redevient libre. */
 export function defairePaiement(t: BD, paiementId: string) {
-  const parts = t.select().from(s.operation).where(and(eq(s.operation.parentId, paiementId), eq(s.operation.regleId, REGLE_VENTILATION))).all()
+  // Coupe exacte ou estimée (« estimation », voir estimation.ts).
+  const regles = [REGLE_VENTILATION, 'estimation']
+  const parts = t.select().from(s.operation).where(and(eq(s.operation.parentId, paiementId), inArray(s.operation.regleId, regles))).all()
   for (const p of parts) if (p.groupeTransfert) t.update(s.operation).set({ groupeTransfert: null }).where(and(eq(s.operation.groupeTransfert, p.groupeTransfert), eq(s.operation.categorieId, 'capital'))).run()
-  t.delete(s.operation).where(and(eq(s.operation.parentId, paiementId), eq(s.operation.regleId, REGLE_VENTILATION))).run()
+  t.delete(s.operation).where(and(eq(s.operation.parentId, paiementId), inArray(s.operation.regleId, regles))).run()
   t.update(s.operation).set({ statut: 'actif' }).where(and(eq(s.operation.id, paiementId), eq(s.operation.statut, 'ventile'))).run()
 }
 

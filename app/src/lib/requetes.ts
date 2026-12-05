@@ -1,5 +1,5 @@
 // Lectures pour les écrans. Les écritures passent par les actions serveur et le journal.
-import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNull, notInArray, sql } from 'drizzle-orm'
 import { bd } from './db'
 import * as s from './db/schema'
 import { revenusDepenses, flux, type OpComptable } from './ledger/definitions'
@@ -28,6 +28,8 @@ export function operations(limite = 300) {
     .from(s.operation)
     .innerJoin(s.compte, eq(s.compte.id, s.operation.compteId))
     .leftJoin(s.categorie, eq(s.categorie.id, s.operation.categorieId))
+    // Un paiement coupé en capital et intérêts se voit par ses deux parts ; une ligne remplacée par une meilleure source, pas du tout.
+    .where(notInArray(s.operation.statut, ['ventile', 'remplace']))
     .orderBy(desc(s.operation.dateOperation), asc(s.operation.id))
     .limit(limite)
     .all()
@@ -132,4 +134,30 @@ function moisPlusUn(d: string) {
   const dernier = new Date(Date.UTC(a, m + 1, 0, 12)).getUTCDate()
   x.setUTCDate(Math.min(j, dernier))
   return x.toISOString().slice(0, 10)
+}
+
+/**
+ * Textes de paiements qui reviennent sur les comptes chèques et marge (au moins 3 fois) : les suggestions du champ
+ * « Texte des paiements » d'une dette. Ceux qui parlent de prêt passent en premier.
+ */
+export function motifsDePaiements(): string[] {
+  const lignes = bd()
+    .select({ d: s.operation.descriptionMasquee, n: sql<number>`count(*)` })
+    .from(s.operation)
+    .innerJoin(s.compte, eq(s.compte.id, s.operation.compteId))
+    .where(and(inArray(s.compte.type, ['cheques', 'marge']), sql`${s.operation.montantCents} < 0`, isNull(s.operation.parentId), isNull(s.operation.groupeTransfert)))
+    .groupBy(s.operation.descriptionMasquee)
+    .having(sql`count(*) >= 3`)
+    .all()
+  const pret = /PRET|HYP|LOAN|MORTGAGE|FINANC|AUTO|CREDIT/i
+  return lignes
+    .sort((a, b) => Number(pret.test(b.d)) - Number(pret.test(a.d)) || b.n - a.n)
+    .slice(0, 20)
+    .map((x) => x.d)
+}
+
+/** Combien de paiements de chaque dette sont coupés, exactement ou par estimation. */
+export function paiementsCoupes(): { exacts: number; estimes: number } {
+  const n = (regle: string) => bd().select({ n: sql<number>`count(distinct ${s.operation.parentId})` }).from(s.operation).where(eq(s.operation.regleId, regle)).get()?.n ?? 0
+  return { exacts: n('ventilation'), estimes: n('estimation') }
 }

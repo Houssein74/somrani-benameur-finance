@@ -6,6 +6,7 @@ import { z } from 'zod'
 import path from 'node:path'
 import { bd, etatBase, modeDemo } from '@/lib/db'
 import { reprendreRejeu, restaurer } from '@/lib/rejeu/reprise'
+import { estimerPaiements } from '@/lib/ingestion/estimation'
 import { dette, TYPES_COMPTE } from '@/lib/db/schema'
 import { eq } from 'drizzle-orm'
 import { idMembreCourant } from '@/lib/identite'
@@ -58,13 +59,14 @@ const SchemaCompte = z.object({
   nom: texte.min(1, 'Le nom est requis.'),
   type: z.enum(TYPES_COMPTE),
   titulaire: optionnel,
-  derniers4: z.string().trim().regex(/^(\d{4})?$/, 'Les 4 derniers chiffres seulement.').transform((v) => v || null),
+  derniers4: z.string().trim().toUpperCase().regex(/^([0-9A-Z]{3,4})?$/, 'Les 4 derniers caractères du numéro seulement.').transform((v) => v || null),
   bienId: optionnel,
   releveAttendu: coche,
   actif: coche,
   taux: pourcent,
   paiementCents: dollars,
   finTerme: optionnel,
+  motifPaiement: optionnel,
 })
 
 const DETTES = ['marge', 'hypotheque', 'pret', 'carte']
@@ -80,7 +82,7 @@ export async function enregistrerCompte(f: FormData) {
   const q = await qui()
   const v = lireForm(SchemaCompte, f)
   if (typeof v === 'string') retour('/reglages/comptes', { erreur: v })
-  const { id, taux, paiementCents, finTerme, ...c } = v
+  const { id, taux, paiementCents, finTerme, motifPaiement, ...c } = v
   const base = bd()
   try {
     let compteId = id
@@ -88,16 +90,19 @@ export async function enregistrerCompte(f: FormData) {
       compteId = `c-${crypto.randomUUID().slice(0, 8)}`
       creer(base, 'compte', { id: compteId, ...c }, q, `Compte ajouté : ${c.nom}`)
     } else modifier(base, 'compte', compteId, c, q, `Compte modifié : ${c.nom}`)
-    if (DETTES.includes(c.type) && (taux !== null || paiementCents !== null || finTerme !== null)) {
+    if (DETTES.includes(c.type) && (taux !== null || paiementCents !== null || finTerme !== null || motifPaiement !== null || base.select().from(dette).where(eq(dette.compteId, compteId)).get())) {
       const existe = base.select().from(dette).where(eq(dette.compteId, compteId)).get()
-      const d = { taux, paiementCents, finTerme }
+      const d = { taux, paiementCents, finTerme, motifPaiement }
       if (existe) modifier(base, 'dette', compteId, d, q, `Conditions de la dette modifiées : ${c.nom}`)
       else creer(base, 'dette', { compteId, ...d }, q, `Conditions de la dette ajoutées : ${c.nom}`)
     }
   } catch (e) {
     retour('/reglages/comptes', { erreur: e instanceof Error ? e.message : String(e) })
   }
-  retour('/reglages/comptes', { ok: id ? `« ${c.nom} » est à jour.` : `« ${c.nom} » est ajouté.` })
+  // Le taux ou le texte des paiements a pu changer : les estimations de capital et d'intérêts sont refaites.
+  const estimes = base.transaction((tx) => estimerPaiements(tx as unknown as typeof base))
+  const suite = estimes ? ` ${estimes} paiement(s) de prêts coupés par estimation.` : ''
+  retour('/reglages/comptes', { ok: (id ? `« ${c.nom} » est à jour.` : `« ${c.nom} » est ajouté.`) + suite })
 }
 
 const SchemaBien = z.object({ id: texte, nom: texte.min(1), proRataLocatif: pourcent, usageLocatifPct: pourcent, coutFiscal: dollars })

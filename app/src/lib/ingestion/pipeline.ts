@@ -20,7 +20,8 @@ import { appelerAvecCle, bloc, CONSIGNES, LECTEUR_CLAUDE, versReleve, type Appel
 import { masquer } from './masquage'
 import { ajouterJours, ecartJours, ecartJoursOuvrables } from './texte'
 import { ErreurLecture, type CompteLu, type OperationLue, type ReleveLu } from './types'
-import { defairePaiement, defaireVentilation, REGLE_VENTILATION, ventilerPaiements } from './ventilation'
+import { estimerPaiements, REGLE_ESTIMATION } from './estimation'
+import { defairePaiement, defaireVentilation, REGLE_VENTILATION } from './ventilation'
 
 export type Doc = typeof s.document.$inferSelect
 type Op = typeof s.operation.$inferSelect
@@ -309,7 +310,7 @@ export function publier(bd: BD, id: string, qui: string, options: { malgreEcart?
       }
     })
     recouperVirements(t, inserees)
-    ventilerPaiements(t)
+    estimerPaiements(t) // coupes exactes d'abord, puis estimées d'après les réglages des dettes
     t.update(s.document)
       .set({ statut: 'publie', raison: nouvelles === 0 && connues > 0 ? 'Toutes ses opérations étaient déjà connues (le même relevé déposé deux fois ?)' : null })
       .where(eq(s.document.id, id))
@@ -353,7 +354,7 @@ function enregistrerOperations(
     .innerJoin(s.document, eq(s.document.id, s.operation.documentId))
     .where(and(eq(s.operation.compteId, p.compteId), inArray(s.operation.statut, ['actif', 'ventile']), ne(s.operation.documentId, p.documentId), between(s.operation.dateOperation, ajouterJours(debut, -3), ajouterJours(fin, 3))))
     .all()
-    .filter((x) => x.op.regleId !== REGLE_VENTILATION) // un paiement coupé se compare entier, pas par ses parts
+    .filter((x) => x.op.regleId !== REGLE_VENTILATION && x.op.regleId !== REGLE_ESTIMATION) // un paiement coupé se compare entier, pas par ses parts
     .filter((x) => x.op.prioriteSource !== p.priorite || !x.du || !x.au || !debut || (x.du <= fin && x.au >= debut))
     .map((x) => x.op)
   const paires = apparier(ops, existantes)
