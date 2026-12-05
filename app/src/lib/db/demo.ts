@@ -23,6 +23,8 @@ const MARCHANDS: [string, string, string][] = [
   ['demo-streaming', 'Vidéo en continu', 'loisirs'],
 ]
 
+const AU_HASARD = MARCHANDS.filter(([id]) => id !== 'demo-streaming' && id !== 'demo-telecom')
+
 /** Générateur pseudo-aléatoire déterministe : la démo est la même à chaque démarrage. */
 function hasard(graine: number) {
   let s = graine >>> 0
@@ -54,8 +56,11 @@ export function semerDemo(bd: BD) {
       ajouter({ compteId: 'demo-cheques', dateOperation: `${mois}-20`, montantCents: -250_000, descriptionMasquee: 'PAIEMENT VISA', categorieId: 'paiement-carte', nature: 'transfert', groupeTransfert: `demo-visa-${mois}` })
       ajouter({ compteId: 'demo-visa', dateOperation: `${mois}-20`, montantCents: 250_000, descriptionMasquee: 'PAIEMENT RECU MERCI', categorieId: 'paiement-carte', nature: 'transfert', groupeTransfert: `demo-visa-${mois}` })
       ajouter({ compteId: 'demo-cheques', dateOperation: `${mois}-10`, montantCents: -25_000, descriptionMasquee: 'COTISATION REEE', categorieId: 'epargne', nature: 'epargne' })
+      // Deux abonnements, prélevés au même jour chaque mois.
+      ajouter({ compteId: 'demo-visa', dateOperation: `${mois}-09`, montantCents: -1_899, descriptionMasquee: 'VIDEO EN CONTINU', marchandId: 'demo-streaming', categorieId: 'loisirs', nature: 'depense', carte4: '0002' })
+      ajouter({ compteId: 'demo-visa', dateOperation: `${mois}-28`, montantCents: mois === '2026-11' ? -11_840 : -10_840, descriptionMasquee: 'TELECOM EXEMPLE', marchandId: 'demo-telecom', categorieId: 'maison', nature: 'depense', carte4: '0002' })
       for (let i = 0; i < 18; i++) {
-        const [mid, nom, cat] = MARCHANDS[Math.floor(r() * MARCHANDS.length)]
+        const [mid, nom, cat] = AU_HASARD[Math.floor(r() * AU_HASARD.length)]
         const jour = String(1 + Math.floor(r() * 28)).padStart(2, '0')
         const montant = -Math.round((cat === 'epicerie' ? 60 + r() * 180 : 8 + r() * 90) * 100)
         ajouter({ compteId: 'demo-visa', dateOperation: `${mois}-${jour}`, montantCents: montant, descriptionMasquee: nom.toUpperCase(), marchandId: mid, categorieId: cat, nature: 'depense', carte4: '0002' })

@@ -8,6 +8,7 @@ import { dateCourte, montant } from '@/lib/format'
 import { chercher, marchandParMois, moisConnus, NATURES_LIBELLE, nbSemblables, source, uneOperation, type Filtres } from '@/lib/transactions'
 import { Message } from '../reglages/Message'
 import { corrigerAction, separerAction, transfertAction } from './actions'
+import { deciderAction } from './abonnements/actions'
 
 export const dynamic = 'force-dynamic'
 
@@ -60,7 +61,10 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
     <>
       <div className="topline">
         <span className="note">Transactions</span>
-        <a className="b-btn b-btn--quiet" href={exporter} download>Exporter pour Excel</a>
+        <span className="tx-boutons">
+          <Link className="b-btn b-btn--quiet" href="/transactions/abonnements">Abonnements</Link>
+          <a className="b-btn b-btn--quiet" href={exporter} download>Exporter pour Excel</a>
+        </span>
       </div>
       <Tete
         titre={tous ? `${n} opérations, les plus récentes d’abord` : `${n} opération${n > 1 ? 's' : ''} trouvée${n > 1 ? 's' : ''}`}
@@ -208,6 +212,15 @@ function Correction({
           <input type="hidden" name="id" value={o.id} />
           <input type="hidden" name="retour" value={retour} />
           <button className="b-btn b-btn--quiet" type="submit">C’est un transfert entre nos comptes</button>
+        </form>
+      )}
+      {r.marchand && o.montantCents < 0 && (
+        <form action={deciderAction} style={{ marginTop: 8 }}>
+          <input type="hidden" name="marchand" value={r.marchand.id} />
+          <input type="hidden" name="statut" value="actif" />
+          <input type="hidden" name="aLaMain" value="1" />
+          <input type="hidden" name="depuis" value="/transactions" />
+          <button className="b-btn b-btn--quiet" type="submit">C’est un abonnement</button>
         </form>
       )}
       {o.statut === 'actif' && (

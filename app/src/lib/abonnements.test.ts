@@ -1,0 +1,61 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import path from 'node:path'
+import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
+import { ouvrirBase, type BD } from './db'
+import { semerBase } from './db/base'
+import * as s from './db/schema'
+import { abonnements, decider, frequenceDe, resume } from './abonnements'
+
+// Tout est fictif.
+let bd: BD
+beforeEach(() => {
+  bd = ouvrirBase(':memory:').bd
+  migrate(bd, { migrationsFolder: path.resolve(__dirname, '../../drizzle') })
+  semerBase(bd)
+  bd.insert(s.membre).values({ id: 'moi', nom: 'Moi' }).onConflictDoNothing().run()
+  bd.insert(s.compte).values({ id: 'carte', institution: 'Banque Exemple', nom: 'Carte', type: 'carte' }).run()
+  bd.insert(s.marchand).values([
+    { id: 'video', nom: 'Video Exemple', cleNormalisee: 'VIDEO EXEMPLE' },
+    { id: 'gym', nom: 'Gym Exemple', cleNormalisee: 'GYM EXEMPLE' },
+    { id: 'epi', nom: 'Epicerie Exemple', cleNormalisee: 'EPICERIE EXEMPLE' },
+    { id: 'cloud', nom: 'Cloud Exemple', cleNormalisee: 'CLOUD EXEMPLE' },
+  ]).run()
+  const ops: (typeof s.operation.$inferInsert)[] = []
+  let n = 0
+  const add = (m: string, d: string, c: number) => ops.push({ id: `o${++n}`, compteId: 'carte', marchandId: m, dateOperation: d, montantCents: -c, descriptionMasquee: m, nature: 'depense' })
+  for (let i = 1; i <= 11; i++) add('video', `2026-${String(i).padStart(2, '0')}-09`, i < 8 ? 1_799 : 2_299) // hausse en août
+  for (let i = 1; i <= 10; i++) add('gym', `2026-${String(i).padStart(2, '0')}-01`, 4_296)
+  for (const d of ['2026-10-02', '2026-10-09', '2026-10-15', '2026-11-01', '2026-11-20']) add('epi', d, 8_000 + d.length * 731)
+  add('cloud', '2025-03-14', 13_900)
+  add('cloud', '2026-03-14', 13_900)
+  bd.insert(s.operation).values(ops).run()
+})
+
+describe('abonnements', () => {
+  it('reconnaît mensuel et annuel, jamais une épicerie', () => {
+    expect(frequenceDe(['2026-01-09', '2026-02-09', '2026-03-10'], [1_799, 1_799, 1_799])).toBe('mensuel')
+    expect(frequenceDe(['2026-01-09', '2026-01-16', '2026-01-23'], [1_799, 1_799, 1_799])).toBeNull()
+    const l = abonnements(bd)
+    expect(l.map((a) => [a.nom, a.frequence])).toEqual([
+      ['Gym Exemple', 'mensuel'],
+      ['Video Exemple', 'mensuel'],
+      ['Cloud Exemple', 'annuel'],
+    ])
+    expect(l[1]).toMatchObject({ montantCents: 2_299, payeCes3Mois: true, arrete: false })
+    expect(l[2]).toMatchObject({ parMoisCents: Math.round(13_900 / 12), prochain: '2027-03-14' })
+  })
+
+  it('signale une hausse de prix, et un service annulé qui revient', () => {
+    // La hausse est vue au premier prélèvement plus cher ; ensuite, le nouveau prix devient la norme.
+    const video = () => abonnements(bd).find((a) => a.marchandId === 'video')!
+    expect(video().hausse).toBeNull()
+    bd.insert(s.operation).values({ id: 'v12', compteId: 'carte', marchandId: 'video', dateOperation: '2026-12-09', montantCents: -2_799, descriptionMasquee: 'video', nature: 'depense' }).run()
+    expect(video().hausse).toEqual({ de: 2_299, a: 2_799 })
+    decider(bd, { marchandId: 'gym', statut: 'a_annuler', note: 'en personne' }, 'moi', '2026-09-15')
+    const gym = abonnements(bd).find((a) => a.marchandId === 'gym')!
+    expect(gym).toMatchObject({ statut: 'a_annuler', note: 'en personne', revient: { date: '2026-10-01', cents: 4_296 } })
+    // Plus prélevé depuis deux échéances : sans doute arrêté, il ne compte plus dans « à faire ».
+    expect(gym.arrete).toBe(true)
+    expect(resume(abonnements(bd)).aFaireAn).toBe(0)
+  })
+})

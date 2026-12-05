@@ -51,10 +51,9 @@ export function dernierJour(bd: BD): string | null {
 export function frequenceDe(dates: string[], montants: number[]): Frequence | null {
   if (dates.length < 2) return null
   const ecarts = dates.slice(1).map((d, i) => jours(dates[i], d))
-  const med = mediane(montants)
-  // Montant stable : chaque prélèvement à 15 % (et au moins 2 $) de la médiane, sauf le dernier, qui peut avoir augmenté.
-  const stables = montants.slice(0, -1).every((m) => Math.abs(m - med) <= Math.max(200, med * 0.15))
-  if (!stables) return null
+  // Montant stable : d'un prélèvement au suivant, au plus 15 % (ou 2 $) d'écart, sauf une hausse de prix de temps en temps.
+  const pareils = montants.slice(1).filter((m, i) => Math.abs(m - montants[i]) <= Math.max(200, montants[i] * 0.15)).length
+  if (pareils < (montants.length - 1) * 0.75) return null
   const e = mediane(ecarts)
   if (dates.length >= 3 && e >= 26 && e <= 35 && ecarts.filter((x) => x >= 20 && x <= 40).length >= ecarts.length * 0.75) return 'mensuel'
   if (e >= 350 && e <= 380) return 'annuel'
@@ -64,7 +63,7 @@ export function frequenceDe(dates: string[], montants: number[]): Frequence | nu
 export function abonnements(bd: BD): Abonnement[] {
   const fin = dernierJour(bd)
   if (!fin) return []
-  const debut = plus(fin, -460)
+  const debut = plus(fin, -790) // deux ans et plus, pour voir revenir un abonnement annuel
   const decisions = new Map(bd.select().from(s.abonnement).all().map((a) => [a.marchandId, a]))
   const ops = bd
     .select({ m: s.operation.marchandId, d: s.operation.dateOperation, c: s.operation.montantCents, nom: s.marchand.nom, cat: s.categorie.nom })
