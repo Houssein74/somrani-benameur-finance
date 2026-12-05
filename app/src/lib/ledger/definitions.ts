@@ -27,7 +27,7 @@ export type OpComptable = {
   dateOperation: string // AAAA-MM-JJ
   montantCents: number // signe vu du compte : négatif = sortie
   nature: Nature | null
-  statut: 'actif' | 'remplace' | 'exclu' | 'en_attente_decision'
+  statut: 'actif' | 'remplace' | 'exclu' | 'en_attente_decision' | 'ventile'
   typeCompte: string
   categorieId?: string | null
 }

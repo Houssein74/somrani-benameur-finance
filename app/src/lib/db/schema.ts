@@ -69,7 +69,7 @@ export const marchand = sqliteTable('marchand', {
   categorieDefaut: text('categorie_defaut').references(() => categorie.id),
 })
 
-export const STATUTS_OPERATION = ['actif', 'remplace', 'exclu', 'en_attente_decision'] as const
+export const STATUTS_OPERATION = ['actif', 'remplace', 'exclu', 'en_attente_decision', 'ventile'] as const
 
 export const operation = sqliteTable(
   'operation',

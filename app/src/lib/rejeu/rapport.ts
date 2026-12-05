@@ -85,7 +85,7 @@ export function rapportHtml(r: ResultatRejeu, x: Extras): string {
   const cmp = r.comparaison
   const comparaison = !cmp
     ? `<p class="muted">${x.classeurs ? 'Aucune liste de transactions trouvée dans les classeurs.' : 'Pas de classeur fourni.'}</p>`
-    : `<p>${cmp.appariees} des ${cmp.lignes} lignes du classeur ont trouvé leur opération dans Boussole (même montant au cent, 3 jours d’écart au plus). Comptes comparés : ${esc(cmp.comptes.join(', '))}. Ni l’un ni l’autre n’a raison d’office : chaque ligne se tranche ensemble.</p>
+    : `<p>${cmp.appariees} des ${cmp.lignes} lignes du classeur ont trouvé leur opération dans Boussole (même montant au cent, 3 jours d’écart au plus). Comptes comparés : ${esc(cmp.comptes.join(', '))}. Comme dans le classeur, un paiement d’hypothèque y compte entier. Ni l’un ni l’autre n’a raison d’office : chaque ligne se tranche ensemble.</p>
 ${table(
   ['Mois', 'Revenus classeur', 'Revenus Boussole', 'Écart', 'Dépenses classeur', 'Dépenses Boussole', 'Écart'],
   cmp.parMois.map((m) => [nomMois(m.mois), $(m.revenusClasseur), $(m.revenusBoussole), $(m.revenusBoussole - m.revenusClasseur), $(m.depensesClasseur), $(m.depensesBoussole), $(m.depensesBoussole - m.depensesClasseur)]),
@@ -155,7 +155,7 @@ ${
 }
 
 <h2>3. Mois par mois (chèques, cartes et marge)</h2>
-<p class="muted">Sur la période : revenus ${$(tot('revenus'))}, dépenses ${$(tot('depenses'))}, flux de trésorerie ${$(tot('flux'))}. Le capital et les intérêts des hypothèques ne sont pas encore séparés : un paiement d’hypothèque compte ici comme une dépense entière (étape 4).</p>
+<p class="muted">Sur la période : revenus ${$(tot('revenus'))}, dépenses ${$(tot('depenses'))}, flux de trésorerie ${$(tot('flux'))}. Un paiement de prêt est coupé en capital (épargne et capital) et intérêts (dépense) quand le relevé du prêt donne sa ligne de capital ; sinon il compte encore comme une dépense entière, jusqu’à ce que le taux du prêt soit connu.</p>
 ${mois}
 
 <h2>4. Virements entre vos comptes</h2>

@@ -16,7 +16,7 @@ const Operation = z.object({
 })
 
 const Compte = z.object({
-  derniers4: z.string().describe('4 derniers chiffres du numéro, ou chaîne vide'),
+  derniers4: z.string().describe('4 derniers caractères du numéro (chiffres ou lettres, sans tiret ni espace), ou chaîne vide'),
   type: z.enum(TYPES_COMPTE_LU),
   libelle: z.string(),
   debut: z.string().nullable(),
@@ -41,7 +41,7 @@ export const CONSIGNES = `Tu lis un document financier d'une famille du Québec 
 
 Montants : en cents, entiers. Négatif = argent qui sort du compte. Sur une carte de crédit, les achats sont négatifs et les paiements reçus positifs. Le solde d'une carte, d'une marge, d'un prêt ou d'une hypothèque est négatif : c'est une dette.
 Dates : AAAA-MM-JJ. Si l'année manque à côté d'une opération, déduis-la de la période du document.
-Numéros : derniers4 = les 4 derniers chiffres du numéro du compte (chaîne vide s'il n'est pas visible). Ne recopie jamais un numéro complet, une adresse, un numéro d'assurance sociale ni une date de naissance, nulle part.
+Numéros : derniers4 = les 4 derniers caractères du numéro du compte, chiffres ou lettres, sans tiret ni espace (« 12-345-67 » donne « 4567 », « 123ABC-E » donne « ABCE ») ; chaîne vide s'il n'est pas visible. Le même compte garde le même derniers4 d'un document à l'autre. Ne recopie jamais un numéro complet, une adresse, un numéro d'assurance sociale ni une date de naissance, nulle part.
 institution : nom court (« BN » pour la Banque Nationale et ses filiales, « RBC » pour la Banque Royale et ses filiales, sinon le nom usuel) ; null si inconnu.
 
 genre :
@@ -112,6 +112,12 @@ export function appelerAvecCle(cle: string): Appeler {
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 
 /** De la réponse de Claude à un relevé lu : dates vérifiées, ce qui ne tient pas devient un avertissement. */
+/** Les 4 derniers caractères d'un numéro de compte : chiffres, ou lettres pour les comptes de courtage (« ABCE »). */
+export const suffixe = (n: string) => {
+  const x = n.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(-4)
+  return x.length >= 3 ? x : ''
+}
+
 export function versReleve(l: LectureClaude): ReleveLu {
   if (!l.lisible) throw new ErreurLecture('Claude n’y a pas trouvé de document financier lisible')
   const avertissements: string[] = []
@@ -128,7 +134,7 @@ export function versReleve(l: LectureClaude): ReleveLu {
     const ouverture = operations.length === c.operations.length && operations.length > 0 ? c.ouvertureCents : null
     const debut = c.debut && DATE.test(c.debut) ? c.debut : operations.map((o) => o.date).sort()[0] ?? c.fin
     return {
-      derniers4: (c.derniers4.match(/\d{4}$/)?.[0] ?? '') as string,
+      derniers4: suffixe(c.derniers4),
       type: c.type,
       libelle: c.libelle,
       periode: { debut, fin: c.fin },

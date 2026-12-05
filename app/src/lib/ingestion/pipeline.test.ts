@@ -120,8 +120,8 @@ describe('doublons entre sources', () => {
 
   it('deux relevés qui se suivent gardent chacun leur café au même prix, même à 2 jours d’écart', async () => {
     bd.insert(s.compte).values(compteCheques).run()
-    const nov = await deposer(await releveExemple({ lignes: [['24 NOV', 'CAFE EXEMPLE', 311, null]] }), 'nov.pdf')
-    const dec = await deposer(await releveExemple({ date: '2026-12-25', precedent: '25 NOV', ouverture: 119_689, lignes: [['26 NOV', 'CAFE EXEMPLE', 311, null]] }), 'dec.pdf')
+    const nov = await deposer(await releveExemple({ lignes: [['24 NOV', 'CAFE EXEMPLE', 450, null]] }), 'nov.pdf')
+    const dec = await deposer(await releveExemple({ date: '2026-12-25', precedent: '25 NOV', ouverture: 119_550, lignes: [['26 NOV', 'CAFE EXEMPLE', 450, null]] }), 'dec.pdf')
     expect([nov.doc!.statut, dec.doc!.statut]).toEqual(['publie', 'publie'])
     expect(ops('cheques').map((o) => o.dateOperation)).toEqual(['2026-11-24', '2026-11-26'])
   })
