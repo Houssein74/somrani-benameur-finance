@@ -4,6 +4,7 @@ import { RevenusDepensesParMois } from '@/components/graphes'
 import { ensemble, NOM_TYPE, type Poste, type Solde, type Variation } from '@/lib/ensemble'
 import { LIGNES_DU_PONT } from '@/lib/ledger/definitions'
 import { dateCourte, montant } from '@/lib/format'
+import { Tuiles } from '@/components/tuiles'
 
 export const dynamic = 'force-dynamic'
 
@@ -77,6 +78,7 @@ export default function VueDensemble() {
         contexte={`Comptes chèques, cartes et marge, de ${moisLong(periode.debut)} à ${moisLong(periode.fin)}. Le résultat, revenus ${montant(total.revenus)} moins dépenses ${montant(total.depenses)}, est de ${montant(total.resultat, { signe: true })} (${sousDeZero} mois sur 12 sous zéro). L’écart entre les deux est expliqué juste en dessous.`}
       />
 
+      <Tuiles e={e} />
       <section className="b-card" style={{ marginBottom: 16 }}>
         <h2 className="titre-section">Du résultat au flux</h2>
         <p className="b-sub note">Le capital remboursé et l’épargne ne sont pas des dépenses : ils enrichissent la famille. Mais cet argent sort quand même de vos comptes.</p>

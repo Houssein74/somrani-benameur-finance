@@ -1,12 +1,12 @@
 import { Ligne, Tete } from '@/components/ui'
 
 export const QUESTIONS_PATRIMOINE: [string, string, string | null][] = [
-  ['Simulateur', 'Serons-nous sans dette à la retraite ?', null],
-  ['Retraite', 'Aurons-nous assez chaque mois ?', null],
-  ['Renouvellement', 'Quelle offre choisir au renouvellement ?', null],
-  ['Chalet', 'Garder ou vendre le chalet ?', null],
-  ['CELI', 'Ouvrir un CELI ou rembourser la marge ?', null],
-  ['Études des filles', 'Le REEE suffira-t-il pour Inès et Nour ?', null],
+  ['Simulateur', 'Serons-nous sans dette à la retraite ?', '/patrimoine/simulateur'],
+  ['Retraite', 'Aurons-nous assez chaque mois ?', '/patrimoine/retraite'],
+  ['Renouvellement', 'Quelle offre choisir au renouvellement ?', '/patrimoine/renouvellement'],
+  ['Chalet', 'Garder ou vendre le chalet ?', '/patrimoine/chalet'],
+  ['CELI', 'Ouvrir un CELI ou rembourser la marge ?', '/patrimoine/celi'],
+  ['Études', 'Le REEE suffira-t-il pour les études ?', '/patrimoine/etudes'],
   ['Valeur nette', 'Combien vaut notre patrimoine ?', '/patrimoine/valeur-nette'],
   ['Placements', 'Nos placements sont-ils trop concentrés ?', null],
   ['Dettes', 'Quelle dette rembourser en premier ?', '/patrimoine/dettes'],
@@ -16,7 +16,7 @@ export default function Patrimoine() {
   return (
     <>
       <div className="topline"><span className="note">Patrimoine</span></div>
-      <Tete titre="Neuf questions sur ce que vous possédez et devez" contexte="Valeur nette et dettes sont mesurées sur vos relevés ; le simulateur et les autres écrans suivent." />
+      <Tete titre="Neuf questions sur ce que vous possédez et devez" contexte="Valeur nette et dettes sont mesurées sur vos relevés ; le simulateur et ses questions projettent sur le même moteur." />
       <div className="stack">
         {QUESTIONS_PATRIMOINE.map(([ecran, q, href]) => <Ligne key={ecran} sur={ecran} titre={q} href={href ?? undefined} note={href ? undefined : 'À venir'} desactivee={!href} />)}
       </div>
