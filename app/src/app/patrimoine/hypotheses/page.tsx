@@ -5,7 +5,7 @@ import { Section } from '@/components/analyse'
 import { bd } from '@/lib/db'
 import { dateCourte, montant } from '@/lib/format'
 import { construireBase, ROLES, ROLES_DETTE } from '@/lib/simulateur/base'
-import { ecrireCourbe, ecrireRsu, lireLienHypotheses } from '@/lib/simulateur/hypotheses-io'
+import { ecrireCourbe, ecrireEtudes, ecrireRsu, lireLienHypotheses } from '@/lib/simulateur/hypotheses-io'
 import { hypothesesAction, importerHypothesesAction } from '../actions'
 
 export const dynamic = 'force-dynamic'
@@ -102,6 +102,7 @@ export default async function Hypotheses({ searchParams }: { searchParams: Promi
             <Champ nom="allocFin" libelle="Fin des allocations familiales (mois)" valeur={h.allocFin} type="month" placeholder="AAAA-MM" largeur={200} />
             <Champ nom="reeeFinAn" libelle="Dernière année de cotisation au REEE" valeur={h.reeeFinAn || ''} inputMode="numeric" />
           </div>
+          <Champ nom="etudes" libelle="Études à venir (pour l’écran Études)" valeur={ecrireEtudes(h.etudes ?? [])} placeholder="Prénom:première année:nombre d’années; …" aide="Une ligne par enfant : l’année de la première rentrée (septembre) et le nombre d’années." largeur={420} />
         </Section>
         <Section titre="Le rôle de chaque dette" sous="Lu de Réglages › Comptes (solde, taux, paiement, fin du terme) ; ici, seulement ce que chaque dette représente pour la projection.">
           <div className="b-table">

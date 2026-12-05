@@ -42,6 +42,8 @@ export type Hypotheses = {
   chaletCout: number | null
   courtageTaux: number
   anFin: number
+  /** Les études à venir de chaque enfant : prénom, première année (septembre), nombre d'années. */
+  etudes: { nom: string; debut: number; annees: number }[]
 }
 
 export const HYPOTHESES_VIDES: Hypotheses = {
@@ -58,6 +60,7 @@ export const HYPOTHESES_VIDES: Hypotheses = {
   chaletCout: null,
   courtageTaux: 0,
   anFin: 2055,
+  etudes: [],
 }
 
 const CLE = 'simulateur.hypotheses'

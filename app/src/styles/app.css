@@ -132,3 +132,4 @@ table.t td.n,table.t th.n{text-align:right;font-variant-numeric:tabular-nums;whi
 .b-table table{width:100%;border-collapse:collapse;font-size:14px}
 .b-table th,.b-table td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
 .b-table .n{text-align:right;font-variant-numeric:tabular-nums}
+.b-sim-leviers table td{padding:3px 4px;vertical-align:top}.b-sim-leviers table td.n{white-space:nowrap;text-align:right}

@@ -18,7 +18,7 @@ export const K = (v: number) => {
   if (a >= 1_000) return `${s}${esp(nf(0).format(a / 1e3))}${NB}k$`
   return M(v)
 }
-const pct = (v: number, d = 1) => `${esp(nf(d).format(v))}${NB}%`
+export const pct = (v: number, d = 1) => `${esp(nf(d).format(v))}${NB}%`
 const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juill.', 'août', 'sept.', 'oct.', 'nov.', 'déc.']
 
 /** Les leviers que le moteur lit : « vivre sans le boni » devient des économies égales au boni, versées aux dettes. */
@@ -32,7 +32,7 @@ export function lancer(base: Base, p: Leviers) {
   return { S, k: chiffresCles(S) }
 }
 
-type Ctl =
+export type Ctl =
   | { cle: string; type: 'range'; label: string; min: number; max: number; pas: number; f: (v: number) => string; note?: string }
   | { cle: string; type: 'seg'; label: string; choix: [unknown, string][] }
   | { cle: string; type: 'check'; label: string; note?: string }
@@ -163,7 +163,7 @@ function changer(p: Leviers, c: Ctl, v: unknown): Leviers {
   return ecrire(p, c.cle, v)
 }
 
-function Levier({ c, p, depart, onChange }: { c: Ctl; p: Leviers; depart: Leviers; onChange: (v: unknown) => void }) {
+export function Levier({ c, p, depart, onChange }: { c: Ctl; p: Leviers; depart: Leviers; onChange: (v: unknown) => void }) {
   const v = valeur(p, c)
   const r = valeur(depart, c)
   if (c.type === 'range') {
@@ -211,9 +211,9 @@ function Levier({ c, p, depart, onChange }: { c: Ctl; p: Leviers; depart: Levier
   )
 }
 
-const quand = (S: Resultat, t: number | null) => (t == null ? `après ${S.cal.yrOf(S.cal.T)}` : `${MOIS[S.cal.moOf(t) - 1]} ${S.cal.yrOf(t)}`)
+export const quand = (S: Resultat, t: number | null) => (t == null ? `après ${S.cal.yrOf(S.cal.T)}` : `${MOIS[S.cal.moOf(t) - 1]} ${S.cal.yrOf(t)}`)
 
-function Kpi({ titre, valeur, note, ton }: { titre: string; valeur: ReactNode; note?: ReactNode; ton?: 'bon' | 'mauvais' }) {
+export function Kpi({ titre, valeur, note, ton }: { titre: string; valeur: ReactNode; note?: ReactNode; ton?: 'bon' | 'mauvais' }) {
   return (
     <div className="b-card kpi">
       <span className="note b-muted">{titre}</span>
