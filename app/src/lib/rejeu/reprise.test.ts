@@ -77,14 +77,18 @@ describe('reprendre le rejeu', () => {
   it('reprend un rejeu fait par la version d’avant, en mettant sa copie à jour', async () => {
     // Le rejeu a été fait avant la dernière migration : sa base a une migration de moins.
     const r = new Database(baseRejeu())
-    r.prepare('alter table dette drop column motif_paiement').run()
+    // Défait la dernière migration (une colonne ajoutée) sur la base du rejeu.
+    const journal = JSON.parse(fs.readFileSync(path.join(migrations, 'meta', '_journal.json'), 'utf8')) as { entries: { tag: string }[] }
+    const derniere = fs.readFileSync(path.join(migrations, `${journal.entries.at(-1)!.tag}.sql`), 'utf8')
+    const [, table, colonne] = /ALTER TABLE `(\w+)` ADD `(\w+)`/.exec(derniere)!
+    r.prepare(`alter table ${table} drop column ${colonne}`).run()
     r.prepare('delete from __drizzle_migrations where created_at = (select max(created_at) from __drizzle_migrations)').run()
     r.close()
     const app = base(path.join(dossier, 'boussole.sqlite'))
     expect(await reprendreRejeu(app.sqlite, 'houssein')).toMatchObject({ comptes: 1, operations: 1 })
     // L'original du rejeu n'est pas touché, et la copie de travail est effacée.
     const apres = new Database(baseRejeu(), { readonly: true })
-    expect((apres.prepare('select count(*) n from pragma_table_info(?) where name = ?').get('dette', 'motif_paiement') as { n: number }).n).toBe(0)
+    expect((apres.prepare('select count(*) n from pragma_table_info(?) where name = ?').get(table, colonne) as { n: number }).n).toBe(0)
     apres.close()
     expect(fs.readdirSync(path.join(dossier, 'sauvegardes')).filter((n) => n.startsWith('.'))).toEqual([])
     app.sqlite.close()

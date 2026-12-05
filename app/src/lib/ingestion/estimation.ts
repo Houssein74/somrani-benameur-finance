@@ -89,7 +89,7 @@ export function estimerPaiements(t: BD): number {
       .where(and(inArray(s.compte.type, ['cheques', 'marge']), eq(s.operation.statut, 'actif'), isNull(s.operation.parentId), isNull(s.operation.groupeTransfert)))
       .all()
       .map((x) => x.o)
-      .filter((o) => o.montantCents < 0 && norm(o.descriptionMasquee).includes(motif))
+      .filter((o) => o.montantCents < 0 && norm(o.descriptionMasquee).includes(motif) && (!d.debut || o.dateOperation >= d.debut))
     if (!ops.length) continue
     const ancres = t
       .select()

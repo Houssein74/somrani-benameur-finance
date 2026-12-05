@@ -1,0 +1,1 @@
+ALTER TABLE `dette` ADD `debut` text;
