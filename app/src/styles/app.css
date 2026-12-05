@@ -133,3 +133,10 @@ table.t td.n,table.t th.n{text-align:right;font-variant-numeric:tabular-nums;whi
 .b-table th,.b-table td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
 .b-table .n{text-align:right;font-variant-numeric:tabular-nums}
 .b-sim-leviers table td{padding:3px 4px;vertical-align:top}.b-sim-leviers table td.n{white-space:nowrap;text-align:right}
+.b-tuiles{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));margin-bottom:16px}
+.b-tuile{display:flex;flex-direction:column;gap:6px;color:inherit;text-decoration:none;margin:0}
+.b-tuile:hover{border-color:var(--ink)}
+.b-tuile-t{font-weight:600}
+.b-tuile-g{font-size:24px}
+.b-tuile-r{display:flex;justify-content:space-between;gap:8px;font-size:14px}
+.b-tuile-r b{white-space:nowrap}

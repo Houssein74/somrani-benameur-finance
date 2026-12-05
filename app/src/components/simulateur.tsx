@@ -2,7 +2,7 @@
 // Le simulateur en direct : le moteur du 29 nov. tourne dans le navigateur, sur la base tirée de vos relevés.
 // Les leviers sont groupés par thème ; un scénario se compare à un autre (courbe pointillée et tableau côte à côte).
 import { useMemo, useState, type ReactNode } from 'react'
-import { calendrier, chiffresCles, simuler, type Base, type Params, type Resultat } from '@/lib/simulateur/moteur'
+import { calendrier, lancer, pourMoteur, type Base, type Params, type Resultat } from '@/lib/simulateur/moteur'
 import { Courbes } from '@/components/graphes'
 
 import type { Leviers, Scenario } from '@/lib/simulateur/scenarios'
@@ -21,16 +21,7 @@ export const K = (v: number) => {
 export const pct = (v: number, d = 1) => `${esp(nf(d).format(v))}${NB}%`
 const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juill.', 'août', 'sept.', 'oct.', 'nov.', 'déc.']
 
-/** Les leviers que le moteur lit : « vivre sans le boni » devient des économies égales au boni, versées aux dettes. */
-export function pourMoteur(base: Base, p: Leviers): Params {
-  const { sansBoni, ...reste } = p
-  return sansBoni ? { ...reste, autresEco: reste.autresEco + (base.revenus.boni * reste.boni) / 100 / 12 } : reste
-}
-
-export function lancer(base: Base, p: Leviers) {
-  const S = simuler(base, pourMoteur(base, p))
-  return { S, k: chiffresCles(S) }
-}
+export { lancer, pourMoteur }
 
 export type Ctl =
   | { cle: string; type: 'range'; label: string; min: number; max: number; pas: number; f: (v: number) => string; note?: string }

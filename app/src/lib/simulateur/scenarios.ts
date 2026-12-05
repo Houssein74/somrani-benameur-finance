@@ -4,7 +4,7 @@ import { desc, eq } from 'drizzle-orm'
 import type { BD } from '../db'
 import * as s from '../db/schema'
 import { creer, supprimer, type Qui } from '../journal'
-import { calendrier, chiffresCles, simuler, VERSION_MOTEUR, type Base, type Params } from './moteur'
+import { calendrier, chiffresCles, pourMoteur, simuler, VERSION_MOTEUR, type Base, type Params } from './moteur'
 import type { BaseConstruite } from './base'
 
 export type Leviers = Params & { sansBoni?: boolean }
@@ -50,9 +50,7 @@ export function leviersDuLien(depart: Leviers, q: Record<string, string | string
 export function enregistrerScenario(t: BD, base: Base, nom: string, leviers: Leviers, qui: Qui) {
   const propre = nom.trim().slice(0, 60)
   if (!propre) throw new Error('Donnez un nom au scénario.')
-  const { sansBoni, ...p } = leviers
-  const moteur: Params = sansBoni ? { ...p, autresEco: p.autresEco + (base.revenus.boni * p.boni) / 100 / 12 } : p
-  const S = simuler(base, moteur)
+  const S = simuler(base, pourMoteur(base, leviers))
   const id = `scenario-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
   creer(t, 'scenario', { id, nom: propre, leviers, hypotheses: base, versionMoteur: VERSION_MOTEUR, resultats: chiffresCles(S), creePar: qui, creeLe: new Date().toISOString() }, qui, `Scénario enregistré : ${propre}`)
   return id

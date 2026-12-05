@@ -526,3 +526,15 @@ export function chiffresCles(S: Resultat) {
     cash,
   }
 }
+
+/** Les leviers que le moteur lit : « vivre sans le boni » devient des économies égales au boni, versées aux dettes. */
+export function pourMoteur(base: Base, p: Params & { sansBoni?: boolean }): Params {
+  const { sansBoni, ...reste } = p
+  return sansBoni ? { ...reste, autresEco: reste.autresEco + (base.revenus.boni * reste.boni) / 100 / 12 } : reste
+}
+
+/** Simule des leviers et rend la simulation et ses chiffres clés. */
+export function lancer(base: Base, p: Params & { sansBoni?: boolean }) {
+  const S = simuler(base, pourMoteur(base, p))
+  return { S, k: chiffresCles(S) }
+}
