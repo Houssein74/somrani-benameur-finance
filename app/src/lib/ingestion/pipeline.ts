@@ -123,7 +123,7 @@ export async function traiterDocument(bd: BD, id: string, options: Options = {})
 
 /** Lecture par Claude ; renvoie la raison de ne pas lire (texte) quand il ne faut pas l'appeler. */
 async function lireParClaude(bd: BD, d: Doc, octets: Uint8Array, appeler?: Appeler): Promise<ReleveLu | string> {
-  if (d.genre !== 'pdf' && d.genre !== 'image') return RAISON_NON_LU[d.genre] ?? RAISON_NON_LU.inconnu
+  if (d.genre !== 'pdf' && d.genre !== 'image' && d.genre !== 'csv') return RAISON_NON_LU[d.genre] ?? RAISON_NON_LU.inconnu
   const cle = lireCle()
   if (!cle && !appeler) return SANS_CLE
   const b = bloc({ octets, genre: d.genre, mime: d.mime, nom: d.nomOriginal })
@@ -200,8 +200,14 @@ export function resoudreCas(bd: BD, casId: string, resolution: string, qui: stri
 const INSTITUTIONS: Record<string, RegExp> = { BN: /nationale|\bbn\b|\bbnc\b|\bnbc\b/i, RBC: /rbc|royale/i }
 
 export function trouverCompte(bd: BD, institution: string, c: CompteLu): string | null {
+  const memeInst = (x: { institution: string }) => !institution || !INSTITUTIONS[institution] || INSTITUTIONS[institution].test(x.institution)
+  if (!c.derniers4) {
+    // Sans numéro visible (capture, relevé de prêt) : même institution, même type, et un seul compte possible.
+    const sans = bd.select().from(s.compte).where(and(isNull(s.compte.derniers4), eq(s.compte.type, TYPE_COMPTE[c.type]))).all().filter(memeInst)
+    return sans.length === 1 ? sans[0].id : null
+  }
   const candidats = bd.select().from(s.compte).where(eq(s.compte.derniers4, c.derniers4)).all()
-  const parInst = candidats.filter((x) => !institution || !INSTITUTIONS[institution] || INSTITUTIONS[institution].test(x.institution))
+  const parInst = candidats.filter(memeInst)
   const choix = parInst.length ? parInst : candidats
   if (choix.length) return choix[0].id
   // Une carte peut avoir été saisie avec le numéro d'une des cartes plutôt que celui du compte.

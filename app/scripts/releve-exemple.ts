@@ -11,7 +11,7 @@ const fr = (c: number) => {
   return `${c < 0 ? '-' : ''}${e.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')},${d}`
 }
 
-export async function releveExemple(o: { date?: string; compte?: string; ouverture?: number; lignes?: LigneExemple[] } = {}): Promise<Uint8Array> {
+export async function releveExemple(o: { date?: string; compte?: string; ouverture?: number; precedent?: string; totalAffiche?: number; lignes?: LigneExemple[] } = {}): Promise<Uint8Array> {
   const date = o.date ?? '2026-11-25'
   const lignes: LigneExemple[] = o.lignes ?? [
     ['26 OCT', 'VIREMENT INTERAC', null, 7_000],
@@ -46,7 +46,7 @@ export async function releveExemple(o: { date?: string; compte?: string; ouvertu
 
   let solde = o.ouverture ?? 120_000
   let y = 154
-  ecrire('25 OCT', 121, y)
+  ecrire(o.precedent ?? '25 OCT', 121, y)
   ecrire('SOLDE PRECEDENT', 175, y)
   aDroite(fr(solde), 590, y)
   for (const [jour, desc, ret, dep] of lignes) {
@@ -60,7 +60,7 @@ export async function releveExemple(o: { date?: string; compte?: string; ouvertu
   }
   y += 14
   ecrire('Total', 59, y)
-  aDroite(fr(solde), 590, y)
+  aDroite(fr(o.totalAffiche ?? solde), 590, y) // totalAffiche : un relevé qui ne balance pas, pour les tests
   return pdf.save()
 }
 

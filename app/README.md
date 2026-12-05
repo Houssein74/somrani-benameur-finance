@@ -79,6 +79,26 @@ npx tsx scripts/lire-releves.ts "…/Statements" --detail "…/un-releve.pdf"   
 
 Le relevé fictif de démonstration (`public/exemples/releve-exemple.pdf`) se régénère avec `npx tsx scripts/releve-exemple.ts public/exemples/releve-exemple.pdf`.
 
+## Ce que contient l'étape 3 (rejeu des 12 mois)
+
+Relit tous les relevés d'un dossier dans une **base neuve**, contrôle tout, compare avec les classeurs faits à la main et écrit un rapport.
+La vraie base n'est jamais touchée : le rejeu travaille dans `/data/rejeu/donnees`, effacé à chaque fois.
+
+```sh
+docker compose --profile rejeu run --rm rejeu      # portable : lit ../Statements et ../Analyse 360, écrit ../Rejeu/rapport.html
+npm run rejeu -- --releves <dossier> [--classeurs <dossier>] [--rapport <dossier>] [--du AAAA-MM-JJ] [--au AAAA-MM-JJ]
+```
+
+Les dossiers se changent avec `RELEVES`, `CLASSEURS` et `RAPPORT` (fichier `.env` à côté de `docker-compose.yml`). Période par défaut : les 12 derniers mois complets.
+
+| Quoi | Où |
+|---|---|
+| Relecture de chaque fichier, comptes créés d'après les relevés eux-mêmes, publication du plus ancien au plus récent | `src/lib/rejeu/rejeu.ts` |
+| Contrôles : chaque relevé balance au cent, chaîne des soldes compte par compte (trou, chevauchement, solde qui ne suit pas), virements appariés, opérations sans catégorie, numéros visibles | `rejeu.ts` |
+| Comparaison avec les classeurs (.xlsx ou .csv, une feuille avec Date, Description, Montant) : lignes appariées au montant exact à ±3 jours, différences listées, pas tranchées | `src/lib/rejeu/classeur.ts` |
+| Lectures de Claude gardées en cache (`/data/rejeu/cache-claude`) : rejouer ne les repaie pas et donne le même résultat (empreinte) | `src/lib/rejeu/cache.ts` |
+| Rapport HTML autonome, critère bloquant en tête | `src/lib/rejeu/rapport.ts` |
+
 ## Variables
 
 | Variable | Défaut | Rôle |

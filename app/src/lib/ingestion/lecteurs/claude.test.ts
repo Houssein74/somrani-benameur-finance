@@ -151,9 +151,10 @@ describe('de la réponse au relevé lu', () => {
     expect(() => versReleve({ ...base, lisible: false })).toThrow('lisible')
   })
 
-  it('n’envoie que des PDF et des images connues', () => {
+  it('n’envoie que des PDF, des images connues et le texte des CSV', () => {
     expect(bloc({ octets: PNG, genre: 'image', mime: 'image/png', nom: 'a.png' })).toMatchObject({ type: 'image' })
     expect(bloc({ octets: new Uint8Array([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70]), genre: 'image', mime: 'image/heic', nom: 'a.heic' })).toContain('HEIC')
     expect(bloc({ octets: new Uint8Array(31 * 1024 * 1024), genre: 'pdf', mime: null, nom: 'gros.pdf' })).toContain('trop gros')
+    expect(bloc({ octets: new TextEncoder().encode('Date,Montant\n2026-11-05,123.45'), genre: 'csv', mime: 'text/csv', nom: 'pret.csv' })).toMatchObject({ type: 'text', text: expect.stringContaining('2026-11-05,123.45') })
   })
 })
