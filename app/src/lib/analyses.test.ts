@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import path from 'node:path'
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
+import { inArray } from 'drizzle-orm'
 import { ouvrirBase, type BD } from './db'
 import { semerBase } from './db/base'
 import * as s from './db/schema'
-import { budgets, compteDeResultat, dettes, enregistrerBudget, enregistrerFrais, retirerFrais, historiqueValeurNette, joursOuvrables, reconciliation, revenus, revenusAttendus } from './analyses'
+import { budgets, choisirPaiements, compteDeResultat, dettes, enregistrerBudget, enregistrerFrais, paiementsProposes, retirerFrais, historiqueValeurNette, joursOuvrables, reconciliation, revenus, revenusAttendus } from './analyses'
 import { attribuerBiens } from './ingestion/ventilation'
-import { lireLotFrais } from './frais-lien'
+import { lireLotFrais, lotEnLien } from './frais-lien'
 
 // Tout est fictif : une paie aux deux semaines, un loyer, une location de chalet, une épicerie, un prêt du chalet.
 let bd: BD
@@ -151,11 +152,61 @@ describe('analyses mesurées', () => {
     expect(() => enregistrerFrais(bd, 'chalet', { nom: 'Bois', montantCents: null, periode: 'an', motif: null }, 'h')).toThrow()
   })
 
+  it('lie un frais à ses factures payées sans nom, compte les semblables, exclut, et survit à une relecture', () => {
+    attribuerBiens(bd)
+    // Des factures payées en ligne, toutes au même texte : l'électricité du chalet (~190 $), un téléphone (60 $), le déneigement (2 × 450 $).
+    const hydro = MOIS.map((m, i) => ({ id: `hy-${m}`, compteId: 'cheques', dateOperation: `${m}-16`, montantCents: -(17_000 + i * 300), descriptionMasquee: 'MOBILE PAIEM/FAC', nature: 'depense' as const, categorieId: 'maison' }))
+    const tel = MOIS.map((m) => ({ id: `tel-${m}`, compteId: 'cheques', dateOperation: `${m}-17`, montantCents: -6_000, descriptionMasquee: 'MOBILE PAIEM/FAC', nature: 'depense' as const, categorieId: 'maison' }))
+    const neige = [
+      { id: 'ne1', compteId: 'cheques', dateOperation: '2025-12-22', montantCents: -45_000, descriptionMasquee: 'MOBILE PAIEM/FAC', nature: 'depense' as const, categorieId: 'maison' },
+      { id: 'ne2', compteId: 'cheques', dateOperation: '2026-02-22', montantCents: -45_000, descriptionMasquee: 'MOBILE PAIEM/FAC', nature: 'depense' as const, categorieId: 'maison' },
+    ]
+    bd.insert(s.operation).values([...hydro, ...tel, ...neige]).run()
+    const h = enregistrerFrais(bd, 'chalet', { nom: 'Hydro-Québec', montantCents: 19_000, periode: 'mois', motif: null }, 'h')
+    const d = enregistrerFrais(bd, 'chalet', { nom: 'Déneigement', montantCents: 90_000, periode: 'an', motif: null }, 'h')
+    const auj = '2026-12-05'
+    // Rien de lié : des propositions, les plus proches du montant en premier dans le tri, aucune n'est comptée.
+    const props = paiementsProposes(bd, h, auj)
+    expect(props.every((p) => p.etat === 'propose')).toBe(true)
+    expect(props.map((p) => p.id)).toEqual(expect.arrayContaining(['hy-2025-12', 'tel-2025-12', 'ne1']))
+    expect(compteDeResultat(bd, 'chalet', auj)!.frais.find((f) => f.id === h)).toMatchObject({ origine: 'declare', cents: 228_000 })
+    // Vous cochez deux factures d'électricité : les dix autres, même compte, même texte, montant proche, suivent seules.
+    expect(choisirPaiements(bd, h, props.map((p) => p.id), ['hy-2025-12', 'hy-2026-01'], 'h')).toBe(2)
+    choisirPaiements(bd, d, ['ne1', 'ne2'], ['ne1', 'ne2'], 'h')
+    const somme = -hydro.reduce((x, o) => x + o.montantCents, 0)
+    let c = compteDeResultat(bd, 'chalet', auj)!
+    expect(c.frais.find((f) => f.id === h)).toMatchObject({ origine: 'releves', n: 12, lies: 2, semblables: 10, cents: somme })
+    expect(c.frais.find((f) => f.id === d)).toMatchObject({ origine: 'releves', n: 2, lies: 2, cents: 90_000 })
+    // Le déneigement montre que les factures d'électricité liées le sont déjà ailleurs.
+    expect(paiementsProposes(bd, d, auj).find((p) => p.id === 'hy-2025-12')?.ailleurs).toBe('Hydro-Québec')
+    // Décocher un semblable l'exclut ; décocher un lien l'exclut aussi (sinon il reviendrait comme semblable).
+    choisirPaiements(bd, h, ['hy-2026-05', 'hy-2025-12'], [], 'h')
+    c = compteDeResultat(bd, 'chalet', auj)!
+    expect(c.frais.find((f) => f.id === h)).toMatchObject({ n: 10, lies: 1, semblables: 9 })
+    // Une relecture des relevés recrée les opérations sous d'autres identifiants : les choix tiennent par l'empreinte.
+    const toutes = bd.select().from(s.operation).all().filter((o) => o.descriptionMasquee === 'MOBILE PAIEM/FAC')
+    bd.delete(s.operation).where(inArray(s.operation.id, toutes.map((o) => o.id))).run()
+    bd.insert(s.operation).values(toutes.map((o) => ({ ...o, id: `r-${o.id}` }))).run()
+    expect(compteDeResultat(bd, 'chalet', auj)!.frais.find((f) => f.id === h)).toMatchObject({ n: 10, lies: 1, semblables: 9 })
+    // Chercher par montant, avec une virgule ou un point.
+    expect(paiementsProposes(bd, d, auj, '170,00').map((p) => p.id)).toContain('r-hy-2025-12')
+    expect(paiementsProposes(bd, d, auj, '170.00').map((p) => p.id)).toContain('r-hy-2025-12')
+    // Retirer le frais retire ses choix.
+    retirerFrais(bd, h, 'h')
+    expect(bd.select().from(s.fraisPaiement).all().every((x) => x.fraisId === d)).toBe(true)
+  })
+
   it('lit un lien de frais et refuse une ligne illisible', () => {
     expect(lireLotFrais('Taxes|2 500|an|;Électricité|150,50|mois|;Internet|||NBX*INTERNET')).toEqual([
       { nom: 'Taxes', montantCents: 250_000, periode: 'an', motif: null },
       { nom: 'Électricité', montantCents: 15_050, periode: 'mois', motif: null },
       { nom: 'Internet', montantCents: null, periode: 'an', motif: 'NBX*INTERNET' },
+    ])
+    // Collée (une par ligne, espaces autour des barres) ou en base64url : le même résultat.
+    expect(lireLotFrais('Taxes | 2 500 | an |\nÉlectricité | 150,50 | mois |\nInternet | | | NBX*INTERNET')).toEqual(lireLotFrais('Taxes|2 500|an|;Électricité|150,50|mois|;Internet|||NBX*INTERNET'))
+    expect(lireLotFrais(lotEnLien('Taxes|2500|an|;Bois|200|an|'))).toEqual([
+      { nom: 'Taxes', montantCents: 250_000, periode: 'an', motif: null },
+      { nom: 'Bois', montantCents: 20_000, periode: 'an', motif: null },
     ])
     expect(lireLotFrais('Bois|||')).toBeNull()
     expect(lireLotFrais('Taxes|abc|an|')).toBeNull()

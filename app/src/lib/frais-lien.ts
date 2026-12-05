@@ -2,9 +2,17 @@
 // Rien n'est enregistré avant que vous ayez vu la liste et cliqué : le lien ne fait que remplir le formulaire.
 import type { FraisSaisi } from './analyses'
 
-/** « Taxes municipales|3000|an|;Cooptel||an|COOPTEL » → les frais lus, ou null si une ligne est illisible. */
+/** Un lien sûr partout : la liste en base64url (lettres, chiffres, - et _), qu'aucune messagerie ne coupe. */
+export const lotEnLien = (v: string) => Buffer.from(v, 'utf8').toString('base64url')
+
+/**
+ * « Taxes municipales|3000|an|;Cooptel||an|COOPTEL » → les frais lus, ou null si une ligne est illisible.
+ * Les lignes se séparent par « ; » ou par un retour à la ligne (liste collée) ; la liste peut aussi venir en base64url.
+ */
 export function lireLotFrais(v: string): FraisSaisi[] | null {
-  const lignes = v.split(';').map((x) => x.trim()).filter(Boolean)
+  let texte = v
+  if (!v.includes('|') && /^[A-Za-z0-9_-]+$/.test(v.trim())) texte = Buffer.from(v.trim(), 'base64url').toString('utf8')
+  const lignes = texte.split(/[;\n]/).map((x) => x.trim()).filter(Boolean)
   if (!lignes.length || lignes.length > 40) return null
   const lot: FraisSaisi[] = []
   for (const l of lignes) {

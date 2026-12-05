@@ -3,16 +3,16 @@ import Link from 'next/link'
 import { Etiquette, Retour, Tete, Vide } from '@/components/ui'
 import { BarresParMois } from '@/components/graphes'
 import { Barres, Kpi, Kpis, moisLong, periodeTexte, Rangees, Section } from '@/components/analyse'
-import { compteDeResultat, depotsAClasser, objectifBien } from '@/lib/analyses'
+import { compteDeResultat, depotsAClasser, objectifBien, paiementsProposes } from '@/lib/analyses'
 import { bd } from '@/lib/db'
 import { dateCourte, montant } from '@/lib/format'
-import { fraisAction, fraisLotAction, objectifAction } from '@/app/analyses/actions'
+import { fraisAction, fraisLotAction, objectifAction, paiementsAction } from '@/app/analyses/actions'
 import { lireLotFrais } from '@/lib/frais-lien'
-import type { LigneFrais } from '@/lib/analyses'
+import type { LigneFrais, PaiementPropose } from '@/lib/analyses'
 
 const SOURCE: Record<string, string> = { evaluation: 'évaluation', estimation: 'votre estimation', role_municipal: 'rôle municipal' }
 
-export function EcranBien({ bienId, question, sp }: { bienId: string; question: string; sp: { ok?: string; erreur?: string; frais?: string } }) {
+export function EcranBien({ bienId, question, sp }: { bienId: string; question: string; sp: { ok?: string; erreur?: string; frais?: string; pour?: string; chercher?: string } }) {
   const c = compteDeResultat(bd(), bienId)
   if (!c)
     return (
@@ -102,7 +102,7 @@ export function EcranBien({ bienId, question, sp }: { bienId: string; question: 
           </Section>}
         </div>
       </div>
-      <Section titre={`Frais du ${nomBien}`} id="frais" sous={`Ce que coûte le ${nomBien} en dehors du prêt. Pour chaque frais : son montant connu (au mois ou à l’an), le texte de ses paiements sur vos relevés, ou les deux. Trouvés sur 12 mois, les paiements comptent ; sinon, le montant déclaré. Ces frais servent aussi au simulateur (garder ou vendre).`}>
+      <Section titre={`Frais du ${nomBien}`} id="frais" sous={`Ce que coûte le ${nomBien} en dehors du prêt. Pour chaque frais : son montant connu (au mois ou à l’an), le texte de ses paiements sur vos relevés, ou les deux. Trouvés sur 12 mois, les paiements comptent ; sinon, le montant déclaré. Une facture payée sans le nom du fournisseur (Hydro, déneigement) : ouvrez le frais et cochez ses paiements. Ces frais servent aussi au simulateur (garder ou vendre).`}>
         {lot && (
           <div className="b-card" style={{ marginBottom: 12, borderLeft: '3px solid var(--watch)' }}>
             <p className="corps" style={{ marginTop: 0 }}>{lot.length} frais proposés. Rien n’est enregistré tant que vous ne cliquez pas.</p>
@@ -116,12 +116,23 @@ export function EcranBien({ bienId, question, sp }: { bienId: string; question: 
           </div>
         )}
         {sp.frais && !lot && <p className="err-msg" role="alert">Le lien de frais est illisible : rien n’a été proposé.</p>}
-        {c.frais.map((f) => <LigneFraisForm key={f.id} f={f} bienId={bienId} />)}
+        {c.frais.map((f) => <LigneFraisForm key={f.id} f={f} bienId={bienId} ouvert={sp.pour === f.id} chercher={sp.pour === f.id ? sp.chercher : undefined} />)}
         <form action={fraisAction} className="b-form-ligne" style={{ marginTop: 12 }}>
           <input type="hidden" name="bien" value={bienId} />
           <ChampsFrais />
           <button className="b-btn" type="submit">Ajouter</button>
         </form>
+        <details style={{ marginTop: 12 }}>
+          <summary className="note" style={{ cursor: 'pointer' }}>Ajouter plusieurs frais d’un coup (coller une liste)</summary>
+          <form action={fraisLotAction} style={{ display: 'grid', gap: 8, marginTop: 8 }}>
+            <input type="hidden" name="bien" value={bienId} />
+            <label className="note">
+              Une ligne par frais : nom | montant | mois ou an | texte sur vos relevés (facultatif)
+              <textarea className="inp" name="lot" rows={6} required placeholder={'Taxes | 2500 | an |\nInternet | | an | NOM DU FOURNISSEUR'} style={{ fontFamily: 'var(--font-mono, monospace)' }} />
+            </label>
+            <button className="b-btn" type="submit" style={{ justifySelf: 'start' }}>Enregistrer la liste</button>
+          </form>
+        </details>
       </Section>
       <Section titre="Revenus, mois par mois" sous={c.parMois.some((m) => m.cents === 0) ? `Mois sans revenu : ${c.parMois.filter((m) => m.cents === 0).map((m) => moisLong(m.mois)).join(', ')}.` : undefined}>
         <BarresParMois donnees={c.parMois} libelle={`Revenus du ${c.bien.nom.toLowerCase()} chaque mois`} />
@@ -158,12 +169,17 @@ function ChampsFrais({ f }: { f?: LigneFrais }) {
   )
 }
 
-function LigneFraisForm({ f, bienId }: { f: LigneFrais; bienId: string }) {
+const ETAT: Record<PaiementPropose['etat'], string> = { lie: 'lié par vous', motif: 'reconnu par son texte', semblable: 'comme vos paiements liés', propose: '' }
+
+function LigneFraisForm({ f, bienId, ouvert, chercher }: { f: LigneFrais; bienId: string; ouvert: boolean; chercher?: string }) {
+  const liste = paiementsProposes(bd(), f.id, undefined, chercher)
+  const comptes = liste.filter((p) => p.etat !== 'propose').length
+  const detail = f.origine === 'releves' ? ` (${f.n}${f.lies ? `, dont ${f.lies} lié${f.lies > 1 ? 's' : ''} par vous` : ''}${f.semblables ? `, ${f.semblables} semblable${f.semblables > 1 ? 's' : ''}` : ''})` : ''
   return (
-    <details className="b-frais">
+    <details className="b-frais" id={`frais-${f.id}`} open={ouvert || undefined}>
       <summary>
         <span>{f.nom}</span>
-        <span className="note b-muted">{ORIGINE[f.origine]}{f.origine === 'releves' ? ` (${f.n})` : ''}</span>
+        <span className="note b-muted">{ORIGINE[f.origine]}{detail}</span>
         <b className="b-num">{montant(f.cents)}<span className="note b-muted"> / an</span></b>
       </summary>
       <form action={fraisAction} className="b-form-ligne" style={{ padding: '8px 0 12px' }}>
@@ -173,6 +189,46 @@ function LigneFraisForm({ f, bienId }: { f: LigneFrais; bienId: string }) {
         <button className="b-btn" type="submit">Enregistrer</button>
         <button className="b-btn" type="submit" name="retirer" value="1" formNoValidate>Retirer</button>
       </form>
+      <div className="b-paiements">
+        <p className="note" style={{ margin: '0 0 6px' }}>
+          <b>Ses paiements dans vos relevés (12 mois).</b> Cochez ceux de ce frais{f.montantCents != null && !chercher ? ` ; proposés : ceux dont le montant va avec ${montant(f.montantCents)} par ${f.periode}` : ''}. Les mois suivants, un paiement du même compte, au même texte et d’un montant proche sera compté de lui-même. Décochez-en un pour l’exclure.
+        </p>
+        <form method="get" action={`/analyses/${bienId}#frais-${f.id}`} className="b-form-ligne" style={{ marginBottom: 8 }}>
+          <input type="hidden" name="pour" value={f.id} />
+          <label className="note">
+            Chercher un paiement (texte ou montant)
+            <input className="inp" name="chercher" defaultValue={chercher ?? ''} placeholder="ex. 142,30" style={{ width: 180 }} />
+          </label>
+          <button className="b-btn" type="submit">Chercher</button>
+          {chercher && <Link className="b-btn" href={`/analyses/${bienId}?pour=${f.id}#frais-${f.id}`}>Voir les propositions</Link>}
+        </form>
+        {liste.length ? (
+          <form action={paiementsAction}>
+            <input type="hidden" name="bien" value={bienId} />
+            <input type="hidden" name="id" value={f.id} />
+            <ul className="b-paie-liste">
+              {liste.map((p) => (
+                <li key={p.id}>
+                  <label>
+                    <input type="checkbox" name="coche" value={p.id} defaultChecked={p.etat !== 'propose'} />
+                    <input type="hidden" name="montre" value={p.id} />
+                    <span className="b-num note">{dateCourte(p.date)}</span>
+                    <span>
+                      {p.description}
+                      <span className="note b-muted"> · {p.compte}{ETAT[p.etat] ? ` · ${ETAT[p.etat]}` : ''}{p.ailleurs ? ` · déjà lié à « ${p.ailleurs} »` : ''}</span>
+                    </span>
+                    <b className="b-num">{montant(p.cents, { decimales: true })}</b>
+                  </label>
+                </li>
+              ))}
+            </ul>
+            <button className="b-btn b-btn--pri" type="submit">Enregistrer ces paiements</button>
+            {comptes > 0 && <span className="note b-muted" style={{ marginLeft: 8 }}>{comptes} compté{comptes > 1 ? 's' : ''} aujourd’hui</span>}
+          </form>
+        ) : (
+          <p className="note b-muted" style={{ margin: 0 }}>{chercher ? `Aucun paiement des 12 mois ne contient « ${chercher} ».` : 'Aucun paiement des 12 mois ne va avec ce montant. Cherchez-le par son texte ou son montant.'}</p>
+        )}
+      </div>
     </details>
   )
 }

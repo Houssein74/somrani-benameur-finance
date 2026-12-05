@@ -114,3 +114,9 @@ table.t td.n,table.t th.n{text-align:right;font-variant-numeric:tabular-nums;whi
 .b-frais summary::-webkit-details-marker{display:none}
 .b-frais summary .note{grid-column:1}
 .b-frais summary b{grid-column:2;grid-row:1/3;align-self:center;white-space:nowrap}
+.b-paiements{padding:0 0 14px}
+.b-paie-liste{list-style:none;margin:0 0 10px;padding:0;max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.b-paie-liste li+li{border-top:1px solid var(--line)}
+.b-paie-liste label{display:grid;grid-template-columns:auto auto 1fr auto;gap:10px;align-items:center;padding:8px 10px;cursor:pointer;min-height:44px}
+.b-paie-liste label b{white-space:nowrap}
+@media (max-width:560px){.b-paie-liste label{grid-template-columns:auto 1fr auto}.b-paie-liste label>.note:first-of-type{grid-column:2;grid-row:2}}

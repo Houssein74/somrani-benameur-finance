@@ -22,6 +22,7 @@ export const ENTITES = {
   abonnement: { table: s.abonnement, cle: s.abonnement.id, champCle: 'id', libelle: 'Abonnement' },
   budget: { table: s.budget, cle: s.budget.categorieId, champCle: 'categorieId', libelle: 'Budget' },
   fraisBien: { table: s.fraisBien, cle: s.fraisBien.id, champCle: 'id', libelle: 'Frais d’un bien' },
+  fraisPaiement: { table: s.fraisPaiement, cle: s.fraisPaiement.id, champCle: 'id', libelle: 'Paiement d’un frais' },
   parametre: { table: s.parametre, cle: s.parametre.cle, champCle: 'cle', libelle: 'Réglage' },
 } satisfies Record<string, Entree>
 

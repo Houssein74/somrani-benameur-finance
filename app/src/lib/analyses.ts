@@ -386,7 +386,7 @@ export type CompteDeResultat = {
   totalDeclare: number
 }
 
-/** Un frais du bien : vu dans les relevés (par son texte), sinon son montant déclaré, sinon rien. */
+/** Un frais du bien : ses paiements trouvés dans les relevés, sinon son montant déclaré, sinon rien. */
 export type LigneFrais = {
   id: string
   nom: string
@@ -397,6 +397,10 @@ export type LigneFrais = {
   /** Sur 12 mois, part louée appliquée. */
   cents: number
   n: number
+  /** Combien de paiements viennent de vos choix, de son texte, ou parce qu'ils ressemblent à vos choix. */
+  lies: number
+  parMotif: number
+  semblables: number
 }
 export type FraisSaisi = { nom: string; montantCents: number | null; periode: 'mois' | 'an'; motif: string | null }
 
@@ -404,22 +408,139 @@ export type FraisSaisi = { nom: string; montantCents: number | null; periode: 'm
 export const normaliser = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
 /** Ce qui peut payer un frais : une sortie d'un compte du flux qui n'est ni capital, ni épargne, ni intérêts, ni revenu. */
 const PEUT_PAYER_UN_FRAIS = (o: OpA) =>
-  (COMPTES_DU_FLUX as readonly string[]).includes(o.typeCompte) && !['capital', 'epargne', 'interets', 'revenu'].includes(o.nature ?? '')
+  o.montantCents < 0 && (COMPTES_DU_FLUX as readonly string[]).includes(o.typeCompte) && !['capital', 'epargne', 'interets', 'revenu'].includes(o.nature ?? '')
+/** L'empreinte d'un paiement : la même après une relecture des relevés. */
+export const empreinte = (o: { compteId: string; dateOperation?: string; date?: string; montantCents: number; description: string }) =>
+  `${o.compteId}|${o.dateOperation ?? o.date}|${o.montantCents}|${normaliser(o.description)}`
 
-/** Les frais d'un bien comptés sur la période : les paiements reconnus par leur texte, sinon le montant déclaré. */
+/**
+ * Les frais d'un bien comptés sur la période. Pour chacun, dans l'ordre : les paiements que vous avez liés, ceux que son
+ * texte reconnaît, et ceux qui ressemblent à vos paiements liés (même compte, même texte, montant à ±40 % de leur médiane),
+ * sauf ceux que vous avez exclus. Rien de trouvé : son montant déclaré. Un paiement n'est jamais compté deux fois.
+ */
 function compterFrais(t: BD, bienId: string, ops: OpA[], part: number): { lignes: LigneFrais[]; vus: Set<string> } {
   const vus = new Set<string>()
-  const frais = t.select().from(s.fraisBien).where(eq(s.fraisBien.bienId, bienId)).orderBy(asc(s.fraisBien.ordre), asc(s.fraisBien.nom)).all()
+  const frais = fraisDuBien(t, bienId)
+  const choix = frais.length ? t.select().from(s.fraisPaiement).where(inArray(s.fraisPaiement.fraisId, frais.map((f) => f.id))).all() : []
+  // Un paiement lié à un frais n'est proposé à aucun autre.
+  const liesPartout = new Set(choix.filter((c) => c.choix === 'lie').map((c) => empreinte(c)))
+  const candidats = ops.filter(PEUT_PAYER_UN_FRAIS)
   const lignes = frais.map((f): LigneFrais => {
+    const miens = choix.filter((c) => c.fraisId === f.id)
+    const lies = new Set(miens.filter((c) => c.choix === 'lie').map((c) => empreinte(c)))
+    const exclus = new Set(miens.filter((c) => c.choix === 'exclu').map((c) => empreinte(c)))
+    const libre = (o: OpA) => !vus.has(o.id) && !exclus.has(empreinte(o))
+    const parLien = candidats.filter((o) => libre(o) && lies.has(empreinte(o)))
+    parLien.forEach((o) => vus.add(o.id))
     const m = f.motif ? normaliser(f.motif) : ''
-    const payes = m ? ops.filter((o) => !vus.has(o.id) && PEUT_PAYER_UN_FRAIS(o) && (normaliser(o.description).includes(m) || normaliser(o.marchandNom ?? '').includes(m))) : []
-    for (const o of payes) vus.add(o.id)
+    const parMotif = m ? candidats.filter((o) => libre(o) && !liesPartout.has(empreinte(o)) && (normaliser(o.description).includes(m) || normaliser(o.marchandNom ?? '').includes(m))) : []
+    parMotif.forEach((o) => vus.add(o.id))
+    const modeles = miens.filter((c) => c.choix === 'lie')
+    const med = mediane(modeles.map((c) => -c.montantCents))
+    const textes = new Set(modeles.map((c) => `${c.compteId}|${normaliser(c.description)}`))
+    const semblables = modeles.length
+      ? candidats.filter((o) => libre(o) && !liesPartout.has(empreinte(o)) && textes.has(`${o.compteId}|${normaliser(o.description)}`) && -o.montantCents >= med * 0.6 && -o.montantCents <= med * 1.4)
+      : []
+    semblables.forEach((o) => vus.add(o.id))
+    const payes = [...parLien, ...parMotif, ...semblables]
     const declare = f.montantCents != null ? f.montantCents * (f.periode === 'mois' ? 12 : 1) : null
     const origine = payes.length ? 'releves' : declare != null ? 'declare' : 'absent'
     const brut = payes.length ? -payes.reduce((x, o) => x + o.montantCents, 0) : declare ?? 0
-    return { id: f.id, nom: f.nom, montantCents: f.montantCents, periode: f.periode, motif: f.motif, origine, cents: Math.round(brut * part), n: payes.length }
+    return { id: f.id, nom: f.nom, montantCents: f.montantCents, periode: f.periode, motif: f.motif, origine, cents: Math.round(brut * part), n: payes.length, lies: parLien.length, parMotif: parMotif.length, semblables: semblables.length }
   })
   return { lignes, vus }
+}
+
+/** Les catégories où se cachent les factures d'un bien (ou pas de catégorie du tout). */
+const SERVICES = ['', 'maison', 'assurances', 'frais', 'comptant', 'auto']
+
+export type PaiementPropose = { id: string; date: string; compte: string; description: string; cents: number; etat: 'lie' | 'motif' | 'semblable' | 'propose'; ailleurs: string | null }
+
+/**
+ * Les paiements à montrer pour un frais : ceux déjà comptés (liés, par le texte, semblables), puis des propositions :
+ * les sorties des 12 mois dont le montant va avec le montant déclaré (d'un dixième à trois fois un versement),
+ * les factures payées d'abord. Un paiement déjà lié à un autre frais le dit.
+ */
+export function paiementsProposes(t: BD, fraisId: string, aujourdhui?: string, chercher?: string): PaiementPropose[] {
+  const f = t.select().from(s.fraisBien).where(eq(s.fraisBien.id, fraisId)).get()
+  const p = bornes(t, aujourdhui)
+  if (!f || !p) return []
+  const b = t.select().from(s.bien).where(eq(s.bien.id, f.bienId)).get()
+  const part = b && b.proRataLocatif > 0 ? b.proRataLocatif / 10_000 : 1
+  const ops = operationsEntre(t, p.de, p.a)
+  const { lignes, vus } = compterFrais(t, f.bienId, ops, part)
+  const autres = new Map<string, string>()
+  const tous = t.select({ c: s.fraisPaiement, nom: s.fraisBien.nom }).from(s.fraisPaiement).innerJoin(s.fraisBien, eq(s.fraisBien.id, s.fraisPaiement.fraisId)).all()
+  for (const x of tous) if (x.c.fraisId !== fraisId && x.c.choix === 'lie') autres.set(empreinte(x.c), x.nom)
+  const miens = tous.filter((x) => x.c.fraisId === fraisId)
+  const lies = new Set(miens.filter((x) => x.c.choix === 'lie').map((x) => empreinte(x.c)))
+  const m = f.motif ? normaliser(f.motif) : ''
+  const modeles = new Set(miens.filter((x) => x.c.choix === 'lie').map((x) => `${x.c.compteId}|${normaliser(x.c.description)}`))
+  void lignes
+  const etat = (o: OpA): PaiementPropose['etat'] | null => {
+    if (lies.has(empreinte(o)) && vus.has(o.id)) return 'lie'
+    if (!vus.has(o.id)) return null
+    if (m && (normaliser(o.description).includes(m) || normaliser(o.marchandNom ?? '').includes(m))) return 'motif'
+    if (modeles.has(`${o.compteId}|${normaliser(o.description)}`)) return 'semblable'
+    return null
+  }
+  const verse = f.montantCents ?? 0
+  const facture = (o: OpA) => /paiem|fact|pmt|facture|virement envoy|cheque|chq/i.test(normaliser(o.description))
+  const q = chercher ? normaliser(chercher) : ''
+  const comptes: PaiementPropose[] = []
+  const proposes: (PaiementPropose & { rang: number })[] = []
+  for (const o of ops) {
+    if (!PEUT_PAYER_UN_FRAIS(o)) continue
+    const e = etat(o)
+    const x = { id: o.id, date: o.dateOperation, compte: o.compteNom, description: o.description, cents: -o.montantCents, ailleurs: autres.get(empreinte(o)) ?? null }
+    if (e) {
+      comptes.push({ ...x, etat: e })
+      continue
+    }
+    if (vus.has(o.id)) continue
+    if (q) {
+      const texte = normaliser(`${o.description} ${o.marchandNom ?? ''} ${(x.cents / 100).toFixed(2)} ${(x.cents / 100).toFixed(2).replace('.', ',')}`)
+      if (texte.includes(q) || texte.includes(q.replace(/\s/g, ''))) proposes.push({ ...x, etat: 'propose', rang: 0 })
+      continue
+    }
+    // Proposé : une facture payée (sans nom de fournisseur, souvent) dont le montant va avec le frais ; sinon une dépense
+    // de maison, d'assurance, de frais ou sans catégorie, d'un montant proche. Jamais l'épicerie, les restos, le magasinage.
+    if (['paiement-carte', 'avance-marge', 'virement'].includes(o.categorieId ?? '')) continue
+    const ecart = verse > 0 ? Math.abs(Math.log(x.cents / verse)) : 0
+    const va = facture(o)
+      ? verse <= 0 || (x.cents >= verse * 0.1 && x.cents <= verse * 3)
+      : verse > 0 && ecart <= Math.log(1.6) && SERVICES.includes(o.categorieId ?? '')
+    if (!va) continue
+    proposes.push({ ...x, etat: 'propose', rang: (facture(o) ? 0 : 1) + ecart })
+  }
+  comptes.sort((a, c) => c.date.localeCompare(a.date))
+  proposes.sort((a, c) => a.rang - c.rang || c.date.localeCompare(a.date))
+  return [...comptes, ...proposes.slice(0, 40).map(({ rang: _r, ...x }) => x).sort((a, c) => c.date.localeCompare(a.date))]
+}
+
+/** Enregistre vos choix pour un frais : les cochés sont liés ; un paiement compté puis décoché est exclu de ce frais. */
+export function choisirPaiements(t: BD, fraisId: string, montres: string[], coches: string[], qui: Qui) {
+  const f = t.select().from(s.fraisBien).where(eq(s.fraisBien.id, fraisId)).get()
+  if (!f) throw new Error('Ce frais n’existe plus.')
+  const ops = montres.length ? t.select({ id: s.operation.id, compteId: s.operation.compteId, dateOperation: s.operation.dateOperation, montantCents: s.operation.montantCents, description: s.operation.descriptionMasquee }).from(s.operation).where(inArray(s.operation.id, montres)).all() : []
+  const miens = t.select().from(s.fraisPaiement).where(eq(s.fraisPaiement.fraisId, fraisId)).all()
+  const parEmpreinte = new Map(miens.map((c) => [empreinte(c), c]))
+  const oui = new Set(coches)
+  // Ce qui serait compté sans aucun choix de votre part (texte du frais, semblables à vos liens).
+  const automatiques = new Set(paiementsProposes(t, fraisId).filter((x) => x.etat === 'motif' || x.etat === 'semblable').map((x) => x.id))
+  let n = 0
+  for (const o of ops) {
+    const e = empreinte(o)
+    const deja = parEmpreinte.get(e)
+    const voulu = oui.has(o.id) ? 'lie' : 'exclu'
+    if (deja?.choix === voulu) continue
+    if (deja) supprimer(t, 'fraisPaiement', deja.id, qui, `Paiement délié de « ${f.nom} »`)
+    // Décocher un paiement compté (lié, par son texte ou ses semblables) l'exclut de ce frais ; une simple proposition décochée ne laisse rien.
+    if (voulu === 'exclu' && !deja && !automatiques.has(o.id)) continue
+    creer(t, 'fraisPaiement', { id: `fp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, fraisId, compteId: o.compteId, date: o.dateOperation, montantCents: o.montantCents, description: o.description, choix: voulu }, qui, `${voulu === 'lie' ? 'Paiement lié à' : 'Paiement exclu de'} « ${f.nom} » : ${o.dateOperation}, ${montant(-o.montantCents)}`)
+    n++
+  }
+  return n
 }
 
 /** Les frais entrés pour un bien (sans les compter). */
@@ -452,7 +573,9 @@ export function enregistrerFrais(t: BD, bienId: string, f: FraisSaisi & { id?: s
 
 export function retirerFrais(t: BD, id: string, qui: Qui) {
   const f = t.select().from(s.fraisBien).where(eq(s.fraisBien.id, id)).get()
-  if (f) supprimer(t, 'fraisBien', id, qui, `Frais du ${f.bienId} retiré : ${f.nom}`)
+  if (!f) return
+  for (const c of t.select().from(s.fraisPaiement).where(eq(s.fraisPaiement.fraisId, id)).all()) supprimer(t, 'fraisPaiement', c.id, qui, `Paiement délié de « ${f.nom} »`)
+  supprimer(t, 'fraisBien', id, qui, `Frais du ${f.bienId} retiré : ${f.nom}`)
 }
 
 export function compteDeResultat(t: BD, bienId: string, aujourdhui?: string): CompteDeResultat | null {
