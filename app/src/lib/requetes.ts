@@ -47,7 +47,12 @@ export function journalRecent(limite = 50) {
 
 export function compter() {
   const n = (t: string) => (bd().get(sql.raw(`select count(*) as n from ${t}`)) as { n: number }).n
-  return { comptes: n('compte'), operations: n('operation'), journal: n('journal') }
+  const aClasser = (
+    bd().get(
+      sql.raw(`select count(*) as n from operation where statut = 'actif' and categorie_id is null and groupe_transfert is null and nature in ('depense', 'remboursement')`),
+    ) as { n: number }
+  ).n
+  return { comptes: n('compte'), operations: n('operation'), journal: n('journal'), aClasser }
 }
 
 /** Flux et résultat d'un mois, selon les règles comptables. */

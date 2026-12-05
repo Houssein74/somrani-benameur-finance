@@ -66,6 +66,8 @@ export default function VueDensemble() {
   const connues = e.variations.filter((v) => v.avant != null && v.apres != null)
   const totalVariations = connues.reduce((x, v) => x + v.apres! - v.avant!, 0)
   const ecart = total.flux - totalVariations
+  // Le compte où se retrouve l'essentiel du flux (chez vous, la marge où arrivent les paies et d'où partent les paiements de carte).
+  const reservoir = connues.length > 1 && totalVariations ? connues.find((v) => v.type === 'marge' && (v.apres! - v.avant!) / totalVariations >= 0.75) : undefined
   return (
     <>
       <Retour href="/" libelle="Aujourd’hui" />
@@ -88,7 +90,12 @@ export default function VueDensemble() {
           libelleTotal="Flux des comptes chèques, cartes et marge"
         />
         <h3 className="titre-carte" style={{ margin: '16px 0 4px' }}>Où le flux a laissé sa trace</h3>
-        <p className="b-sub note">Solde de chaque compte avant {moisLong(periode.debut)} et à la fin de {moisLong(periode.fin)}. Pour une marge ou une carte, un solde qui baisse est une dette qui monte.</p>
+        <p className="b-sub note">Solde de chaque compte la veille de {moisLong(periode.debut)} et le dernier jour de {moisLong(periode.fin)}, mesuré à ces dates : le relevé le plus proche, ajusté des opérations entre les deux. Pour une marge ou une carte, un solde qui baisse est une dette qui monte.</p>
+        {reservoir && (
+          <p className="corps" style={{ margin: '0 0 8px' }}>
+            {Math.round(((reservoir.apres! - reservoir.avant!) / totalVariations) * 100)} % de la variation se retrouve dans {nomCompte(reservoir)} : c’est là que l’argent finit par se compenser, et sa hausse, c’est le déficit des 12 mois.
+          </p>
+        )}
         <Rangees
           lignes={e.variations.map((v) => ({
             cle: v.compteId,
@@ -97,8 +104,23 @@ export default function VueDensemble() {
                 {nomCompte(v)}
                 <span className="note b-muted" style={{ display: 'block' }}>
                   {NOM_TYPE[v.type]} · {v.avant != null ? montant(v.avant) : 'solde de départ inconnu'} → {v.apres != null ? montant(v.apres) : 'solde de fin inconnu'}
-                  {v.avant != null && v.apres != null && v.type !== 'cheques' && v.apres !== v.avant ? ` · dette ${v.apres < v.avant ? 'en hausse' : 'en baisse'} de ${montant(Math.abs(v.apres - v.avant))}` : ''}
+                  {v.avant != null && v.apres != null && v.type === 'marge' && v.apres !== v.avant ? ` · dette ${v.apres < v.avant ? 'en hausse' : 'en baisse'} de ${montant(Math.abs(v.apres - v.avant))}` : ''}
                 </span>
+                {v.type === 'carte' && v.paiements >= 12 && (
+                  <span className="note b-muted" style={{ display: 'block' }}>
+                    Payée {v.paiements} fois en 12 mois : son solde, ce sont les achats depuis le dernier paiement. Il varie selon le jour où on le mesure, ce n’est pas une dette qui s’accumule.
+                  </span>
+                )}
+                {v.type === 'carte' && v.paiements < 12 && v.avant != null && v.apres != null && v.apres !== v.avant && (
+                  <span className="note b-muted" style={{ display: 'block' }}>
+                    Solde dû {v.apres < v.avant ? 'en hausse' : 'en baisse'} de {montant(Math.abs(v.apres - v.avant))}.
+                  </span>
+                )}
+                {v.couvertures > 0 && (
+                  <span className="note b-muted" style={{ display: 'block' }}>
+                    Lié à une marge : {v.couvertures} découvert{v.couvertures > 1 ? 's' : ''} couvert{v.couvertures > 1 ? 's' : ''} automatiquement, comptés comme transferts, ni revenus ni dépenses.
+                  </span>
+                )}
               </>
             ),
             droite: v.avant != null && v.apres != null ? montant(v.apres - v.avant, { signe: true }) : '—',
@@ -114,7 +136,7 @@ export default function VueDensemble() {
         )}
         {connues.length === e.variations.length && Math.abs(ecart) >= 10_000 && (
           <p className="note b-muted" style={{ marginBottom: 0 }}>
-            Écart de {montant(ecart, { signe: true })} avec le flux : un relevé manque, ou un solde n’est pas daté exactement au début ou à la fin de la période.
+            Écart de {montant(ecart, { signe: true })} avec le flux : un relevé manque, ou une opération est inscrite un autre jour que celui de l’achat.
           </p>
         )}
       </section>

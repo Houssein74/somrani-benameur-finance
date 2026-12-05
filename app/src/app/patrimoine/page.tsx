@@ -18,7 +18,7 @@ export default function Patrimoine() {
       <div className="topline"><span className="note">Patrimoine</span></div>
       <Tete titre="Neuf questions sur ce que vous possédez et devez" contexte="Le simulateur et les autres écrans arrivent à l’étape 4." />
       <div className="stack">
-        {QUESTIONS_PATRIMOINE.map(([ecran, q]) => <Ligne key={ecran} sur={ecran} titre={q} note="Étape 4" desactivee />)}
+        {QUESTIONS_PATRIMOINE.map(([ecran, q]) => <Ligne key={ecran} sur={ecran} titre={q} note="À venir" desactivee />)}
       </div>
     </>
   )

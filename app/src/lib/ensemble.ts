@@ -1,6 +1,6 @@
 // Vue d'ensemble à 360° : les 12 derniers mois complets, ce que la famille possède et ce qu'elle doit.
 // Tout passe par les règles comptables (ledger/definitions) : mêmes revenus, dépenses et flux que partout ailleurs.
-import { and, desc, eq, gte, inArray, lt, lte, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, gte, inArray, lt, lte, sql } from 'drizzle-orm'
 import { bd as base, type BD } from './db'
 import * as s from './db/schema'
 import { COMPTES_DU_FLUX, estDepense, estRevenu, flux, mois, pont, revenusDepenses, type LignePont, type OpComptable } from './ledger/definitions'
@@ -98,24 +98,86 @@ export function evaluations(t: BD = base()): Bien[] {
   return res
 }
 
-export type Variation = { compteId: string; nom: string; type: string; derniers4: string | null; avant: number | null; apres: number | null }
+export type Variation = {
+  compteId: string
+  nom: string
+  type: string
+  derniers4: string | null
+  avant: number | null
+  apres: number | null
+  /** Paiements reçus sur la période (carte) : une carte payée à chaque paie n'accumule pas de dette. */
+  paiements: number
+  /** Découverts couverts automatiquement par la marge (compte chèques lié). */
+  couvertures: number
+}
+
+/** Somme des opérations actives d'un compte dont la date (d'inscription, sinon d'opération) est dans ]de, a]. */
+function mouvements(t: BD, compteId: string, de: string, a: string): number {
+  const d = sql`coalesce(${s.operation.dateInscription}, ${s.operation.dateOperation})`
+  return (
+    t
+      .select({ v: sql<number>`coalesce(sum(${s.operation.montantCents}), 0)` })
+      .from(s.operation)
+      .where(and(eq(s.operation.compteId, compteId), eq(s.operation.statut, 'actif'), sql`${d} > ${de}`, sql`${d} <= ${a}`))
+      .get()?.v ?? 0
+  )
+}
 
 /**
- * Où le flux a laissé sa trace : le solde de chaque compte chèques, carte et marge la veille du premier mois, puis à la
- * fin du dernier (dernier solde connu à ces dates). Une marge ou une carte est négative : plus de dette, solde plus bas.
+ * Solde d'un compte au soir d'une date : le solde de relevé connu le plus proche (avant de préférence, sinon après),
+ * ajusté des opérations entre les deux. Un relevé se ferme le 25 : sans cet ajustement, la fin du mois serait manquée.
+ */
+export function soldeAu(t: BD, compteId: string, date: string): number | null {
+  const avant = t.select().from(s.solde).where(and(eq(s.solde.compteId, compteId), lte(s.solde.date, date))).orderBy(desc(s.solde.date)).limit(1).get()
+  if (avant) return avant.soldeCents + mouvements(t, compteId, avant.date, date)
+  const apres = t.select().from(s.solde).where(and(eq(s.solde.compteId, compteId), gt(s.solde.date, date))).orderBy(asc(s.solde.date)).limit(1).get()
+  if (apres) return apres.soldeCents - mouvements(t, compteId, date, apres.date)
+  return null
+}
+
+const veille = (mois: string) => {
+  const d = new Date(`${mois}-01T12:00:00Z`)
+  d.setUTCDate(0)
+  return d.toISOString().slice(0, 10)
+}
+const finDuMois = (mois: string) => {
+  const d = new Date(`${mois}-01T12:00:00Z`)
+  d.setUTCMonth(d.getUTCMonth() + 1, 0)
+  return d.toISOString().slice(0, 10)
+}
+
+/**
+ * Où le flux a laissé sa trace : le solde de chaque compte chèques, carte et marge la veille du premier mois, puis le
+ * dernier jour du dernier, mesuré à ces dates exactes. Une marge ou une carte est négative : plus de dette, solde plus bas.
  */
 export function variations(t: BD, debut: string, fin: string): Variation[] {
   const cs = t.select().from(s.compte).where(inArray(s.compte.type, [...COMPTES_DU_FLUX])).all()
+  const de = veille(debut)
+  const a = finDuMois(fin)
   const res: Variation[] = []
   for (const c of cs) {
-    const solde = (cond: ReturnType<typeof lt>) => t.select().from(s.solde).where(and(eq(s.solde.compteId, c.id), cond)).orderBy(desc(s.solde.date)).limit(1).get()?.soldeCents ?? null
-    const avant = solde(lt(s.solde.date, `${debut}-01`))
-    const apres = solde(lte(s.solde.date, `${fin}-31`))
+    const avant = soldeAu(t, c.id, de)
+    const apres = soldeAu(t, c.id, a)
     if (avant == null && apres == null) continue
     if (avant === apres && !c.actif) continue
-    res.push({ compteId: c.id, nom: c.nom, type: c.type, derniers4: c.derniers4, avant, apres })
+    const compter = (quoi: ReturnType<typeof eq>) =>
+      t
+        .select({ n: sql<number>`count(*)` })
+        .from(s.operation)
+        .where(and(eq(s.operation.compteId, c.id), eq(s.operation.statut, 'actif'), gt(s.operation.montantCents, 0), quoi, gte(s.operation.dateOperation, `${debut}-01`), lte(s.operation.dateOperation, a)))
+        .get()?.n ?? 0
+    res.push({
+      compteId: c.id,
+      nom: c.nom,
+      type: c.type,
+      derniers4: c.derniers4,
+      avant,
+      apres,
+      paiements: c.type === 'carte' ? compter(eq(s.operation.nature, 'transfert')) : 0,
+      couvertures: c.type === 'cheques' ? compter(eq(s.operation.categorieId, 'avance-marge')) : 0,
+    })
   }
-  return res.sort((a, b) => Math.abs((b.apres ?? 0) - (b.avant ?? 0)) - Math.abs((a.apres ?? 0) - (a.avant ?? 0)))
+  return res.sort((x, y) => Math.abs((y.apres ?? 0) - (y.avant ?? 0)) - Math.abs((x.apres ?? 0) - (x.avant ?? 0)))
 }
 
 export type Ensemble = {

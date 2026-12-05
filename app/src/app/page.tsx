@@ -31,19 +31,19 @@ export default function Aujourdhui() {
           contexte={`Ce qui entre moins ce qui sort des comptes chèques, cartes et marge. Résultat (revenus moins dépenses) : ${montant(b.resultat, { signe: true })}.`}
         />
       ) : (
-        <Tete enHaut={enHaut} titre="Les fondations sont prêtes ; vos relevés arrivent à l’étape 2" contexte={`${n.comptes} compte(s), ${n.operations} opération(s) dans la base.`} />
+        <Tete enHaut={enHaut} titre="Déposez vos premiers relevés" contexte={`${n.comptes} compte(s), ${n.operations} opération(s) dans la base.`} />
       )}
 
       <div className="duo">
         <Ligne href="/ensemble" titre="Vue d’ensemble" note="12 mois, dettes, avoirs, valeur nette" />
-        <Ligne titre="Insights" note="Étape 4" desactivee />
+        <Ligne titre="Insights" note="À venir" desactivee />
       </div>
 
-      <h2 className="titre-section sec-h">À essayer à l’étape 1</h2>
+      <h2 className="titre-section sec-h">En attendant les détecteurs</h2>
+      <p className="note b-muted">Les cinq éléments du jour, classés par les détecteurs, arrivent avec le lot 5. D’ici là, ce qui demande un geste :</p>
       <div className="stack">
-        <Ligne href="/reglages/comptes" titre="Vos comptes, biens et catégories" note="Ajouter, corriger, puis annuler depuis le journal." />
-        <Ligne href="/reglages/regles" titre="Les règles comptables" note="Revenu, dépense, transfert, flux, résultat : une seule définition pour tout." />
-        <Ligne href="/reglages/systeme" titre="Le journal des modifications" note={`${n.journal} modification(s) inscrite(s), chacune annulable.`} />
+        <Ligne href="/classer" titre="Classer les dépenses" note={`${n.aClasser} opération(s) sans catégorie`} />
+        <Ligne href="/deposer/verifier" titre="À vérifier" note="Les cas que l’app n’a pas pu trancher seule." />
         <Ligne href="/transactions" titre="Transactions" note={`${n.operations} opération(s)`} />
       </div>
     </>
