@@ -163,6 +163,7 @@ ${mois}
 ${r.virements.seuls.length ? details(`Virements sans partenaire (${r.virements.seuls.length})`, ops(r.virements.seuls)) : ''}
 
 <h2>5. Sans catégorie</h2>
+${r.reprises.operations ? `<p>${r.reprises.operations} opérations ont pris la catégorie que vous leur aviez donnée dans le classeur (jamais par-dessus une règle de Boussole) ; ${r.reprises.marchands} marchands en gardent l’habitude pour les relevés suivants.</p>` : ''}
 <p>${r.sansCategorie.nombre} opérations des comptes courants n’ont pas encore de catégorie (total ${$(r.sansCategorie.montant)}). Elles se classent dans Transactions ; les 40 plus grosses :</p>
 ${r.sansCategorie.exemples.length ? details('Voir les 40 plus grosses', ops(r.sansCategorie.exemples)) : ''}
 
@@ -188,7 +189,7 @@ export function resumeTexte(r: ResultatRejeu): string {
   return [
     `${r.fichiers} fichiers : ${n('balance')} balancent au cent, ${n('ecart')} ne balancent pas, ${n('echec')} lecture(s) impossible(s), ${n('reference') + n('non_controle')} gardés sans contrôle, ${n('non_lu')} non lu(s), ${n('doublon')} en double.`,
     `${r.operations} opérations publiées, ${r.virements.groupes} virements appariés, ${graves} rupture(s) de chaîne à regarder.`,
-    r.comparaison ? `Classeur : ${r.comparaison.appariees} des ${r.comparaison.lignes} lignes retrouvées.` : '',
+    r.comparaison ? `Classeur : ${r.comparaison.appariees} des ${r.comparaison.lignes} lignes retrouvées ; ${r.reprises.operations} opérations classées d’après lui, ${r.reprises.marchands} habitudes de marchand apprises.` : '',
     `Numéros complets visibles : ${r.numerosVisibles.length}.`,
   ]
     .filter(Boolean)
