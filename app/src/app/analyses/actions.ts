@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { bd } from '@/lib/db'
 import { idMembreCourant } from '@/lib/identite'
-import { enregistrerBudget, enregistrerFrais, enregistrerObjectif, retirerBudget, retirerFrais, type FraisSaisi } from '@/lib/analyses'
+import { choisirPaiements, enregistrerBudget, enregistrerFrais, enregistrerObjectif, retirerBudget, retirerFrais, type FraisSaisi } from '@/lib/analyses'
 import { lireLotFrais } from '@/lib/frais-lien'
 
 async function qui(): Promise<string> {
@@ -13,10 +13,10 @@ async function qui(): Promise<string> {
   return id
 }
 
-function retour(chemin: string, o: { ok?: string; erreur?: string }): never {
+function retour(chemin: string, o: { ok?: string; erreur?: string; pour?: string }, ancre?: string): never {
   const p = new URLSearchParams(Object.entries(o).filter(([, v]) => v) as [string, string][])
   revalidatePath('/', 'layout')
-  redirect(`${chemin}?${p}`)
+  redirect(`${chemin}?${p}${ancre ? `#${ancre}` : ''}`)
 }
 
 /** « 2 200 », « 2200,50 », « 2 200 $ » → cents. */
@@ -96,4 +96,21 @@ export async function fraisLotAction(f: FormData) {
     retour(chemin, { erreur: message(e) })
   }
   retour(chemin, { ok: `${lot!.length} frais enregistrés.` })
+}
+
+/** Vos choix de paiements pour un frais : cochés = liés ; décochés = exclus s'ils étaient comptés d'eux-mêmes. */
+export async function paiementsAction(f: FormData) {
+  const q = await qui()
+  const bien = String(f.get('bien') ?? '')
+  const id = String(f.get('id') ?? '')
+  const chemin = cheminBien(bien)
+  const montres = f.getAll('montre').map(String)
+  const coches = f.getAll('coche').map(String)
+  let n = 0
+  try {
+    n = choisirPaiements(bd(), id, montres, coches, q)
+  } catch (e) {
+    retour(chemin, { erreur: message(e), pour: id }, `frais-${id}`)
+  }
+  retour(chemin, { ok: n ? `${n} choix de paiement enregistré${n > 1 ? 's' : ''}.` : 'Rien n’a changé.', pour: id }, `frais-${id}`)
 }

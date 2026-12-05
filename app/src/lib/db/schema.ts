@@ -168,6 +168,23 @@ export const fraisBien = sqliteTable('frais_bien', {
   ordre: integer('ordre').notNull().default(0),
 })
 
+// Les paiements d'un frais, choisis par vous dans les relevés. Reconnus par leur empreinte (compte, date, montant, texte)
+// et non par l'id de l'opération : le lien survit à une relecture des relevés et à une reprise du rejeu.
+// « lie » : ce paiement est ce frais ; « exclu » : ce paiement, proposé comme semblable, n'en est pas.
+export const fraisPaiement = sqliteTable(
+  'frais_paiement',
+  {
+    id: text('id').primaryKey(),
+    fraisId: text('frais_id').notNull().references(() => fraisBien.id),
+    compteId: text('compte_id').notNull(),
+    date: text('date').notNull(),
+    montantCents: integer('montant_cents').notNull(),
+    description: text('description').notNull(),
+    choix: text('choix', { enum: ['lie', 'exclu'] }).notNull(),
+  },
+  (t) => [index('frais_paiement_frais').on(t.fraisId)],
+)
+
 export const solde = sqliteTable(
   'solde',
   {

@@ -57,6 +57,7 @@ export function semerDemo(bd: BD) {
     // Frais du chalet (fictifs) : un trouvé dans les relevés par son texte, deux déclarés, un ni l'un ni l'autre.
     tx.insert(fraisBien).values([
       { id: 'demo-frais-elec', bienId: 'chalet', nom: 'Électricité', montantCents: 11_000, periode: 'mois', motif: 'ELECTRICITE CHALET', ordre: 0 },
+      { id: 'demo-frais-chauffage', bienId: 'chalet', nom: 'Chauffage', montantCents: 15_000, periode: 'mois', ordre: 4 },
       { id: 'demo-frais-taxes', bienId: 'chalet', nom: 'Taxes municipales et scolaires', montantCents: 210_000, periode: 'an', ordre: 1 },
       { id: 'demo-frais-assur', bienId: 'chalet', nom: 'Assurance', montantCents: 90_000, periode: 'an', ordre: 2 },
       { id: 'demo-frais-menage', bienId: 'chalet', nom: 'Ménage', montantCents: null, periode: 'an', motif: 'MENAGE EXEMPLE', ordre: 3 },
@@ -86,6 +87,11 @@ export function semerDemo(bd: BD) {
       // Deux abonnements, prélevés au même jour chaque mois.
       ajouter({ compteId: 'demo-visa', dateOperation: `${mois}-09`, montantCents: -1_899, descriptionMasquee: 'VIDEO EN CONTINU', marchandId: 'demo-streaming', categorieId: 'loisirs', nature: 'depense', carte4: '0002' })
       ajouter({ compteId: 'demo-visa', dateOperation: `${mois}-28`, montantCents: mois === '2026-11' ? -11_840 : -10_840, descriptionMasquee: 'TELECOM EXEMPLE', marchandId: 'demo-telecom', categorieId: 'maison', nature: 'depense', carte4: '0002' })
+      // Des factures payées en ligne, sans le nom du fournisseur (comme sur un vrai relevé) : à lier à un frais à la main.
+      const facture = { '2026-09': 14_230, '2026-10': 16_870, '2026-11': 13_910 }[mois]!
+      ajouter({ compteId: 'demo-cheques', dateOperation: `${mois}-18`, montantCents: -facture, descriptionMasquee: 'PAIEMENT FACTURE INTERNET', categorieId: 'maison', nature: 'depense' })
+      ajouter({ compteId: 'demo-cheques', dateOperation: `${mois}-19`, montantCents: -6_450, descriptionMasquee: 'PAIEMENT FACTURE INTERNET', categorieId: 'maison', nature: 'depense' })
+      if (mois === '2026-10') ajouter({ compteId: 'demo-cheques', dateOperation: `${mois}-03`, montantCents: -105_000, descriptionMasquee: 'PAIEMENT FACTURE INTERNET', categorieId: 'maison', nature: 'depense' })
       for (let i = 0; i < 18; i++) {
         const [mid, nom, cat] = AU_HASARD[Math.floor(r() * AU_HASARD.length)]
         const jour = String(1 + Math.floor(r() * 28)).padStart(2, '0')
