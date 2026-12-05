@@ -1,0 +1,192 @@
+import Link from 'next/link'
+import { Etiquette, Retour, Tete, Vide } from '@/components/ui'
+import { RevenusDepensesParMois } from '@/components/graphes'
+import { ensemble, NOM_TYPE, type Poste, type Solde } from '@/lib/ensemble'
+import { dateCourte, montant } from '@/lib/format'
+
+export const dynamic = 'force-dynamic'
+
+const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre']
+const moisLong = (m: string) => `${MOIS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`
+const nomCompte = (x: Solde) => `${x.nom}${x.derniers4 ? ` ··${x.derniers4}` : ''}`
+
+function Postes({ postes, total }: { postes: Poste[]; total: number }) {
+  const max = Math.max(1, ...postes.map((p) => p.cents))
+  return (
+    <div className="g-rows">
+      {postes.map((p) => (
+        <div className="g-row" key={p.id}>
+          <span className="g-lab">{p.nom}</span>
+          <span className="g-val">
+            {montant(p.cents)} <span className="note b-muted">· {montant(Math.round(p.cents / 12))}/mois</span>
+          </span>
+          <span className="g-track" aria-hidden>
+            <span className="g-bar" style={{ width: `${(p.cents / max) * 100}%`, background: 'var(--data)' }} />
+          </span>
+        </div>
+      ))}
+      <p className="note b-muted" style={{ margin: 0 }}>Total {montant(total)}, soit {montant(Math.round(total / 12))} par mois en moyenne.</p>
+    </div>
+  )
+}
+
+function Rangees({ lignes, total, libelleTotal }: { lignes: { cle: string; gauche: React.ReactNode; droite: React.ReactNode }[]; total?: number; libelleTotal?: string }) {
+  return (
+    <div className="b-rows">
+      {lignes.map((l) => (
+        <div key={l.cle}>
+          <span>{l.gauche}</span>
+          <span className="b-num">{l.droite}</span>
+        </div>
+      ))}
+      {total != null && (
+        <div className="is-total">
+          <span>{libelleTotal}</span>
+          <span className="b-num">{montant(total)}</span>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default function VueDensemble() {
+  const e = ensemble()
+  if (!e)
+    return (
+      <>
+        <Retour href="/" libelle="Aujourd’hui" />
+        <Vide titre="Aucune opération encore" texte="La vue d’ensemble se remplit dès que vos relevés sont lus." action={<Link className="b-btn b-btn--pri" href="/deposer">Déposer un relevé</Link>} />
+      </>
+    )
+  const { total, periode } = e
+  const deficit = total.resultat < 0
+  const parMoisMoyen = Math.round(Math.abs(total.resultat) / 12)
+  const sousDeZero = e.parMois.filter((m) => m.resultat < 0).length
+  return (
+    <>
+      <Retour href="/" libelle="Aujourd’hui" />
+      <Tete
+        titre={deficit ? `Sur 12 mois, la famille a dépensé ${montant(parMoisMoyen)} de plus qu’elle n’a gagné, chaque mois` : `Sur 12 mois, la famille a gagné ${montant(parMoisMoyen)} de plus qu’elle n’a dépensé, chaque mois`}
+        chiffre={<span className="chiffre b-num">{montant(total.resultat, { signe: true })}</span>}
+        contexte={`Résultat de ${moisLong(periode.debut)} à ${moisLong(periode.fin)} : revenus ${montant(total.revenus)}, dépenses ${montant(total.depenses)}. ${sousDeZero} mois sur 12 sous zéro. Flux des comptes chèques, cartes et marge : ${montant(total.flux, { signe: true })}.`}
+      />
+
+      <section className="b-card" style={{ marginBottom: 16 }}>
+        <h2 className="titre-section">Chaque mois</h2>
+        <p className="b-sub note">Survolez ou touchez un mois pour voir ses montants.</p>
+        <RevenusDepensesParMois donnees={e.parMois} />
+        <details style={{ marginTop: 12 }}>
+          <summary className="note">Voir les chiffres</summary>
+          <div className="tw">
+            <table className="note" style={{ width: '100%', borderCollapse: 'collapse', marginTop: 8 }}>
+              <thead>
+                <tr><th style={{ textAlign: 'left' }}>Mois</th><th style={{ textAlign: 'right' }}>Revenus</th><th style={{ textAlign: 'right' }}>Dépenses</th><th style={{ textAlign: 'right' }}>Résultat</th><th style={{ textAlign: 'right' }}>Flux</th></tr>
+              </thead>
+              <tbody>
+                {e.parMois.map((m) => (
+                  <tr key={m.mois}>
+                    <td>{moisLong(m.mois)}</td>
+                    <td className="b-num" style={{ textAlign: 'right' }}>{montant(m.revenus)}</td>
+                    <td className="b-num" style={{ textAlign: 'right' }}>{montant(m.depenses)}</td>
+                    <td className="b-num" style={{ textAlign: 'right' }}>{montant(m.resultat, { signe: true })}</td>
+                    <td className="b-num" style={{ textAlign: 'right' }}>{montant(m.flux, { signe: true })}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </section>
+
+      <div className="cote" style={{ marginBottom: 16 }}>
+        <section className="b-card">
+          <h2 className="titre-section">Où va l’argent</h2>
+          <p className="b-sub note">Dépenses des 12 mois, par catégorie. Les intérêts y sont ; le capital remboursé et l’épargne n’y sont pas.</p>
+          <Postes postes={e.depenses} total={total.depenses} />
+        </section>
+        <section className="b-card">
+          <h2 className="titre-section">D’où il vient</h2>
+          <p className="b-sub note">Revenus des 12 mois, par catégorie.</p>
+          <Postes postes={e.revenus} total={total.revenus} />
+        </section>
+      </div>
+
+      <section className="b-card" style={{ marginBottom: 16 }}>
+        <h2 className="titre-section">Ce que vous devez</h2>
+        <p className="b-sub note">
+          Dernier solde connu de chaque dette. Intérêts payés sur 12 mois : {montant(total.interets)}
+          {e.interetsEstimes && <> <Etiquette type="estime" /></>}, soit {montant(Math.round(total.interets / 12))} par mois.
+        </p>
+        <Rangees
+          lignes={e.dettes.map((x) => ({
+            cle: x.compteId,
+            gauche: (
+              <>
+                {nomCompte(x)}
+                <span className="note b-muted" style={{ display: 'block' }}>
+                  {NOM_TYPE[x.type]}{x.taux != null ? ` · ${String(x.taux).replace('.', ',')} %` : ''} · au {dateCourte(x.date)}
+                </span>
+              </>
+            ),
+            droite: montant(-x.cents),
+          }))}
+          total={e.valeurNette.dettes}
+          libelleTotal="Total des dettes"
+        />
+      </section>
+
+      <section className="b-card" style={{ marginBottom: 16 }}>
+        <h2 className="titre-section">Ce que vous possédez</h2>
+        <p className="b-sub note">Placements et comptes au dernier relevé ; immobilier à la dernière valeur entrée.</p>
+        <Rangees
+          lignes={[
+            ...e.biens.map((b) => ({
+              cle: `bien-${b.id}`,
+              gauche: (
+                <>
+                  {b.nom}
+                  <span className="note b-muted" style={{ display: 'block' }}>
+                    {b.source === 'evaluation' ? 'Évaluation' : b.source === 'role_municipal' ? 'Rôle municipal' : 'Votre estimation'} du {dateCourte(b.date)}
+                  </span>
+                </>
+              ),
+              droite: montant(b.cents),
+            })),
+            ...e.avoirs.map((x) => ({
+              cle: x.compteId,
+              gauche: (
+                <>
+                  {nomCompte(x)}
+                  <span className="note b-muted" style={{ display: 'block' }}>{NOM_TYPE[x.type]} · {x.institution} · au {dateCourte(x.date)}</span>
+                </>
+              ),
+              droite: montant(x.cents),
+            })),
+          ]}
+          total={e.valeurNette.avoirs + e.valeurNette.immobilier}
+          libelleTotal="Total de ce que vous possédez"
+        />
+        {!e.biens.length && (
+          <p className="note b-muted" style={{ marginBottom: 0 }}>
+            La maison, le duplex et le chalet n’ont pas encore de valeur. Entrez-la dans <Link href="/reglages/comptes">Réglages › Comptes › Biens</Link>.
+          </p>
+        )}
+      </section>
+
+      <section className="b-card" style={{ marginBottom: 16 }}>
+        <h2 className="titre-section">Valeur nette</h2>
+        <div className="b-fig" style={{ margin: '4px 0 8px' }}>
+          <span className="chiffre-moyen b-num">{montant(e.valeurNette.nette, { signe: true })}</span>
+        </div>
+        <Rangees
+          lignes={[
+            { cle: 'imm', gauche: 'Immobilier', droite: montant(e.valeurNette.immobilier) },
+            { cle: 'av', gauche: 'Placements et comptes', droite: montant(e.valeurNette.avoirs) },
+            { cle: 'det', gauche: 'Moins les dettes', droite: montant(-e.valeurNette.dettes) },
+          ]}
+        />
+        <p className="note b-muted" style={{ marginBottom: 0 }}>Chaque solde est daté : un compte dont le dernier relevé est ancien pèse avec sa valeur d’alors.</p>
+      </section>
+    </>
+  )
+}

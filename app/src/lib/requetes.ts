@@ -6,7 +6,13 @@ import { revenusDepenses, flux, type OpComptable } from './ledger/definitions'
 
 export const membre = (id: string) => bd().select().from(s.membre).where(eq(s.membre.id, id)).get()
 export const membres = () => bd().select().from(s.membre).orderBy(asc(s.membre.nom)).all()
-export const biens = () => bd().select().from(s.bien).all()
+/** Les biens, chacun avec sa dernière valeur connue. */
+export const biens = () =>
+  bd()
+    .select()
+    .from(s.bien)
+    .all()
+    .map((b) => ({ ...b, valeur: bd().select().from(s.evaluation).where(eq(s.evaluation.bienId, b.id)).orderBy(desc(s.evaluation.date)).limit(1).get() ?? null }))
 export const categories = () => bd().select().from(s.categorie).orderBy(asc(s.categorie.ordre)).all()
 
 export function comptes() {

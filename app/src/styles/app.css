@@ -65,3 +65,6 @@ table.t td.n,table.t th.n{text-align:right;font-variant-numeric:tabular-nums;whi
 .ops .x{display:grid;min-width:0}
 .ops .x .corps{overflow-wrap:anywhere}
 .ops .m{white-space:nowrap;font-weight:500}
+/* Deux cartes côte à côte sur un grand écran, l'une sous l'autre sur un téléphone. */
+.cote{display:grid;gap:var(--s-4);align-items:start}
+@media (min-width:760px){.cote{grid-template-columns:1fr 1fr}}

@@ -7,7 +7,7 @@ import path from 'node:path'
 import { bd, etatBase, modeDemo } from '@/lib/db'
 import { reprendreRejeu, restaurer } from '@/lib/rejeu/reprise'
 import { estimerPaiements } from '@/lib/ingestion/estimation'
-import { dette, solde, TYPES_COMPTE } from '@/lib/db/schema'
+import { dette, evaluation, solde, TYPES_COMPTE } from '@/lib/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { idMembreCourant } from '@/lib/identite'
 import { annuler, creer, ErreurJournal, modifier } from '@/lib/journal'
@@ -117,13 +117,30 @@ export async function enregistrerCompte(f: FormData) {
   retour('/reglages/comptes', { ok: (id ? `« ${c.nom} » est à jour.` : `« ${c.nom} » est ajouté.`) + suite })
 }
 
-const SchemaBien = z.object({ id: texte, nom: texte.min(1), proRataLocatif: pourcent, usageLocatifPct: pourcent, coutFiscal: dollars })
+const SchemaBien = z.object({
+  id: texte,
+  nom: texte.min(1),
+  proRataLocatif: pourcent,
+  usageLocatifPct: pourcent,
+  coutFiscal: dollars,
+  valeur: dollars,
+  valeurLe: optionnel,
+  valeurSource: z.enum(['evaluation', 'estimation', 'role_municipal', '']).transform((v) => v || 'estimation'),
+})
 
 export async function enregistrerBien(f: FormData) {
   const q = await qui()
   const v = lireForm(SchemaBien, f)
   if (typeof v === 'string') retour('/reglages/comptes', { erreur: v })
+  if ((v.valeur === null) !== (v.valeurLe === null)) retour('/reglages/comptes', { erreur: 'Pour la valeur d’un bien, donnez le montant et sa date.' })
   modifier(bd(), 'bien', v.id, { nom: v.nom, proRataLocatif: Math.round((v.proRataLocatif ?? 0) * 100), usageLocatifPct: Math.round(v.usageLocatifPct ?? 0), coutFiscal: v.coutFiscal }, q, `Bien modifié : ${v.nom}`)
+  // La valeur du bien à une date (évaluation, estimation, rôle municipal) : elle entre dans la valeur nette.
+  if (v.valeur !== null && v.valeurLe !== null)
+    bd()
+      .insert(evaluation)
+      .values({ bienId: v.id, date: v.valeurLe, valeurCents: v.valeur, source: v.valeurSource })
+      .onConflictDoUpdate({ target: [evaluation.bienId, evaluation.date], set: { valeurCents: v.valeur, source: v.valeurSource } })
+      .run()
   retour('/reglages/comptes', { ok: `« ${v.nom} » est à jour.` })
 }
 
