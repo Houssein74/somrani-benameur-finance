@@ -144,6 +144,7 @@ export async function reprendreRejeu(sqlite: Database.Database, qui: string): Pr
     sqlite.prepare("create temp table garde_marchand as select cle_normalisee cle, categorie_defaut, classe_par from main.marchand where classe_par in ('vous', 'claude')").run()
     sqlite.prepare('create temp table garde_abonnement as select m.cle_normalisee cle, a.id, a.statut, a.depuis, a.note, a.a_la_main from main.abonnement a join main.marchand m on m.id = a.marchand_id').run()
     sqlite.prepare('delete from main.abonnement').run()
+    garderDocuments(sqlite) // lot 4
     for (const t of [...VIDEES, ...REMPLACEES]) sqlite.prepare(`delete from main.${t}`).run()
     // Les catégories et étiquettes du rejeu viennent de la même base de départ ; celles que l'app n'aurait pas sont ajoutées.
     for (const t of ['categorie', 'etiquette']) {
@@ -164,6 +165,7 @@ export async function reprendreRejeu(sqlite: Database.Database, qui: string): Pr
     sqlite
       .prepare('insert or ignore into main.abonnement (id, marchand_id, statut, depuis, note, a_la_main) select g.id, m.id, g.statut, g.depuis, g.note, g.a_la_main from temp.garde_abonnement g join main.marchand m on m.cle_normalisee = g.cle')
       .run()
+    rendreDocuments(sqlite) // lot 4
     // Liens facultatifs vers ce que l'app n'a pas (bien ou membre propres au rejeu) : laissés vides plutôt que brisés.
     for (const [table, col, parent] of LIENS_FACULTATIFS)
       sqlite.prepare(`update main.${table} set ${col} = null where ${col} is not null and ${col} not in (select id from main.${parent})`).run()
@@ -222,4 +224,44 @@ export async function restaurer(sqlite: Database.Database, nom: string): Promise
     }
   })
   return avant
+}
+
+// Lot 4 -------------------------------------------------------------------------------------------------------------
+// Les pièces déposées dans l'app (factures, polices, comptes de taxes, reçus, commandes Amazon) ne sont pas dans le
+// rejeu : leurs documents sont gardés. Les étiquettes fiscales posées sur des opérations suivent l'opération par son
+// empreinte (compte du même type et des mêmes 4 derniers chiffres, date, montant, description). Les positions de
+// placement suivent leur compte de même. Les liens des pièces vers leurs paiements se refont seuls (appariement).
+const TYPES_PIECE_SQL = "('facture', 'travaux', 'police', 'compte_taxes', 'recu', 'achat_detail')"
+
+function garderDocuments(sqlite: Database.Database) {
+  for (const t of ['garde_document', 'garde_compte', 'garde_etiquette']) sqlite.prepare(`drop table if exists temp.${t}`).run()
+  sqlite.prepare(`create temp table garde_document as select * from main.document where type_document in ${TYPES_PIECE_SQL}`).run()
+  sqlite.prepare('create temp table garde_compte as select id, type, derniers_4, institution, nom from main.compte').run()
+  sqlite
+    .prepare(
+      `create temp table garde_etiquette as select o.compte_id, o.date_operation, o.montant_cents, o.description_masquee, oe.etiquette_id
+       from main.operation_etiquette oe join main.operation o on o.id = oe.operation_id`,
+    )
+    .run()
+}
+
+/** Le compte de la base reprise qui correspond à un compte d'avant : même type, mêmes 4 derniers, sinon même nom. */
+const COMPTE_REPRIS = (col: string) =>
+  `(select n.id from main.compte n join temp.garde_compte g on g.id = ${col}
+    where n.type = g.type and (coalesce(n.derniers_4, '') = coalesce(g.derniers_4, '') and (g.derniers_4 is not null or n.nom = g.nom))
+    order by (n.institution = g.institution) desc limit 1)`
+
+function rendreDocuments(sqlite: Database.Database) {
+  const c = colonnes(sqlite, 'document')
+  sqlite.prepare(`insert or ignore into main.document (${c}) select ${c} from temp.garde_document`).run()
+  sqlite
+    .prepare(
+      `insert or ignore into main.operation_etiquette (operation_id, etiquette_id)
+       select o.id, g.etiquette_id from temp.garde_etiquette g
+       join main.operation o on o.compte_id = ${COMPTE_REPRIS('g.compte_id')} and o.date_operation = g.date_operation
+         and o.montant_cents = g.montant_cents and o.description_masquee = g.description_masquee and o.statut = 'actif'
+       where g.etiquette_id in (select id from main.etiquette)`,
+    )
+    .run()
+  sqlite.prepare(`update main.position set compte_id = coalesce(${COMPTE_REPRIS('main.position.compte_id')}, compte_id) where compte_id not in (select id from main.compte)`).run()
 }

@@ -23,6 +23,8 @@ import { ajouterJours, ecartJours, ecartJoursOuvrables } from './texte'
 import { ErreurLecture, type CompteLu, type OperationLue, type ReleveLu } from './types'
 import { estimerPaiements, REGLE_ESTIMATION } from './estimation'
 import { defairePaiement, defaireVentilation, REGLE_VENTILATION } from './ventilation'
+import { enregistrerAmazon, lireAmazon } from '../documents/amazon'
+import { apresLecture, type OptionsPiece } from '../documents/pieces'
 
 export type Doc = typeof s.document.$inferSelect
 type Op = typeof s.operation.$inferSelect
@@ -68,7 +70,7 @@ const RAISON_NON_LU: Record<string, string> = {
 }
 const SANS_CLE = 'Gardé. Boussole ne le lit pas seule : ajoutez la clé Claude dans Réglages › Claude et il sera lu.'
 
-export type Options = { appeler?: Appeler }
+export type Options = { appeler?: Appeler } & OptionsPiece
 
 export async function traiterDocument(bd: BD, id: string, options: Options = {}): Promise<Doc> {
   const d = bd.select().from(s.document).where(eq(s.document.id, id)).get()
@@ -84,6 +86,14 @@ export async function traiterDocument(bd: BD, id: string, options: Options = {})
     contenu = { genre: 'inconnu' }
   }
   const pages = contenu.genre === 'pdf' ? contenu.pages.length : null
+  // Lot 4 : l'historique de commandes Amazon (CSV) enrichit les dépenses, sans IA et sans créer d'opérations.
+  const amazon = lireAmazon(contenu)
+  if (amazon) {
+    const resume = enregistrerAmazon(bd, id, amazon)
+    bd.update(s.document).set({ statut: 'reference', lecteur: 'amazon', institution: 'Amazon', typeDocument: 'achat_detail', dateReleve: d.recuLe.slice(0, 10), pages, raison: null, confiance: 1, lu: { lecteur: 'amazon', institution: 'Amazon', typeDocument: 'reference', dateReleve: d.recuLe.slice(0, 10), comptes: [], avertissements: [], resume, faits: [] } satisfies ReleveLu, traiteLe: maintenant() }).where(eq(s.document.id, id)).run()
+    inscrire(bd, { qui: d.deposePar ?? 'systeme', action: 'lire', entite: 'piece', entiteId: id, avant: null, apres: { genre: 'achat_detail' }, resume: `${d.nomOriginal} : ${resume}` })
+    return lire(bd, id)
+  }
   const lecteur = reconnaitre(contenu)
   const lecteurId = lecteur?.id ?? LECTEUR_CLAUDE.id
   let lu: ReleveLu
@@ -118,9 +128,11 @@ export async function traiterDocument(bd: BD, id: string, options: Options = {})
   if (lu.typeDocument === 'reference' || !lu.comptes.length) {
     // Rien à publier : le document est gardé avec ce qu'il dit (résumé et faits), consultable depuis Déposer.
     bd.update(s.document).set({ statut: 'reference', raison: null }).where(eq(s.document.id, id)).run()
+    await apresLecture(bd, id, octets, { appelerPiece: options.appelerPiece, rejeu: !!options.appeler }) // lot 4 : facture, police, taxes, reçu
     return lire(bd, id)
   }
   publier(bd, id, d.deposePar ?? 'systeme')
+  await apresLecture(bd, id, octets, { appelerPiece: options.appelerPiece, rejeu: !!options.appeler }) // lot 4 : positions d'un placement
   return lire(bd, id)
 }
 

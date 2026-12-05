@@ -11,6 +11,7 @@ import { semerBase } from '../db/base'
 import * as s from '../db/schema'
 import { baseRejeu, etatRejeu, reprendreRejeu, restaurer, sauvegardes } from './reprise'
 import { viderFile } from '../ingestion/file'
+import { semerEtiquettes } from '../documents/etiquettes'
 
 // Tout est fictif. Une base d'app avec un essai de l'étape 2 et un réglage ; une base de rejeu avec ses relevés.
 let dossier: string
@@ -125,6 +126,23 @@ describe('reprendre le rejeu', () => {
     await reprendreRejeu(app.sqlite, 'houssein')
     expect(app.bd.select().from(s.appelIa).all().map((a) => a.documentId).sort()).toEqual(['doc1', null])
     expect(app.bd.select().from(s.operation).get()?.bienId).toBeNull()
+    app.sqlite.close()
+  })
+
+  it('garde les pièces déposées dans l’app et les étiquettes fiscales, retrouvées par l’empreinte de l’opération', async () => {
+    const app = base(path.join(dossier, 'boussole.sqlite'))
+    semerEtiquettes(app.bd)
+    app.bd.insert(s.compte).values({ id: 'app-cheques', institution: 'Banque Nationale', nom: 'Chèques exemple', type: 'cheques', derniers4: '4567' }).run()
+    app.bd.insert(s.operation).values({ id: 'app-op', compteId: 'app-cheques', dateOperation: '2026-11-05', montantCents: 250_000, descriptionMasquee: 'DEPOT SALAIRE', nature: 'revenu' }).run()
+    app.bd.insert(s.operationEtiquette).values({ operationId: 'app-op', etiquetteId: 'fisc-don' }).run()
+    app.bd.insert(s.document).values({ id: 'fac', sha256: 'f', nomOriginal: 'facture.pdf', taille: 1, genre: 'pdf', cheminArchive: 'archive/2026/facture.pdf', statut: 'reference', typeDocument: 'facture', recuLe: '2026-12-01' }).run()
+    app.bd.insert(s.fournisseur).values({ id: 'four', nom: 'Électricité Exemple', type: 'electricite' }).run()
+    app.bd.insert(s.facture).values({ id: 'f1', documentId: 'fac', fournisseurId: 'four', date: '2026-11-03', montantCents: 10_000 }).run()
+
+    await reprendreRejeu(app.sqlite, 'houssein')
+    expect(app.bd.select().from(s.document).all().map((d) => d.id).sort()).toEqual(['doc1', 'fac'])
+    expect(app.bd.select().from(s.facture).get()).toMatchObject({ id: 'f1', documentId: 'fac' })
+    expect(app.bd.select().from(s.operationEtiquette).all()).toEqual([{ operationId: 'op1', etiquetteId: 'fisc-don' }])
     app.sqlite.close()
   })
 

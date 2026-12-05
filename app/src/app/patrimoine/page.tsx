@@ -8,7 +8,7 @@ export const QUESTIONS_PATRIMOINE: [string, string, string | null][] = [
   ['CELI', 'Ouvrir un CELI ou rembourser la marge ?', '/patrimoine/celi'],
   ['Études', 'Le REEE suffira-t-il pour les études ?', '/patrimoine/etudes'],
   ['Valeur nette', 'Combien vaut notre patrimoine ?', '/patrimoine/valeur-nette'],
-  ['Placements', 'Nos placements sont-ils trop concentrés ?', null],
+  ['Placements', 'Nos placements sont-ils trop concentrés ?', '/patrimoine/placements'],
   ['Dettes', 'Quelle dette rembourser en premier ?', '/patrimoine/dettes'],
 ]
 
