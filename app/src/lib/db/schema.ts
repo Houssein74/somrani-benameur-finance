@@ -188,7 +188,8 @@ export const journal = sqliteTable(
 
 // recu : en file · en_lecture · a_verifier : lu mais retenu (solde, compte inconnu) · publie · non_lu : format
 // pas encore lu par Boussole · retire : retiré par vous · echec : erreur technique, voir « raison ».
-export const STATUTS_DOCUMENT = ['recu', 'en_lecture', 'a_verifier', 'publie', 'non_lu', 'retire', 'echec'] as const
+// « reference » : lu, mais rien à publier (relevé de retraite, avis, rapport de crédit) ; gardé avec ce qu'il dit.
+export const STATUTS_DOCUMENT = ['recu', 'en_lecture', 'a_verifier', 'publie', 'reference', 'non_lu', 'retire', 'echec'] as const
 
 export const document = sqliteTable(
   'document',
@@ -247,4 +248,16 @@ export const aVerifier = sqliteTable('a_verifier', {
   resoluLe: text('resolu_le'),
   resolution: text('resolution'),
   resoluPar: text('resolu_par'),
+})
+
+/** Chaque lecture par Claude, avec son coût : l'écran Réglages › Claude en fait le total du mois. */
+export const appelIa = sqliteTable('appel_ia', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  quand: text('quand').notNull(),
+  documentId: text('document_id').references(() => document.id),
+  modele: text('modele').notNull(),
+  entree: integer('entree').notNull(), // jetons
+  sortie: integer('sortie').notNull(),
+  coutMicro: integer('cout_micro').notNull(), // millionièmes de dollar US
+  resultat: text('resultat', { enum: ['ok', 'refus', 'erreur'] }).notNull(),
 })

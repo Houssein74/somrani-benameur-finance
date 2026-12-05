@@ -15,6 +15,13 @@
       "when": 1796485859000,
       "tag": "0001_ingestion",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796490016084,
+      "tag": "0002_lecture_claude",
+      "breakpoints": true
     }
   ]
 }

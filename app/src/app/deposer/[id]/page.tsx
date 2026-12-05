@@ -38,6 +38,21 @@ export default async function Document({ params, searchParams }: { params: Promi
         </div>
       </div>
 
+      {(lu?.resume || lu?.faits?.length) && (
+        <>
+          <h2 className="titre-section sec-h">Ce que Claude y a lu</h2>
+          <div className="b-card">
+            <div className="b-rows corps">
+              {lu.resume && <div><span>En bref</span><span>{lu.resume}</span></div>}
+              {lu.faits?.map((f, i) => (
+                <div key={i}><span>{f.libelle}</span><span className="b-num">{f.valeur}</span></div>
+              ))}
+            </div>
+          </div>
+          <p className="note b-muted">Lu par Claude : comparez avec l’original en cas de doute.</p>
+        </>
+      )}
+
       {controles.length > 0 && (
         <>
           <h2 className="titre-section sec-h">Contrôle des soldes</h2>
