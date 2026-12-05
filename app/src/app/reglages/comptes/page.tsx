@@ -45,8 +45,8 @@ function FormCompte({ r, mbs, bs }: { r?: Ligne; mbs: ReturnType<typeof membres>
           <label className="champ"><span>Paiement ($)</span><input className="inp" name="paiementCents" defaultValue={dollars(d?.paiementCents)} inputMode="decimal" /></label>
         </div>
         <div className="duo">
-          <label className="champ"><span>Début du prêt</span><input className="inp" type="date" name="debut" defaultValue={d?.debut ?? ''} /></label>
-          <label className="champ"><span>Fin du terme</span><input className="inp" type="date" name="finTerme" defaultValue={d?.finTerme ?? ''} /></label>
+          <label className="champ"><span>Début du prêt</span><input className="inp" type="date" min="1950-01-01" max="2099-12-31" name="debut" defaultValue={d?.debut ?? ''} /></label>
+          <label className="champ"><span>Fin du terme</span><input className="inp" type="date" min="1950-01-01" max="2099-12-31" name="finTerme" defaultValue={d?.finTerme ?? ''} /></label>
         </div>
         <label className="champ">
           <span>Texte de ses paiements, sur le compte qui paie</span>
@@ -54,7 +54,7 @@ function FormCompte({ r, mbs, bs }: { r?: Ligne; mbs: ReturnType<typeof membres>
         </label>
         <div className="duo">
           <label className="champ"><span>Solde dû connu ($)</span><input className="inp" name="soldeDu" inputMode="decimal" placeholder="ex. 10 000" /></label>
-          <label className="champ"><span>à la date du</span><input className="inp" type="date" name="soldeLe" /></label>
+          <label className="champ"><span>à la date du</span><input className="inp" type="date" min="1950-01-01" max="2099-12-31" name="soldeLe" /></label>
         </div>
         <p className="note b-muted" style={{ margin: 0 }}>
           Avec le taux, Boussole estime la part capital et la part intérêts de chaque paiement, quand le relevé du prêt ne les donne pas. Il part du solde connu le plus proche : celui d’un relevé, ou celui que vous donnez ici (contrat, appli du prêteur). Les paiements d’avant le début du prêt (un ancien prêt au même texte) restent entiers.
@@ -154,7 +154,7 @@ export default async function Comptes({ searchParams }: { searchParams: Promise<
                 <label className="champ"><span>Coût fiscal, achat et rénovations ($)</span><input className="inp" name="coutFiscal" defaultValue={dollars(b.coutFiscal)} inputMode="decimal" /></label>
                 <div className="duo">
                   <label className="champ"><span>Valeur ($)</span><input className="inp" name="valeur" inputMode="decimal" placeholder={b.valeur ? dollars(b.valeur.valeurCents) : 'ex. 550 000'} /></label>
-                  <label className="champ"><span>à la date du</span><input className="inp" type="date" name="valeurLe" /></label>
+                  <label className="champ"><span>à la date du</span><input className="inp" type="date" min="1950-01-01" max="2099-12-31" name="valeurLe" /></label>
                 </div>
                 <label className="champ"><span>Source de la valeur</span>
                   <select className="inp" name="valeurSource" defaultValue="estimation">

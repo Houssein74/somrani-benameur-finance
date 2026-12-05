@@ -26,6 +26,19 @@ function retour(chemin: string, o: { ok?: string; erreur?: string }): never {
 
 const texte = z.string().trim()
 const optionnel = z.string().trim().transform((v) => (v === '' ? null : v))
+/** Une date du calendrier (aaaa-mm-jj) ; vide → null. Un champ date rempli au clavier dans le mauvais ordre donne une année absurde. */
+const date = z
+  .string()
+  .trim()
+  .transform((v, ctx) => {
+    if (v === '') return null
+    const ok = /^(19|20)\d\d-\d\d-\d\d$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v)
+    if (!ok) {
+      ctx.addIssue({ code: 'custom', message: `Date illisible : « ${v} ». Choisissez-la dans le calendrier du champ, ou tapez le jour, puis le mois, puis l’année.` })
+      return z.NEVER
+    }
+    return v
+  })
 const coche = z.union([z.literal('on'), z.literal('')]).transform((v) => v === 'on')
 /** « 1 697,40 » ou « 1697.40 » → 169740 cents ; vide → null. */
 const dollars = z
@@ -65,11 +78,11 @@ const SchemaCompte = z.object({
   actif: coche,
   taux: pourcent,
   paiementCents: dollars,
-  finTerme: optionnel,
+  finTerme: date,
   motifPaiement: optionnel,
-  debut: optionnel,
+  debut: date,
   soldeDu: dollars,
-  soldeLe: optionnel,
+  soldeLe: date,
 })
 
 const DETTES = ['marge', 'hypotheque', 'pret', 'carte']
@@ -124,7 +137,7 @@ const SchemaBien = z.object({
   usageLocatifPct: pourcent,
   coutFiscal: dollars,
   valeur: dollars,
-  valeurLe: optionnel,
+  valeurLe: date,
   valeurSource: z.enum(['evaluation', 'estimation', 'role_municipal', '']).transform((v) => v || 'estimation'),
 })
 
