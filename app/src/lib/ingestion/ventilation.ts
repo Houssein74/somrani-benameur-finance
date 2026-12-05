@@ -4,7 +4,7 @@
 // la dette, apparié avec la ligne de l'hypothèque) et 400,00 $ d'intérêts (une dépense). Exact, rien d'estimé.
 // Le paiement d'origine reste en base au statut « ventile » ; ses deux parts le remplacent dans tous les calculs.
 import crypto from 'node:crypto'
-import { and, between, eq, inArray, isNull } from 'drizzle-orm'
+import { and, between, eq, inArray, isNull, sql } from 'drizzle-orm'
 import type { BD } from '../db'
 import * as s from '../db/schema'
 import { ajouterJours, ecartJours } from './texte'
@@ -70,6 +70,15 @@ export function ventilerPaiements(t: BD): number {
     })
   }
   return n
+}
+
+/**
+ * Les parts d'un paiement de prêt portent le bien du prêt (chalet, duplex) : le capital par la ligne du relevé du prêt
+ * à laquelle il est apparié, les intérêts par leur part sœur. Refait après chaque coupe et quand un compte change de bien.
+ */
+export function attribuerBiens(t: BD) {
+  t.run(sql`update operation set bien_id = coalesce((select c.bien_id from operation o2 join compte c on c.id = o2.compte_id where o2.groupe_transfert = operation.groupe_transfert and o2.id <> operation.id and c.type in ('hypotheque', 'pret')), bien_id) where regle_id = ${REGLE_VENTILATION} and groupe_transfert is not null`)
+  t.run(sql`update operation set bien_id = coalesce((select o2.bien_id from operation o2 where o2.parent_id = operation.parent_id and o2.id <> operation.id and o2.groupe_transfert is not null), bien_id) where regle_id = ${REGLE_VENTILATION} and groupe_transfert is null and parent_id is not null`)
 }
 
 const cle = (o: { compteId: string; montantCents: number }) => `${o.compteId}|${o.montantCents}`

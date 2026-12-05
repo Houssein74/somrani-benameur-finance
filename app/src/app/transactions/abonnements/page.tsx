@@ -1,0 +1,79 @@
+import { Retour, Tete } from '@/components/ui'
+import { bd } from '@/lib/db'
+import { abonnements, resume, STATUT_LIBELLE, type Abonnement } from '@/lib/abonnements'
+import { dateCourte, montant } from '@/lib/format'
+import { Message } from '../../reglages/Message'
+import { deciderAction } from './actions'
+
+export const dynamic = 'force-dynamic'
+
+const CHIP: Record<string, string> = { actif: '', a_annuler: 'b-chip--bad', a_bloquer: 'b-chip--bad', annule: 'b-chip--good' }
+
+function Ligne({ a }: { a: Abonnement }) {
+  return (
+    <div className="ab-row" id={`a-${a.marchandId}`}>
+      <span className="x">
+        <span className="corps">{a.nom}</span>
+        <span className="note b-muted">
+          {a.categorie ?? 'Sans catégorie'} · {a.frequence === 'mensuel' ? 'chaque mois' : 'chaque année'}
+          {a.dernier ? ` · dernier le ${dateCourte(a.dernier)}` : ' · aucun prélèvement trouvé'}
+          {a.dernier && !a.arrete && a.statut !== 'annule' ? ` · prochain vers le ${dateCourte(a.prochain)}` : ''}
+        </span>
+        <span className="ab-chips">
+          <span className={`b-chip ${CHIP[a.statut]}`}>{STATUT_LIBELLE[a.statut]}</span>
+          {a.revient && <span className="b-chip b-chip--bad">prélevé de nouveau le {dateCourte(a.revient.date)} ({montant(a.revient.cents, { decimales: true })})</span>}
+          {a.hausse && <span className="b-chip b-chip--watch">hausse : {montant(a.hausse.de, { decimales: true })} → {montant(a.hausse.a, { decimales: true })}</span>}
+          {a.dernier && <span className="b-chip">{a.payeCes3Mois ? 'payé ces 3 mois' : 'pas payé ces 3 mois'}</span>}
+          {a.arrete && a.dernier && a.statut === 'actif' && <span className="b-chip">plus prélevé, sans doute arrêté</span>}
+        </span>
+        {a.note && <span className="note">{a.note}</span>}
+      </span>
+      <span className="b-num ab-m">{a.montantCents ? `${montant(a.montantCents, { decimales: true })}${a.frequence === 'annuel' ? ' /an' : ' /mois'}` : '—'}</span>
+      <form action={deciderAction} className="ab-form">
+        <input type="hidden" name="marchand" value={a.marchandId} />
+        <select className="inp" name="statut" defaultValue={a.statut} aria-label={`Statut de ${a.nom}`}>
+          {Object.entries(STATUT_LIBELLE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </select>
+        <input className="inp" name="note" defaultValue={a.note ?? ''} placeholder="Note (facultative)" aria-label={`Note sur ${a.nom}`} />
+        <button className="b-btn b-btn--quiet" type="submit">Enregistrer</button>
+      </form>
+    </div>
+  )
+}
+
+export default async function Abonnements({ searchParams }: { searchParams: Promise<{ ok?: string; erreur?: string }> }) {
+  const sp = await searchParams
+  const liste = abonnements(bd())
+  const r = resume(liste)
+  const vivants = liste.filter((a) => !a.arrete || a.statut !== 'actif')
+  const arretes = liste.filter((a) => a.arrete && a.statut === 'actif')
+  return (
+    <>
+      <Retour href="/transactions" libelle="Transactions" />
+      <Tete
+        titre={liste.length ? `${montant(r.coutMois)} par mois d’abonnements, ${montant(r.coutMois * 12)} par an` : 'Aucun abonnement repéré'}
+        contexte="Repérés seuls dans vos relevés : même marchand, montant stable, chaque mois ou chaque année. Un service marqué « à annuler » ou « à bloquer » est surveillé : un nouveau prélèvement est signalé ici."
+      />
+      <Message {...sp} />
+      <div className="kpis">
+        <div className="b-card kpi"><span className="note b-muted">Coût actuel</span><b className="b-num">{montant(r.coutMois)}/mois</b><span className="note b-muted">{montant(r.coutMois * 12)} par an</span></div>
+        <div className="b-card kpi"><span className="note b-muted">Déjà annulés</span><b className="b-num">{montant(r.annulesAn)}</b><span className="note b-muted">économisés par an</span></div>
+        <div className="b-card kpi"><span className="note b-muted">À faire</span><b className="b-num">{montant(r.aFaireAn)}</b><span className="note b-muted">par an si bloqués ou annulés</span></div>
+      </div>
+      {r.revenus > 0 && <p className="err-msg" role="alert">{r.revenus} service{r.revenus > 1 ? 's' : ''} marqué{r.revenus > 1 ? 's' : ''} pour être arrêté{r.revenus > 1 ? 's' : ''} a été prélevé de nouveau.</p>}
+      {vivants.length > 0 && (
+        <section className="b-card" style={{ padding: '4px 16px', marginBottom: 16 }}>
+          <h2 className="titre-section">Les plus chers d’abord</h2>
+          {vivants.map((a) => <Ligne key={a.marchandId} a={a} />)}
+        </section>
+      )}
+      {arretes.length > 0 && (
+        <details className="b-card" style={{ padding: '4px 16px', marginBottom: 16 }}>
+          <summary className="titre-section" style={{ padding: '12px 0', cursor: 'pointer' }}>Plus prélevés depuis deux échéances ({arretes.length})</summary>
+          {arretes.map((a) => <Ligne key={a.marchandId} a={a} />)}
+        </details>
+      )}
+      <p className="note b-muted">Un service manque ? Ouvrez une de ses opérations dans Transactions et touchez « C’est un abonnement ».</p>
+    </>
+  )
+}

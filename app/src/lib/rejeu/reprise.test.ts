@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import Database from 'better-sqlite3'
+import { journalMigrations, rembobiner } from '../db/rembobiner'
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
 import { eq } from 'drizzle-orm'
 import { ouvrirBase } from '../db'
@@ -74,21 +75,38 @@ describe('reprendre le rejeu', () => {
     app.sqlite.close()
   })
 
+  it('garde vos choix par marchand et vos abonnements, retrouvés par la clé du marchand', async () => {
+    const r = new Database(baseRejeu())
+    r.prepare("insert into marchand (id, nom, cle_normalisee, categorie_defaut, classe_par) values ('r-epi', 'Epicerie Exemple', 'EPICERIE EXEMPLE', 'restos', 'classeur'), ('r-log', 'Logiciel Exemple', 'LOGICIEL EXEMPLE', 'loisirs', 'classeur'), ('r-gym', 'Gym Exemple', 'GYM EXEMPLE', null, null)").run()
+    r.close()
+    const app = base(path.join(dossier, 'boussole.sqlite'))
+    app.bd.insert(s.marchand).values([
+      { id: 'a-epi', nom: 'Epicerie Exemple', cleNormalisee: 'EPICERIE EXEMPLE', categorieDefaut: 'epicerie', classePar: 'vous' },
+      { id: 'a-log', nom: 'Logiciel Exemple', cleNormalisee: 'LOGICIEL EXEMPLE', categorieDefaut: 'maison', classePar: 'claude' },
+      { id: 'a-gym', nom: 'Gym Exemple', cleNormalisee: 'GYM EXEMPLE', categorieDefaut: 'loisirs', classePar: 'claude' },
+    ]).run()
+    app.bd.insert(s.abonnement).values({ id: 'ab1', marchandId: 'a-gym', statut: 'a_annuler', depuis: '2026-11-29' }).run()
+    await reprendreRejeu(app.sqlite, 'houssein')
+    const m = (cle: string) => app.bd.select().from(s.marchand).where(eq(s.marchand.cleNormalisee, cle)).get()!
+    expect(m('EPICERIE EXEMPLE')).toMatchObject({ id: 'r-epi', categorieDefaut: 'epicerie', classePar: 'vous' })
+    expect(m('LOGICIEL EXEMPLE')).toMatchObject({ categorieDefaut: 'loisirs', classePar: 'classeur' })
+    expect(m('GYM EXEMPLE')).toMatchObject({ categorieDefaut: 'loisirs', classePar: 'claude' })
+    expect(app.bd.select().from(s.abonnement).all()).toMatchObject([{ id: 'ab1', marchandId: 'r-gym', statut: 'a_annuler' }])
+    app.sqlite.close()
+  })
+
   it('reprend un rejeu fait par la version d’avant, en mettant sa copie à jour', async () => {
     // Le rejeu a été fait avant la dernière migration : sa base a une migration de moins.
     const r = new Database(baseRejeu())
-    // Défait la dernière migration qui ajoute une colonne (et celles d'après) sur la base du rejeu.
-    const journal = JSON.parse(fs.readFileSync(path.join(migrations, 'meta', '_journal.json'), 'utf8')) as { entries: { tag: string; when: number }[] }
-    const derniere = journal.entries.findLast((e) => /ALTER TABLE `\w+` ADD `\w+`/.test(fs.readFileSync(path.join(migrations, `${e.tag}.sql`), 'utf8')))!
-    const [, table, colonne] = /ALTER TABLE `(\w+)` ADD `(\w+)`/.exec(fs.readFileSync(path.join(migrations, `${derniere.tag}.sql`), 'utf8'))!
-    r.prepare(`alter table ${table} drop column ${colonne}`).run()
-    r.prepare('delete from __drizzle_migrations where created_at >= ?').run(derniere.when)
+    // Défait la dernière migration sur la base du rejeu.
+    const derniere = journalMigrations(migrations).at(-1)!
+    rembobiner(r, migrations, derniere.when)
     r.close()
     const app = base(path.join(dossier, 'boussole.sqlite'))
     expect(await reprendreRejeu(app.sqlite, 'houssein')).toMatchObject({ comptes: 1, operations: 1 })
     // L'original du rejeu n'est pas touché, et la copie de travail est effacée.
     const apres = new Database(baseRejeu(), { readonly: true })
-    expect((apres.prepare('select count(*) n from pragma_table_info(?) where name = ?').get(table, colonne) as { n: number }).n).toBe(0)
+    expect((apres.prepare('select count(*) n from __drizzle_migrations where created_at >= ?').get(derniere.when) as { n: number }).n).toBe(0)
     apres.close()
     expect(fs.readdirSync(path.join(dossier, 'sauvegardes')).filter((n) => n.startsWith('.'))).toEqual([])
     app.sqlite.close()

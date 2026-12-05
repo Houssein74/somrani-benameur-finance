@@ -133,6 +133,28 @@ export const regle = sqliteTable('regle', {
   active: integer('active', { mode: 'boolean' }).notNull().default(true),
 })
 
+// Un abonnement : un prélèvement récurrent repéré dans les relevés (ou ajouté à la main) et ce que vous en avez décidé.
+export const STATUTS_ABONNEMENT = ['actif', 'a_annuler', 'a_bloquer', 'annule'] as const
+export const abonnement = sqliteTable('abonnement', {
+  id: text('id').primaryKey(),
+  marchandId: text('marchand_id').notNull().unique().references(() => marchand.id),
+  statut: text('statut', { enum: STATUTS_ABONNEMENT }).notNull().default('actif'),
+  /** Date du dernier changement de statut : un prélèvement après elle, sur un service annulé, « revient ». */
+  depuis: text('depuis').notNull(),
+  note: text('note'),
+  aLaMain: integer('a_la_main', { mode: 'boolean' }).notNull().default(false),
+})
+
+// Un budget : un plafond par catégorie de dépense, au mois (épicerie) ou sur 12 mois glissants (voyages, magasinage).
+// Les montants sont ceux que vous entrez dans l'app : jamais dans le code.
+export const PERIODES_BUDGET = ['mois', 'an'] as const
+export const budget = sqliteTable('budget', {
+  categorieId: text('categorie_id').primaryKey().references(() => categorie.id),
+  periode: text('periode', { enum: PERIODES_BUDGET }).notNull(),
+  montantCents: integer('montant_cents').notNull(),
+  depuis: text('depuis').notNull(),
+})
+
 export const solde = sqliteTable(
   'solde',
   {

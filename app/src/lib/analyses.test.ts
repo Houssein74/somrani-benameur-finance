@@ -1,0 +1,129 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import path from 'node:path'
+import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
+import { ouvrirBase, type BD } from './db'
+import { semerBase } from './db/base'
+import * as s from './db/schema'
+import { budgets, compteDeResultat, dettes, enregistrerBudget, historiqueValeurNette, joursOuvrables, reconciliation, revenus, revenusAttendus } from './analyses'
+import { attribuerBiens } from './ingestion/ventilation'
+
+// Tout est fictif : une paie aux deux semaines, un loyer, une location de chalet, une épicerie, un prêt du chalet.
+let bd: BD
+const MOIS = Array.from({ length: 12 }, (_, i) => `${2025 + Math.floor((i + 11) / 12)}-${String(((i + 11) % 12) + 1).padStart(2, '0')}`) // 2025-12 … 2026-11
+beforeEach(() => {
+  bd = ouvrirBase(':memory:').bd
+  migrate(bd, { migrationsFolder: path.resolve(__dirname, '../../drizzle') })
+  semerBase(bd)
+  bd.insert(s.compte)
+    .values([
+      { id: 'cheques', institution: 'Banque Exemple', nom: 'Chèques', type: 'cheques' },
+      { id: 'marge', institution: 'Banque Exemple', nom: 'Marge', type: 'marge' },
+      { id: 'pret-chalet', institution: 'Banque Exemple', nom: 'Prêt du chalet', type: 'hypotheque', bienId: 'chalet' },
+      { id: 'reer', institution: 'Courtier Exemple', nom: 'REER', type: 'reer' },
+    ])
+    .run()
+  bd.insert(s.dette).values([
+    { compteId: 'marge', taux: 4, limiteCents: 10_000_000 },
+    { compteId: 'pret-chalet', taux: 9, paiementCents: 100_000, frequence: 'mensuel', finTerme: '2027-01-15' },
+  ]).run()
+  const ops: (typeof s.operation.$inferInsert)[] = []
+  let d = '2025-12-05'
+  let n = 0
+  while (d <= '2026-11-30') {
+    ops.push({ id: `paie${n++}`, compteId: 'cheques', dateOperation: d, montantCents: 250_000, descriptionMasquee: `PAIE EMPLOYEUR ${n}`, nature: 'revenu', categorieId: 'paie' })
+    d = new Date(Date.parse(`${d}T12:00:00Z`) + 14 * 86_400_000).toISOString().slice(0, 10)
+  }
+  for (const m of MOIS) {
+    ops.push({ id: `loyer-${m}`, compteId: 'cheques', dateOperation: `${m}-01`, montantCents: 90_000, descriptionMasquee: 'DEPOT CHEQUE', nature: 'revenu', categorieId: 'loyer' })
+    ops.push({ id: `chalet-${m}`, compteId: 'cheques', dateOperation: `${m}-10`, montantCents: 150_000, descriptionMasquee: 'PLATEFORME LOCATION', nature: 'revenu', categorieId: 'location-chalet' })
+    ops.push({ id: `epi-${m}`, compteId: 'cheques', dateOperation: `${m}-12`, montantCents: m === '2026-11' ? -150_000 : -80_000, descriptionMasquee: 'EPICERIE', nature: 'depense', categorieId: 'epicerie' })
+    ops.push({ id: `taxes-${m}`, compteId: 'cheques', dateOperation: `${m}-20`, montantCents: -30_000, descriptionMasquee: 'TAXES', nature: 'depense', categorieId: 'maison', bienId: 'duplex' })
+    // Le paiement du prêt du chalet, coupé en capital et intérêts (comme le ferait la ventilation).
+    ops.push({ id: `pp-${m}`, compteId: 'cheques', dateOperation: `${m}-02`, montantCents: -100_000, descriptionMasquee: 'PRET HYP', statut: 'ventile' })
+    ops.push({ id: `pc-${m}`, compteId: 'cheques', dateOperation: `${m}-02`, montantCents: -60_000, descriptionMasquee: 'PRET HYP (capital)', nature: 'capital', categorieId: 'capital', parentId: `pp-${m}`, regleId: 'ventilation', groupeTransfert: `g-${m}` })
+    ops.push({ id: `pi-${m}`, compteId: 'cheques', dateOperation: `${m}-02`, montantCents: -40_000, descriptionMasquee: 'PRET HYP (intérêts)', nature: 'interets', categorieId: 'interets', parentId: `pp-${m}`, regleId: 'ventilation' })
+    ops.push({ id: `pl-${m}`, compteId: 'pret-chalet', dateOperation: `${m}-02`, montantCents: 60_000, descriptionMasquee: 'VARIATION DE CAPITAL', nature: 'capital', categorieId: 'capital', groupeTransfert: `g-${m}` })
+  }
+  ops.push({ id: 'cotis', compteId: 'cheques', dateOperation: '2026-03-01', montantCents: -200_000, descriptionMasquee: 'REER', nature: 'epargne', categorieId: 'epargne' })
+  ops.push({ id: 'inconnu', compteId: 'cheques', dateOperation: '2026-07-07', montantCents: 45_000, descriptionMasquee: 'VIREMENT INTERAC' })
+  bd.insert(s.operation).values(ops).run()
+  bd.insert(s.solde).values([
+    { compteId: 'cheques', date: '2025-11-30', soldeCents: 100_000 },
+    { compteId: 'marge', date: '2025-11-30', soldeCents: -500_000 },
+    { compteId: 'marge', date: '2026-11-30', soldeCents: -500_000 },
+    { compteId: 'pret-chalet', date: '2025-11-30', soldeCents: -10_000_000 },
+    { compteId: 'pret-chalet', date: '2026-11-30', soldeCents: -9_280_000 },
+    { compteId: 'reer', date: '2025-11-30', soldeCents: 1_000_000 },
+    { compteId: 'reer', date: '2026-11-30', soldeCents: 1_300_000 },
+  ]).run()
+  bd.insert(s.evaluation).values([{ bienId: 'chalet', date: '2025-06-01', valeurCents: 30_000_000, source: 'estimation' }]).run()
+})
+
+describe('analyses mesurées', () => {
+  it('compte les jours ouvrables sans les fins de semaine', () => {
+    expect(joursOuvrables('2026-12-04', 3)).toBe('2026-12-09') // vendredi → mercredi
+  })
+
+  it('réconcilie le flux terme par terme et la valeur nette', () => {
+    const r = reconciliation(bd, '2026-12-05')!
+    expect(r.periode).toMatchObject({ veille: '2025-11-30', a: '2026-11-30' })
+    const cheques = r.termes.find((x) => x.type === 'cheques')!
+    expect(cheques.cents).toBe(r.flux) // un seul compte chèques, la marge ne bouge pas
+    expect(r.ecartFlux).toBe(0)
+    // Le REER a monté de 3 000 $ dont 2 000 $ versés : 1 000 $ de rendement.
+    expect(r.vn.apports).toBe(200_000)
+    expect(r.vn.rendement).toBe(100_000)
+    // Le capital remboursé baisse la dette autant qu'il sort du compte ; seul le dépôt pas encore classé reste inexpliqué.
+    expect(r.vn.ecart).toBe(45_000)
+  })
+
+  it('reconnaît les revenus qui reviennent et ne crie pas au retard avant le relevé', () => {
+    const a = revenusAttendus(bd, '2026-12-20')
+    const paie = a.find((x) => x.nom.startsWith('PAIE'))!
+    expect(paie.frequence).toBe('aux deux semaines')
+    // La prochaine paie (déc.) est passée le 20 déc., mais le compte n'est couvert que jusqu'au 30 nov. : à confirmer.
+    expect(paie.statut).toBe('a_confirmer')
+    const loyer = a.find((x) => x.nom === 'DEPOT CHEQUE')!
+    expect(loyer).toMatchObject({ frequence: 'mensuel', montant: 90_000, statut: 'a_confirmer' })
+    // Un relevé de décembre arrive sans le loyer : il est en retard.
+    bd.insert(s.solde).values({ compteId: 'cheques', date: '2026-12-15', soldeCents: 0 }).run()
+    expect(revenusAttendus(bd, '2026-12-20').find((x) => x.nom === 'DEPOT CHEQUE')!.statut).toBe('en_retard')
+    const r = revenus(bd, '2026-12-05')!
+    expect(r.locatif).toBe(12 * (90_000 + 150_000))
+    expect(r.aClasser).toEqual({ n: 1, cents: 45_000 })
+  })
+
+  it('suit un budget au mois et une enveloppe sur 12 mois', () => {
+    enregistrerBudget(bd, { categorieId: 'epicerie', periode: 'mois', montantCents: 100_000 }, 'houssein', '2026-12-05')
+    enregistrerBudget(bd, { categorieId: 'maison', periode: 'an', montantCents: 300_000 }, 'houssein', '2026-12-05')
+    expect(() => enregistrerBudget(bd, { categorieId: 'paie', periode: 'mois', montantCents: 1 }, 'houssein')).toThrow()
+    const b = budgets(bd, '2026-12-05')!
+    expect(b.lignes.map((l) => [l.categorieId, l.depense])).toEqual([['epicerie', 150_000], ['maison', 360_000]])
+    expect(b.fixes).toEqual([expect.objectContaining({ compteId: 'pret-chalet', parMois: 100_000 })])
+    expect(b.sansBudget.find((x) => x.categorieId === 'interets')).toBeUndefined()
+  })
+
+  it('fait le compte de résultat du chalet et la part louée du duplex', () => {
+    attribuerBiens(bd)
+    const c = compteDeResultat(bd, 'chalet', '2026-12-05')!
+    expect(c.totalRevenus).toBe(12 * 150_000)
+    expect(c.totalDepenses).toBe(12 * 40_000) // les intérêts du prêt du chalet
+    expect(c.capital).toBe(12 * 60_000)
+    expect(c.auComptant).toBe(12 * (150_000 - 100_000))
+    const d = compteDeResultat(bd, 'duplex', '2026-12-05')!
+    expect(d.totalRevenus).toBe(12 * 90_000)
+    // Un tiers des taxes communes.
+    expect(d.totalDepenses).toBe(Math.round(12 * 30_000 * 0.3333))
+  })
+
+  it('retrace la valeur nette et classe les dettes de la plus chère à la moins chère', () => {
+    const v = historiqueValeurNette(bd, '2026-12-05')!
+    expect(v.points).toHaveLength(13)
+    const x = dettes(bd, '2026-12-05')
+    expect(x.dettes.map((d) => d.compteId)).toEqual(['pret-chalet', 'marge'])
+    expect(x.recommandations[0].titre).toContain('Prêt du chalet')
+    expect(x.recommandations[0].economieAn).toBe(Math.round((9_280_000 * 5) / 100))
+    expect(x.recommandations[1].titre).toContain('renouvellement')
+    expect(x.marges[0].parMois).toBe(0)
+  })
+})
