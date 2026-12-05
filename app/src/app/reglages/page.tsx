@@ -11,8 +11,8 @@ export default function Reglages() {
         <Ligne href="/reglages/comptes" titre="Comptes et biens" reponse={`${n.comptes} compte(s)`} note="Comptes, biens, catégories et membres." />
         <Ligne href="/reglages/regles" titre="Règles comptables" note="Une seule définition, pour chaque écran." />
         <Ligne href="/reglages/claude" titre="Claude" note="Clé, modèle et coût de la lecture des documents." />
-        <Ligne titre="Détecteurs" note="Étape 5" desactivee />
-        <Ligne titre="Accès et MCP" note="Étape 5" desactivee />
+        <Ligne href="/reglages/detecteurs" titre="Détecteurs" note="Ce qui peut apparaître dans Aujourd’hui, notifications, rejeu sur 52 semaines." />
+        <Ligne href="/reglages/acces" titre="Accès et MCP" note="Qui entre, et comment Claude Desktop lit vos données." />
         <Ligne href="/reglages/systeme" titre="Système" note="Base, version, journal des modifications." />
       </div>
     </>

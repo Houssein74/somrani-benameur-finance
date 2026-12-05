@@ -6,6 +6,8 @@ import { Navigation } from '@/components/Navigation'
 import { Etiquette } from '@/components/ui'
 import { idMembreCourant } from '@/lib/identite'
 import { membre, nbAVerifier } from '@/lib/requetes'
+import { bd } from '@/lib/db'
+import { noterVisite } from '@/lib/acces'
 import { modeDemo } from '@/lib/db'
 
 export const dynamic = 'force-dynamic'
@@ -37,6 +39,9 @@ export default async function Racine({ children }: { children: React.ReactNode }
       </html>
     )
   }
+
+  const { headers } = await import('next/headers')
+  noterVisite(bd(), m.id, (await headers()).get('user-agent'))
 
   return (
     <html lang="fr" data-theme={theme}>

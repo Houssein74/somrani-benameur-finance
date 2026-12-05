@@ -322,3 +322,5 @@ export const appelIa = sqliteTable('appel_ia', {
 
 // Lot 4 : documents qui enrichissent et placements (tables dans un fichier à part).
 export * from './schema-documents'
+// Lot 5 : Aujourd'hui, rappels, accès et MCP (fichier à part pour éviter les conflits entre lots).
+export * from './schema-aujourdhui'

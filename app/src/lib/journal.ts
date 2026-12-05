@@ -25,6 +25,9 @@ export const ENTITES = {
   fraisBien: { table: s.fraisBien, cle: s.fraisBien.id, champCle: 'id', libelle: 'Frais d’un bien' },
   fraisPaiement: { table: s.fraisPaiement, cle: s.fraisPaiement.id, champCle: 'id', libelle: 'Paiement d’un frais' },
   ...ENTITES_DOCUMENTS,
+  detection: { table: s.detection, cle: s.detection.id, champCle: 'id', libelle: 'Élément d’Aujourd’hui' },
+  reglageDetecteur: { table: s.reglageDetecteur, cle: s.reglageDetecteur.detecteur, champCle: 'detecteur', libelle: 'Réglage d’un détecteur' },
+  rappel: { table: s.rappel, cle: s.rappel.id, champCle: 'id', libelle: 'Rappel' },
   parametre: { table: s.parametre, cle: s.parametre.cle, champCle: 'cle', libelle: 'Réglage' },
 } satisfies Record<string, Entree>
 
