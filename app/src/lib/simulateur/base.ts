@@ -1,7 +1,7 @@
 // La base du simulateur, tirée de vos relevés (12 derniers mois complets, derniers soldes, dettes) et de vos
 // hypothèses saisies dans l'app (dates, rentes, rôles des sources de revenus). Rien de la famille dans le code :
 // les hypothèses vivent dans la table parametre, sous « simulateur.hypotheses ».
-import { and, desc, eq } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, isNull, ne } from 'drizzle-orm'
 import type { BD } from '../db'
 import * as s from '../db/schema'
 import { creer, modifier, type Qui } from '../journal'
@@ -128,16 +128,57 @@ export function sourcesRevenus(t: BD, h: Hypotheses, aujourdhui?: string): Sourc
     .sort((a, b) => b.total - a.total)
 }
 
-export type DetteSource = { compteId: string; nom: string; type: string; role: RoleDette; solde: number; paiement: number; taux: number | null; finTerme: string | null; bienId: string | null }
+export type DetteSource = { compteId: string; nom: string; type: string; role: RoleDette; solde: number; paiement: number; paiementVu: boolean; taux: number | null; finTerme: string | null; bienId: string | null }
 
-export function dettesSources(t: BD, h: Hypotheses): DetteSource[] {
+const sansAccents = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+
+/**
+ * Le paiement d'une dette lu sur les relevés, ramené au mois, quand il n'est pas entré dans Réglages › Comptes.
+ * D'abord les lignes de capital du prêt (Tout-En-Un) : le paiement entier est celui du compte qui paie, apparié
+ * le même jour. Sinon le texte de ses paiements (motif). La médiane des 4 derniers ; le rythme vient de l'écart
+ * médian entre eux (aux deux semaines, à la semaine, sinon au mois). Rien de trouvé : 0.
+ */
+export function paiementObserve(t: BD, compteId: string, motif: string | null, depuis: string): number {
+  const vus: { date: string; cents: number }[] = []
+  const capitaux = t.select().from(s.operation).where(and(eq(s.operation.compteId, compteId), eq(s.operation.categorieId, 'capital'), gte(s.operation.dateOperation, depuis))).all().filter((o) => o.montantCents > 0 && o.groupeTransfert)
+  const groupes = [...new Set(capitaux.map((o) => o.groupeTransfert!))]
+  if (groupes.length) {
+    const autres = t.select().from(s.operation).where(and(inArray(s.operation.groupeTransfert, groupes), ne(s.operation.compteId, compteId))).all()
+    for (const o of autres) {
+      const parent = o.parentId ? t.select().from(s.operation).where(eq(s.operation.id, o.parentId)).get() : undefined
+      const cents = -(parent?.montantCents ?? o.montantCents)
+      if (cents > 0) vus.push({ date: o.dateOperation, cents })
+    }
+  }
+  if (!vus.length && motif?.trim()) {
+    const m = sansAccents(motif.trim())
+    const ops = t.select().from(s.operation).where(and(isNull(s.operation.parentId), gte(s.operation.dateOperation, depuis), inArray(s.operation.statut, ['actif', 'ventile']))).all()
+    for (const o of ops) if (o.montantCents < 0 && o.compteId !== compteId && sansAccents(o.descriptionMasquee ?? '').includes(m)) vus.push({ date: o.dateOperation, cents: -o.montantCents })
+  }
+  if (!vus.length) return 0
+  const der = vus.sort((a, b) => a.date.localeCompare(b.date)).slice(-4)
+  const med = (xs: number[]) => {
+    const v = [...xs].sort((a, b) => a - b)
+    return v.length % 2 ? v[(v.length - 1) / 2] : Math.round((v[v.length / 2 - 1] + v[v.length / 2]) / 2)
+  }
+  const montant = med(der.map((x) => x.cents))
+  const ecarts = der.slice(1).map((x, i) => (Date.parse(x.date) - Date.parse(der[i].date)) / 86_400_000)
+  const ecart = ecarts.length ? med(ecarts) : 30
+  return parMois(montant, ecart <= 9 ? 'hebdomadaire' : ecart <= 18 ? 'aux_deux_semaines' : null)
+}
+
+export function dettesSources(t: BD, h: Hypotheses, aujourdhui?: string): DetteSource[] {
+  const fin = aujourdhui ?? t.select({ d: s.operation.dateOperation }).from(s.operation).orderBy(desc(s.operation.dateOperation)).limit(1).get()?.d ?? new Date().toISOString().slice(0, 10)
+  const depuis = new Date(Date.parse(`${fin}T12:00:00Z`) - 120 * 86_400_000).toISOString().slice(0, 10)
   const lignes = t.select({ c: s.compte, d: s.dette }).from(s.compte).leftJoin(s.dette, eq(s.dette.compteId, s.compte.id)).where(eq(s.compte.actif, true)).all()
   const res: DetteSource[] = []
   for (const { c, d } of lignes) {
     const so = t.select().from(s.solde).where(eq(s.solde.compteId, c.id)).orderBy(desc(s.solde.date)).limit(1).get()
     if (!so || so.soldeCents >= 0) continue
     const defaut: RoleDette = c.type === 'hypotheque' ? (c.bienId === 'chalet' ? 'chalet' : 'duplex') : c.type === 'marge' ? 'marge' : c.type === 'pret' ? 'pret' : c.type === 'courtage' ? 'courtage' : 'ignorer'
-    res.push({ compteId: c.id, nom: c.nom, type: c.type, role: h.rolesDettes[c.id] ?? defaut, solde: -so.soldeCents, paiement: d?.paiementCents ? parMois(d.paiementCents, d.frequence) : 0, taux: d?.taux ?? null, finTerme: d?.finTerme ?? null, bienId: c.bienId })
+    const entre = d?.paiementCents ? parMois(d.paiementCents, d.frequence) : 0
+    const vu = entre || !['hypotheque', 'pret'].includes(c.type) ? 0 : paiementObserve(t, c.id, d?.motifPaiement ?? null, depuis)
+    res.push({ compteId: c.id, nom: c.nom, type: c.type, role: h.rolesDettes[c.id] ?? defaut, solde: -so.soldeCents, paiement: entre || vu, paiementVu: !entre && vu > 0, taux: d?.taux ?? null, finTerme: d?.finTerme ?? null, bienId: c.bienId })
   }
   return res.sort((a, b) => b.solde - a.solde)
 }
@@ -184,7 +225,7 @@ export function construireBase(t: BD, aujourdhui?: string): BaseConstruite | nul
     .filter((d) => d.base > 0 || d.cible > 0)
   const reee = dollars(-ops.filter((o) => o.nature === 'epargne' && o.montantCents < 0).reduce((a, o) => a + o.montantCents, 0))
   // Dettes, selon leur rôle.
-  const ds = dettesSources(t, h)
+  const ds = dettesSources(t, h, aujourdhui)
   const somme = (r: RoleDette, f: (d: DetteSource) => number) => ds.filter((d) => d.role === r).reduce((a, d) => a + f(d), 0)
   const pondere = (r: RoleDette) => {
     const x = ds.filter((d) => d.role === r && d.taux != null)
@@ -194,7 +235,7 @@ export function construireBase(t: BD, aujourdhui?: string): BaseConstruite | nul
   for (const d of ds) if (d.role !== 'ignorer' && d.taux == null) manques.push({ champ: `taux-${d.compteId}`, texte: `Le taux de « ${d.nom} » manque (Réglages › Comptes).` })
   const chalet = ds.find((d) => d.role === 'chalet')
   if (chalet && !chalet.finTerme) manques.push({ champ: 'terme-chalet', texte: 'La fin du terme de l’hypothèque du chalet manque (Réglages › Comptes).' })
-  for (const d of ds.filter((x) => (x.role === 'duplex' || x.role === 'chalet' || x.role === 'pret') && !x.paiement)) manques.push({ champ: `paiement-${d.compteId}`, texte: `Le paiement de « ${d.nom} » manque (Réglages › Comptes).` })
+  for (const d of ds.filter((x) => (x.role === 'duplex' || x.role === 'chalet' || x.role === 'pret') && !x.paiement)) manques.push({ champ: `paiement-${d.compteId}`, texte: `Le paiement de « ${d.nom} » manque et aucun paiement n’a été trouvé sur vos relevés : entrez-le dans Réglages › Comptes (sans lui, la projection suppose une dette qui ne baisse pas).` })
   // Avoirs : régimes enregistrés de chacun, placements libres, immobilier.
   const comptes = t.select().from(s.compte).where(eq(s.compte.actif, true)).all()
   const soldeDe = (id: string) => t.select().from(s.solde).where(eq(s.solde.compteId, id)).orderBy(desc(s.solde.date)).limit(1).get()?.soldeCents ?? 0
@@ -299,7 +340,7 @@ export function construireBase(t: BD, aujourdhui?: string): BaseConstruite | nul
 /** Les montants en vigueur, tels que le simulateur les lit : une seule table pour tous les écrans. */
 export function montantsEnVigueur(b: BaseConstruite) {
   return {
-    paiements: b.dettes.filter((d) => d.role !== 'ignorer' && d.paiement > 0).map((d) => ({ nom: d.nom, parMois: d.paiement, source: 'Réglages › Comptes' })),
+    paiements: b.dettes.filter((d) => d.role !== 'ignorer' && d.paiement > 0).map((d) => ({ nom: d.nom, parMois: d.paiement, source: d.paiementVu ? 'vu sur vos relevés' : 'Réglages › Comptes' })),
     revenus: (Object.keys(b.base.revenus) as (keyof Base['revenus'])[]).filter((k) => b.base.revenus[k] > 0).map((k) => ({ role: k, annuel: b.base.revenus[k], source: 'relevés, 12 mois' })),
   }
 }

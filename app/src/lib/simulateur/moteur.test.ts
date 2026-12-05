@@ -78,4 +78,11 @@ describe('moteur du simulateur', () => {
     expect(k.budgetAn1).toBeCloseTo(53061.96387070392 / 12, 6)
     expect(k.tRetraite).toBe(171) // mars 2041, ses 65 ans
   })
+
+  it('ne rend jamais NaN quand un paiement ou un taux manque', () => {
+    const trou: Base = { ...base, dettes: { ...base.dettes, teuP: 0, teuTaux: 0, chaletP: 0 } }
+    const r = simuler(trou, { ...defaut, tauxTeu: 0 })
+    const k = chiffresCles(r)
+    for (const v of [k.budgetAn1, r.interetsTotal, r.atRet!.dettes, r.atRet!.vn, ...r.years.map((y) => y.valeurNette)]) expect(Number.isFinite(v)).toBe(true)
+  })
 })

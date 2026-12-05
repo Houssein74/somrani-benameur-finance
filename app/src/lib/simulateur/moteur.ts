@@ -99,9 +99,16 @@ export const pmt = (B: number, rate: number, n: number) => {
   if (n <= 0) return B
   return r === 0 ? B / n : (B * r) / (1 - Math.pow(1 + r, -n))
 }
+/** Nombre de mois pour rembourser B au paiement P. Un paiement absent ou qui ne couvre pas les intérêts ne rembourse
+ *  jamais : on plafonne à 30 ans plutôt que de laisser un NaN traverser toute la projection. */
+export const NPER_MAX = 360
 export const nper = (B: number, rate: number, P: number) => {
   const r = rate / 1200
-  return -Math.log(1 - (r * B) / P) / Math.log(1 + r)
+  if (!(B > 0)) return 0
+  if (!(P > 0)) return NPER_MAX
+  if (r === 0) return Math.min(NPER_MAX, B / P)
+  if (P <= r * B) return NPER_MAX
+  return Math.min(NPER_MAX, -Math.log(1 - (r * B) / P) / Math.log(1 + r))
 }
 const lerp3 = (x: number, pts: Courbe) => {
   if (x <= pts[0][0]) return pts[0][1]
