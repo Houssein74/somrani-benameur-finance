@@ -138,7 +138,13 @@ export async function rejouer(bd: BD, o: OptionsRejeu): Promise<ResultatRejeu> {
   }
 
   // 2. Les comptes : créés d'après les relevés eux-mêmes, puis chaque relevé retenu est publié, du plus ancien au plus récent.
-  const lus = bd.select().from(s.document).where(inArray(s.document.id, [...docs.keys()])).orderBy(asc(s.document.dateReleve), asc(s.document.periodeDebut)).all()
+  // Du plus ancien au plus récent ; à date égale, dans l'ordre des fichiers, pour que deux rejeux donnent le même résultat.
+  const lus = bd
+    .select()
+    .from(s.document)
+    .where(inArray(s.document.id, [...docs.keys()]))
+    .all()
+    .sort((a, b) => (a.dateReleve ?? '').localeCompare(b.dateReleve ?? '') || (a.periodeDebut ?? '').localeCompare(b.periodeDebut ?? '') || docs.get(a.id)!.localeCompare(docs.get(b.id)!))
   // Un relevé après l'autre : les soldes déjà publiés aident à reconnaître un compte sans numéro.
   for (const d of lus) {
     if (d.lu && d.statut !== 'reference') creerComptes(bd, d.lu as ReleveLu)
