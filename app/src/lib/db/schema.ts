@@ -183,3 +183,68 @@ export const journal = sqliteTable(
   },
   (t) => [index('journal_entite').on(t.entite, t.entiteId)],
 )
+
+// Étape 2 : ingestion ------------------------------------------------------------------------------------
+
+// recu : en file · en_lecture · a_verifier : lu mais retenu (solde, compte inconnu) · publie · non_lu : format
+// pas encore lu par Boussole · retire : retiré par vous · echec : erreur technique, voir « raison ».
+export const STATUTS_DOCUMENT = ['recu', 'en_lecture', 'a_verifier', 'publie', 'non_lu', 'retire', 'echec'] as const
+
+export const document = sqliteTable(
+  'document',
+  {
+    id: text('id').primaryKey(),
+    sha256: text('sha256').notNull().unique(),
+    nomOriginal: text('nom_original').notNull(),
+    mime: text('mime'),
+    taille: integer('taille').notNull(),
+    genre: text('genre').notNull(), // pdf, csv, xlsx, image…
+    cheminArchive: text('chemin_archive').notNull(), // relatif au dossier des données
+    pages: integer('pages'),
+    lecteur: text('lecteur'),
+    institution: text('institution'),
+    typeDocument: text('type_document'),
+    dateReleve: text('date_releve'),
+    periodeDebut: text('periode_debut'),
+    periodeFin: text('periode_fin'),
+    statut: text('statut', { enum: STATUTS_DOCUMENT }).notNull().default('recu'),
+    source: text('source', { enum: ['depot', 'partage'] }).notNull().default('depot'),
+    deposePar: text('depose_par').references(() => membre.id),
+    recuLe: text('recu_le').notNull(),
+    traiteLe: text('traite_le'),
+    confiance: real('confiance'),
+    raison: text('raison'),
+    // Le relevé lu et masqué, gardé pour publier après une décision sans relire le fichier.
+    lu: text('lu', { mode: 'json' }),
+    controles: text('controles', { mode: 'json' }),
+  },
+  (t) => [index('document_statut').on(t.statut)],
+)
+
+export const tache = sqliteTable('tache', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  type: text('type').notNull(), // « lire_document »
+  documentId: text('document_id').references(() => document.id),
+  etat: text('etat', { enum: ['attente', 'en_cours', 'faite', 'erreur'] }).notNull().default('attente'),
+  essais: integer('essais').notNull().default(0),
+  creeLe: text('cree_le').notNull(),
+  debut: text('debut'),
+  fin: text('fin'),
+  message: text('message'),
+})
+
+export const TYPES_A_VERIFIER = ['compte_inconnu', 'solde', 'doublon', 'lecture'] as const
+
+export const aVerifier = sqliteTable('a_verifier', {
+  id: text('id').primaryKey(),
+  type: text('type', { enum: TYPES_A_VERIFIER }).notNull(),
+  documentId: text('document_id').references(() => document.id),
+  operationId: text('operation_id'),
+  titre: text('titre').notNull(),
+  detail: text('detail'),
+  donnees: text('donnees', { mode: 'json' }),
+  creeLe: text('cree_le').notNull(),
+  resoluLe: text('resolu_le'),
+  resolution: text('resolution'),
+  resoluPar: text('resolu_par'),
+})

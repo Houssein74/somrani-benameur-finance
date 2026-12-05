@@ -1,9 +1,10 @@
 // Toute modification d'une donnée passe par ici : elle est inscrite au journal avec l'état avant et après,
 // ce qui rend chaque correction réversible (« Annuler »).
-import { and, eq, gt, isNull, ne } from 'drizzle-orm'
+import { and, desc, eq, gt, isNull, ne } from 'drizzle-orm'
 import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core'
 import type { BD } from './db'
 import * as s from './db/schema'
+import { publier, retirer } from './ingestion/pipeline'
 
 type Entree = { table: SQLiteTable; cle: SQLiteColumn; champCle: string; libelle: string }
 
@@ -30,7 +31,7 @@ function lire(bd: BD, entite: NomEntite, id: string): Ligne | undefined {
   return bd.select().from(e.table).where(eq(e.cle, id)).get() as Ligne | undefined
 }
 
-function inscrire(bd: BD, v: { qui: Qui; action: string; entite: string; entiteId: string; avant: unknown; apres: unknown; resume: string }) {
+export function inscrire(bd: BD, v: { qui: Qui; action: string; entite: string; entiteId: string; avant: unknown; apres: unknown; resume: string }) {
   return bd.insert(s.journal).values({ ...v, quand: new Date().toISOString() }).returning({ id: s.journal.id }).get().id
 }
 
@@ -89,6 +90,16 @@ export function annuler(bd: BD, journalId: number, qui: Qui): number {
       )
       .all()
     if (nonAnnulees.length) throw new ErreurJournal('Une modification plus récente de la même donnée existe : annulez-la d’abord.')
+    if (j.entite === 'document') {
+      // Publier un document s'annule en le retirant, et inversement.
+      if (j.action === 'publier') retirer(t, j.entiteId, qui)
+      else if (j.action === 'retirer') publier(t, j.entiteId, qui, { malgreEcart: true })
+      const derniere = t.select({ id: s.journal.id }).from(s.journal).where(eq(s.journal.entiteId, j.entiteId)).orderBy(desc(s.journal.id)).get()!
+      // L'action inverse vient d'être inscrite : on la marque comme l'annulation de celle-ci.
+      t.update(s.journal).set({ action: 'annuler', resume: `Annulé : ${j.resume}` }).where(eq(s.journal.id, derniere.id)).run()
+      t.update(s.journal).set({ annulePar: derniere.id }).where(eq(s.journal.id, j.id)).run()
+      return derniere.id
+    }
     const entite = j.entite as NomEntite
     const e: Entree = ENTITES[entite]
     if (!e) throw new ErreurJournal(`Type inconnu : ${j.entite}`)

@@ -1,5 +1,5 @@
 // Lectures pour les écrans. Les écritures passent par les actions serveur et le journal.
-import { asc, desc, eq, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { bd } from './db'
 import * as s from './db/schema'
 import { revenusDepenses, flux, type OpComptable } from './ledger/definitions'
@@ -56,4 +56,80 @@ export function bilanMois(mois: string) {
 export function dernierMoisAvecOperations(): string | null {
   const r = bd().select({ m: sql<string>`max(substr(${s.operation.dateOperation}, 1, 7))` }).from(s.operation).get()
   return r?.m ?? null
+}
+
+// Ingestion -------------------------------------------------------------------------------------------------
+
+export const nbAVerifier = () => (bd().select({ n: sql<number>`count(*)` }).from(s.aVerifier).where(isNull(s.aVerifier.resoluLe)).get()?.n ?? 0)
+
+export const casOuverts = () =>
+  bd()
+    .select({ c: s.aVerifier, doc: s.document })
+    .from(s.aVerifier)
+    .leftJoin(s.document, eq(s.document.id, s.aVerifier.documentId))
+    .where(isNull(s.aVerifier.resoluLe))
+    .orderBy(asc(s.aVerifier.creeLe))
+    .all()
+
+export const documents = (limite = 100) => bd().select().from(s.document).orderBy(desc(s.document.recuLe)).limit(limite).all()
+export const documentParId = (id: string) => bd().select().from(s.document).where(eq(s.document.id, id)).get()
+export const enCours = () => bd().select({ n: sql<number>`count(*)` }).from(s.document).where(inArray(s.document.statut, ['recu', 'en_lecture'])).get()?.n ?? 0
+
+export function operationsDuDocument(id: string) {
+  return bd()
+    .select({ o: s.operation, compte: s.compte.nom, typeCompte: s.compte.type, categorie: s.categorie.nom })
+    .from(s.operation)
+    .innerJoin(s.compte, eq(s.compte.id, s.operation.compteId))
+    .leftJoin(s.categorie, eq(s.categorie.id, s.operation.categorieId))
+    .where(eq(s.operation.documentId, id))
+    .orderBy(asc(s.operation.dateOperation), asc(s.operation.rang))
+    .all()
+}
+
+export type Manque = { compteId: string; compte: string; type: 'trou' | 'attendu' | 'aucun'; du?: string; au?: string; attenduLe?: string }
+
+/**
+ * Ce qui manque, compte par compte : un trou entre deux relevés reçus, le prochain relevé en retard
+ * (plus de 10 jours après la fin du cycle suivant), ou aucun relevé encore pour un compte qui en attend un.
+ */
+export function relevesManquants(aujourdhui = new Date().toISOString().slice(0, 10)): Manque[] {
+  const cs = bd().select().from(s.compte).where(and(eq(s.compte.actif, true), eq(s.compte.releveAttendu, true))).orderBy(asc(s.compte.institution), asc(s.compte.nom)).all()
+  const res: Manque[] = []
+  for (const c of cs) {
+    const periodes = bd()
+      .selectDistinct({ debut: s.document.periodeDebut, fin: s.document.periodeFin })
+      .from(s.solde)
+      .innerJoin(s.document, eq(s.document.id, s.solde.documentId))
+      .where(and(eq(s.solde.compteId, c.id), eq(s.document.statut, 'publie')))
+      .orderBy(asc(s.document.periodeDebut))
+      .all()
+      .filter((p): p is { debut: string; fin: string } => !!p.debut && !!p.fin)
+    const nom = `${c.institution} ${c.nom}${c.derniers4 ? ` ··${c.derniers4}` : ''}`
+    if (!periodes.length) {
+      res.push({ compteId: c.id, compte: nom, type: 'aucun' })
+      continue
+    }
+    for (let i = 1; i < periodes.length; i++) {
+      const apres = jour(periodes[i - 1].fin, 1)
+      if (periodes[i].debut > jour(apres, 3)) res.push({ compteId: c.id, compte: nom, type: 'trou', du: apres, au: jour(periodes[i].debut, -1) })
+    }
+    const derniere = periodes[periodes.length - 1].fin
+    const prochain = moisPlusUn(derniere)
+    if (jour(prochain, 10) < aujourdhui) res.push({ compteId: c.id, compte: nom, type: 'attendu', du: jour(derniere, 1), attenduLe: prochain })
+  }
+  return res
+}
+
+function jour(d: string, n: number) {
+  const x = new Date(d + 'T12:00:00Z')
+  x.setUTCDate(x.getUTCDate() + n)
+  return x.toISOString().slice(0, 10)
+}
+
+function moisPlusUn(d: string) {
+  const [a, m, j] = d.split('-').map(Number)
+  const x = new Date(Date.UTC(a, m, 1, 12)) // premier du mois suivant
+  const dernier = new Date(Date.UTC(a, m + 1, 0, 12)).getUTCDate()
+  x.setUTCDate(Math.min(j, dernier))
+  return x.toISOString().slice(0, 10)
 }

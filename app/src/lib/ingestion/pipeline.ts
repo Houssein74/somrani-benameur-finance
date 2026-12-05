@@ -1,0 +1,450 @@
+// L'ingestion d'un document, étape par étape : Reçu → Reconnu → Lu → Masqué → Contrôlé → Recoupé → Classé → Publié.
+// Vous déposez ; l'app ne pose aucune question. Ce qu'elle ne peut pas trancher va dans « À vérifier »,
+// sans bloquer le reste, et les opérations du document ne comptent pas tant que vous n'avez pas décidé.
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
+import { and, between, eq, isNull, ne } from 'drizzle-orm'
+import type { BD } from '../db'
+import { dossierDonnees } from '../db'
+import * as s from '../db/schema'
+import { inscrire } from '../journal'
+import { cleMarchand, motif } from './classement'
+import { extraire, genreDe } from './contenu'
+import { balance, controler, type ControleCompte } from './controle'
+import { reconnaitre } from './lecteurs'
+import { masquer } from './masquage'
+import { ajouterJours, ecartJours, ecartJoursOuvrables } from './texte'
+import { ErreurLecture, type CompteLu, type OperationLue, type ReleveLu } from './types'
+
+export type Doc = typeof s.document.$inferSelect
+type Op = typeof s.operation.$inferSelect
+
+const maintenant = () => new Date().toISOString()
+const sha256 = (b: Uint8Array) => crypto.createHash('sha256').update(b).digest('hex')
+const court = (texte: string) => crypto.createHash('sha256').update(texte).digest('hex').slice(0, 20)
+
+/** Priorité des sources : relevé PDF > export Excel ou CSV > capture. */
+export const PRIORITE: Record<string, number> = { releve_compte: 3, releve_carte: 3, releve_pret: 3, export: 2, capture: 1 }
+
+// 1. Reçu ---------------------------------------------------------------------------------------------------
+
+export function recevoir(
+  bd: BD,
+  f: { octets: Uint8Array; nom: string; mime?: string; deposePar: string | null; source?: 'depot' | 'partage' },
+): { id: string; deja: boolean; nom: string } {
+  const empreinte = sha256(f.octets)
+  const existant = bd.select().from(s.document).where(eq(s.document.sha256, empreinte)).get()
+  if (existant) return { id: existant.id, deja: true, nom: existant.nomOriginal }
+  const id = crypto.randomUUID()
+  const genre = genreDe(f.nom, f.mime ?? '', f.octets)
+  const ext = path.extname(f.nom).toLowerCase().replace(/[^.a-z0-9]/g, '') || `.${genre}`
+  const relatif = path.join('archive', 'entrant', `${id}${ext}`)
+  const absolu = path.join(dossierDonnees(), relatif)
+  fs.mkdirSync(path.dirname(absolu), { recursive: true })
+  fs.writeFileSync(absolu, f.octets)
+  const quand = maintenant()
+  bd.transaction((tx) => {
+    tx.insert(s.document)
+      .values({ id, sha256: empreinte, nomOriginal: f.nom, mime: f.mime ?? null, taille: f.octets.length, genre, cheminArchive: relatif, source: f.source ?? 'depot', deposePar: f.deposePar, recuLe: quand })
+      .run()
+    tx.insert(s.tache).values({ type: 'lire_document', documentId: id, creeLe: quand }).run()
+  })
+  return { id, deja: false, nom: f.nom }
+}
+
+// 2 à 5. Reconnu, lu, masqué, contrôlé ------------------------------------------------------------------------
+
+const RAISON_NON_LU: Record<string, string> = {
+  image: 'Les photos et captures d’écran seront lues par Claude à une prochaine étape. Le fichier est gardé.',
+  xls: 'Ancien format Excel (.xls) : enregistrez-le en .xlsx ou en CSV, puis déposez-le de nouveau.',
+  pdf: 'Boussole ne lit pas encore ce type de document (placements, prêts, factures…). Il est gardé et sera lu dès que son lecteur existera.',
+  inconnu: 'Format de fichier inconnu. Il est gardé.',
+}
+
+export async function traiterDocument(bd: BD, id: string): Promise<Doc> {
+  const d = bd.select().from(s.document).where(eq(s.document.id, id)).get()
+  if (!d) throw new Error(`Document introuvable : ${id}`)
+  bd.update(s.document).set({ statut: 'en_lecture' }).where(eq(s.document.id, id)).run()
+  const octets = new Uint8Array(fs.readFileSync(path.join(dossierDonnees(), d.cheminArchive)))
+  const contenu = await extraire(d.genre as Parameters<typeof extraire>[0], octets, d.nomOriginal)
+  const pages = contenu.genre === 'pdf' ? contenu.pages.length : null
+  const lecteur = reconnaitre(contenu)
+  if (!lecteur) {
+    bd.update(s.document).set({ statut: 'non_lu', pages, raison: RAISON_NON_LU[d.genre] ?? RAISON_NON_LU.inconnu, traiteLe: maintenant() }).where(eq(s.document.id, id)).run()
+    return lire(bd, id)
+  }
+  let lu: ReleveLu
+  try {
+    lu = masquer(lecteur.lire(contenu))
+  } catch (e) {
+    if (!(e instanceof ErreurLecture)) throw e
+    bd.transaction((tx) => {
+      tx.update(s.document).set({ statut: 'a_verifier', pages, lecteur: lecteur.id, raison: `Lecture impossible : ${e.message}`, traiteLe: maintenant() }).where(eq(s.document.id, id)).run()
+      ouvrirCas(tx as unknown as BD, { type: 'lecture', documentId: id, titre: `${d.nomOriginal} n’a pas pu être lu`, detail: `${lecteur.nom} : ${e.message}` })
+    })
+    return lire(bd, id)
+  }
+  const controles = controler(lu)
+  const debut = lu.comptes.map((c) => c.periode.debut).sort()[0]
+  const fin = lu.comptes.map((c) => c.periode.fin).sort().pop()!
+  bd.update(s.document)
+    .set({ lecteur: lecteur.id, institution: lu.institution || null, typeDocument: lu.typeDocument, dateReleve: lu.dateReleve, periodeDebut: debut, periodeFin: fin, pages, lu, controles, confiance: lu.typeDocument === 'export' ? 0.85 : 1, traiteLe: maintenant() })
+    .where(eq(s.document.id, id))
+    .run()
+  ranger(bd, id, lu)
+  publier(bd, id, d.deposePar ?? 'systeme')
+  return lire(bd, id)
+}
+
+const lire = (bd: BD, id: string) => bd.select().from(s.document).where(eq(s.document.id, id)).get()!
+
+/** Range l'original : archive/2026/BN carte ··0002/2026-11-24 BN carte ··0002.pdf. Le nom d'origine reste dans la base. */
+function ranger(bd: BD, id: string, lu: ReleveLu) {
+  const d = lire(bd, id)
+  const c = lu.comptes[0]
+  const nom = [lu.institution, lu.comptes.length > 1 ? lu.comptes.map((x) => x.type).filter((v, i, a) => a.indexOf(v) === i).join('+') : c.type, c.derniers4 ? `··${c.derniers4}` : '']
+    .filter(Boolean)
+    .join(' ')
+    .replace(/[\\/:*?"<>|]/g, '-')
+  const ext = path.extname(d.cheminArchive)
+  let relatif = path.join('archive', lu.dateReleve.slice(0, 4), nom, `${lu.dateReleve} ${nom}${ext}`)
+  if (relatif === d.cheminArchive) return
+  if (fs.existsSync(path.join(dossierDonnees(), relatif))) relatif = relatif.replace(ext, ` (${id.slice(0, 8)})${ext}`)
+  fs.mkdirSync(path.dirname(path.join(dossierDonnees(), relatif)), { recursive: true })
+  fs.renameSync(path.join(dossierDonnees(), d.cheminArchive), path.join(dossierDonnees(), relatif))
+  bd.update(s.document).set({ cheminArchive: relatif }).where(eq(s.document.id, id)).run()
+}
+
+// « À vérifier » ----------------------------------------------------------------------------------------------
+
+export function ouvrirCas(bd: BD, c: { type: (typeof s.TYPES_A_VERIFIER)[number]; documentId?: string; operationId?: string; titre: string; detail?: string; donnees?: unknown }) {
+  // Un même cas ouvert n'est jamais dupliqué (même document, même type, mêmes données).
+  const ouverts = bd
+    .select()
+    .from(s.aVerifier)
+    .where(and(eq(s.aVerifier.type, c.type), c.documentId ? eq(s.aVerifier.documentId, c.documentId) : isNull(s.aVerifier.documentId), isNull(s.aVerifier.resoluLe)))
+    .all()
+  if (ouverts.some((o) => JSON.stringify(o.donnees ?? null) === JSON.stringify(c.donnees ?? null) && o.operationId === (c.operationId ?? null))) return
+  bd.insert(s.aVerifier)
+    .values({ id: crypto.randomUUID(), type: c.type, documentId: c.documentId ?? null, operationId: c.operationId ?? null, titre: c.titre, detail: c.detail ?? null, donnees: c.donnees ?? null, creeLe: maintenant() })
+    .run()
+}
+
+export function resoudreCas(bd: BD, casId: string, resolution: string, qui: string) {
+  bd.update(s.aVerifier).set({ resoluLe: maintenant(), resolution, resoluPar: qui }).where(eq(s.aVerifier.id, casId)).run()
+}
+
+// Comptes ---------------------------------------------------------------------------------------------------
+
+const INSTITUTIONS: Record<string, RegExp> = { BN: /nationale|\bbn\b|\bbnc\b|\bnbc\b/i, RBC: /rbc|royale/i }
+
+export function trouverCompte(bd: BD, institution: string, c: CompteLu): string | null {
+  const candidats = bd.select().from(s.compte).where(eq(s.compte.derniers4, c.derniers4)).all()
+  const parInst = candidats.filter((x) => !institution || !INSTITUTIONS[institution] || INSTITUTIONS[institution].test(x.institution))
+  const choix = parInst.length ? parInst : candidats
+  if (choix.length) return choix[0].id
+  // Une carte peut avoir été saisie avec le numéro d'une des cartes plutôt que celui du compte.
+  const cartes = [...new Set(c.operations.map((o) => o.carte4).filter(Boolean))] as string[]
+  for (const c4 of cartes) {
+    const x = bd.select().from(s.compte).where(and(eq(s.compte.derniers4, c4), eq(s.compte.type, 'carte'))).get()
+    if (x) return x.id
+  }
+  return null
+}
+
+export const TYPE_COMPTE: Record<CompteLu['type'], (typeof s.TYPES_COMPTE)[number]> = {
+  cheques: 'cheques',
+  epargne: 'cheques',
+  carte: 'carte',
+  marge: 'marge',
+  hypotheque: 'hypotheque',
+  pret: 'pret',
+}
+
+// 6 à 8. Recoupé, classé, publié --------------------------------------------------------------------------------
+
+/**
+ * Publie un document lu : ses opérations entrent toutes d'un coup, avec les soldes d'ouverture et de clôture.
+ * Retenu (statut « à vérifier ») si un solde ne balance pas ou si un compte est inconnu.
+ */
+export function publier(bd: BD, id: string, qui: string, options: { malgreEcart?: boolean } = {}): { publie: boolean; nouvelles: number; connues: number } {
+  const d = lire(bd, id)
+  const lu = d.lu as ReleveLu | null
+  const controles = (d.controles ?? []) as ControleCompte[]
+  if (!lu) throw new Error('Document pas encore lu')
+  if (!options.malgreEcart && !balance(controles)) {
+    bd.transaction((tx) => {
+      tx.update(s.document).set({ statut: 'a_verifier', raison: 'Un solde ne balance pas' }).where(eq(s.document.id, id)).run()
+      const ko = controles.filter((c) => c.ecartCents)
+      ouvrirCas(tx as unknown as BD, {
+        type: 'solde',
+        documentId: id,
+        titre: `${d.nomOriginal} ne balance pas`,
+        detail: ko.map((c) => `Compte ··${c.derniers4} : solde d’ouverture + opérations − solde de clôture = ${((c.ecartCents ?? 0) / 100).toFixed(2).replace('.', ',')} $`).join(' · '),
+      })
+    })
+    return { publie: false, nouvelles: 0, connues: 0 }
+  }
+  const comptes = lu.comptes.map((c) => trouverCompte(bd, lu.institution, c))
+  const inconnus = lu.comptes.filter((_, i) => !comptes[i])
+  if (inconnus.length) {
+    bd.transaction((tx) => {
+      tx.update(s.document).set({ statut: 'a_verifier', raison: 'Compte inconnu' }).where(eq(s.document.id, id)).run()
+      for (const c of inconnus)
+        ouvrirCas(tx as unknown as BD, {
+          type: 'compte_inconnu',
+          documentId: id,
+          titre: `Compte ··${c.derniers4 || '?'} inconnu`,
+          detail: `${lu.institution ? lu.institution + ', ' : ''}${c.libelle}. Créez-le, ou dites à quel compte il correspond.`,
+          donnees: { derniers4: c.derniers4, type: TYPE_COMPTE[c.type], institution: lu.institution, libelle: c.libelle },
+        })
+    })
+    return { publie: false, nouvelles: 0, connues: 0 }
+  }
+
+  return bd.transaction((tx) => {
+    const t = tx as unknown as BD
+    const priorite = PRIORITE[lu.typeDocument] ?? 2
+    const confiance = lu.typeDocument === 'export' ? 0.85 : 1
+    let nouvelles = 0
+    let connues = 0
+    const inserees: string[] = []
+    lu.comptes.forEach((c, i) => {
+      const compteId = comptes[i]!
+      const typeCompte = t.select({ type: s.compte.type }).from(s.compte).where(eq(s.compte.id, compteId)).get()!.type
+      const r = enregistrerOperations(t, { documentId: id, compteId, typeCompte, c, priorite, confiance, deposePar: d.deposePar })
+      nouvelles += r.nouvelles
+      connues += r.connues
+      inserees.push(...r.ids)
+      // Soldes : la veille du début (ouverture) et la fin (clôture).
+      const soldes: [string, number | null][] = [
+        [ajouterJours(c.periode.debut, -1), c.soldeOuvertureCents],
+        [c.periode.fin, c.soldeClotureCents],
+      ]
+      for (const [date, cents] of soldes) {
+        if (cents == null) continue
+        t.insert(s.solde).values({ compteId, date, soldeCents: cents, documentId: id }).onConflictDoUpdate({ target: [s.solde.compteId, s.solde.date], set: { soldeCents: cents, documentId: id } }).run()
+      }
+    })
+    recouperVirements(t, inserees)
+    t.update(s.document)
+      .set({ statut: 'publie', raison: nouvelles === 0 && connues > 0 ? 'Toutes ses opérations étaient déjà connues (le même relevé déposé deux fois ?)' : null })
+      .where(eq(s.document.id, id))
+      .run()
+    // Les cas ouverts de ce document sont réglés par la publication.
+    t.update(s.aVerifier).set({ resoluLe: maintenant(), resolution: 'publie', resoluPar: qui }).where(and(eq(s.aVerifier.documentId, id), isNull(s.aVerifier.resoluLe))).run()
+    inscrire(t, {
+      qui,
+      action: 'publier',
+      entite: 'document',
+      entiteId: id,
+      avant: null,
+      apres: { nouvelles, connues, comptes: lu.comptes.map((c) => c.derniers4) },
+      resume: `${d.nomOriginal} publié : ${nouvelles} opération(s)${connues ? `, ${connues} déjà connue(s)` : ''}${options.malgreEcart ? ', malgré un écart de solde' : ''}`,
+    })
+    return { publie: true, nouvelles, connues }
+  })
+}
+
+type Nouvelle = OperationLue & { rang: number }
+
+function enregistrerOperations(
+  t: BD,
+  p: { documentId: string; compteId: string; typeCompte: string; c: CompteLu; priorite: number; confiance: number; deposePar: string | null },
+): { nouvelles: number; connues: number; ids: string[] } {
+  // Rang dans le document : deux cafés identiques le même jour restent deux cafés.
+  const vus = new Map<string, number>()
+  const ops: Nouvelle[] = p.c.operations.map((o) => {
+    const k = `${o.dateOperation}|${o.montantCents}`
+    const rang = vus.get(k) ?? 0
+    vus.set(k, rang + 1)
+    return { ...o, rang }
+  })
+  // Doublons : seulement dans la période déjà couverte par une autre source du même compte.
+  const existantes = t
+    .select()
+    .from(s.operation)
+    .where(and(eq(s.operation.compteId, p.compteId), eq(s.operation.statut, 'actif'), ne(s.operation.documentId, p.documentId), between(s.operation.dateOperation, ajouterJours(p.c.periode.debut, -3), ajouterJours(p.c.periode.fin, 3))))
+    .all()
+  const paires = apparier(ops, existantes)
+  let connues = 0
+  let nouvelles = 0
+  const ids: string[] = []
+  ops.forEach((o, i) => {
+    const ancienne = paires.get(i)
+    if (ancienne && ancienne.prioriteSource >= p.priorite) {
+      connues++
+      return
+    }
+    const id = court(`${p.documentId}|${p.compteId}|${o.dateOperation}|${o.montantCents}|${o.rang}`)
+    const classe = ancienne?.categorieId
+      ? { categorieId: ancienne.categorieId, nature: ancienne.nature, marchandId: ancienne.marchandId }
+      : classer(t, o, p.typeCompte)
+    t.insert(s.operation)
+      .values({
+        id,
+        compteId: p.compteId,
+        documentId: p.documentId,
+        rang: o.rang,
+        dateOperation: o.dateOperation,
+        dateInscription: o.dateInscription ?? null,
+        montantCents: o.montantCents,
+        deviseOrigine: o.deviseOrigine ?? null,
+        montantOrigineCents: o.montantOrigineCents ?? null,
+        descriptionMasquee: o.description,
+        carte4: o.carte4 ?? null,
+        prioriteSource: p.priorite,
+        empreinte: court(`${p.compteId}|${o.dateOperation}|${o.montantCents}|${o.rang}`),
+        confiance: p.confiance,
+        deposePar: p.deposePar,
+        note: ancienne?.note ?? null,
+        bienId: ancienne?.bienId ?? null,
+        ...classe,
+      })
+      .run()
+    if (ancienne) {
+      // La meilleure source remplace l'autre et reprend vos corrections.
+      t.update(s.operation).set({ statut: 'remplace', parentId: id }).where(eq(s.operation.id, ancienne.id)).run()
+      connues++
+    } else nouvelles++
+    ids.push(id)
+  })
+  return { nouvelles, connues, ids }
+}
+
+/**
+ * Appariement un pour un sur le montant au cent et la date (3 jours au plus, date d'achat ou d'inscription).
+ * L'écart de dates le plus petit l'emporte ; la description ne sert qu'à départager.
+ */
+export function apparier(nouvelles: Nouvelle[], existantes: Op[]): Map<number, Op> {
+  const candidats: { i: number; op: Op; ecart: number; proche: number }[] = []
+  nouvelles.forEach((n, i) => {
+    for (const e of existantes) {
+      if (e.montantCents !== n.montantCents) continue
+      const dn = [n.dateOperation, n.dateInscription].filter(Boolean) as string[]
+      const de = [e.dateOperation, e.dateInscription].filter(Boolean) as string[]
+      const ecart = Math.min(...dn.flatMap((a) => de.map((b) => Math.abs(ecartJours(a, b)))))
+      if (ecart > 3) continue
+      candidats.push({ i, op: e, ecart, proche: similarite(n.description, e.descriptionMasquee) })
+    }
+  })
+  candidats.sort((a, b) => a.ecart - b.ecart || b.proche - a.proche)
+  const res = new Map<number, Op>()
+  const prises = new Set<string>()
+  for (const c of candidats) {
+    if (res.has(c.i) || prises.has(c.op.id)) continue
+    res.set(c.i, c.op)
+    prises.add(c.op.id)
+  }
+  return res
+}
+
+function similarite(a: string, b: string): number {
+  const ma = new Set(cleMarchand(a).split(' '))
+  const mb = cleMarchand(b).split(' ')
+  return mb.filter((m) => m && ma.has(m)).length
+}
+
+/** Motifs connus, puis l'habitude du marchand. Sans catégorie : une sortie est une dépense, un crédit de carte un remboursement. */
+function classer(t: BD, o: OperationLue, typeCompte: string): { categorieId: string | null; nature: s.Nature | null; marchandId: string | null } {
+  const m = motif(o.description)
+  if (m && m.transfert !== 'faible') return { categorieId: m.categorie, nature: m.nature, marchandId: null }
+  if (m?.transfert === 'faible') return { categorieId: null, nature: null, marchandId: null } // tranché par l'appariement des virements
+  const cle = cleMarchand(o.marchand ?? o.description)
+  let marchandId: string | null = null
+  let categorieId: string | null = null
+  if (cle) {
+    const existant = t.select().from(s.marchand).where(eq(s.marchand.cleNormalisee, cle)).get()
+    if (existant) {
+      marchandId = existant.id
+      categorieId = existant.categorieDefaut
+    } else {
+      marchandId = court(`marchand|${cle}`)
+      const nom = cle.toLowerCase().replace(/(^|\s)\S/g, (x) => x.toUpperCase())
+      t.insert(s.marchand).values({ id: marchandId, nom, cleNormalisee: cle }).onConflictDoNothing().run()
+    }
+  }
+  const nature: s.Nature | null = categorieId
+    ? (t.select({ n: s.categorie.nature }).from(s.categorie).where(eq(s.categorie.id, categorieId)).get()?.n ?? null)
+    : o.montantCents < 0
+      ? 'depense'
+      : typeCompte === 'carte'
+        ? 'remboursement'
+        : null
+  return { categorieId, nature, marchandId }
+}
+
+/**
+ * Virements entre vos comptes : montant égal et de signe opposé, 0 à 3 jours ouvrables d'écart, motif connu
+ * d'au moins un côté. Les deux moitiés deviennent un transfert. Une moitié seule au motif sûr reste
+ * « transfert présumé » (sans groupe) et se complète au dépôt suivant.
+ */
+export function recouperVirements(t: BD, ids: string[]) {
+  for (const id of ids) {
+    const op = t.select().from(s.operation).where(eq(s.operation.id, id)).get()
+    if (!op || op.groupeTransfert || op.statut !== 'actif') continue
+    const mo = motif(op.descriptionMasquee)
+    const candidats = t
+      .select({ op: s.operation, type: s.compte.type })
+      .from(s.operation)
+      .innerJoin(s.compte, eq(s.compte.id, s.operation.compteId))
+      .where(
+        and(
+          ne(s.operation.compteId, op.compteId),
+          eq(s.operation.montantCents, -op.montantCents),
+          eq(s.operation.statut, 'actif'),
+          isNull(s.operation.groupeTransfert),
+          between(s.operation.dateOperation, ajouterJours(op.dateOperation, -5), ajouterJours(op.dateOperation, 5)),
+        ),
+      )
+      .all()
+      .filter((c) => ecartJoursOuvrables(c.op.dateOperation, op.dateOperation) <= 3)
+      .filter((c) => mo?.transfert || motif(c.op.descriptionMasquee)?.transfert)
+      .sort((a, b) => Math.abs(ecartJours(a.op.dateOperation, op.dateOperation)) - Math.abs(ecartJours(b.op.dateOperation, op.dateOperation)) || +!!motif(b.op.descriptionMasquee) - +!!motif(a.op.descriptionMasquee))
+    const autre = candidats[0]
+    if (!autre) continue
+    const typeOp = t.select({ type: s.compte.type }).from(s.compte).where(eq(s.compte.id, op.compteId)).get()!.type
+    const types = [typeOp, autre.type]
+    const sortie = op.montantCents < 0 ? typeOp : autre.type
+    const categorieId = types.includes('carte') ? 'paiement-carte' : sortie === 'marge' ? 'avance-marge' : types.some((x) => x === 'hypotheque' || x === 'pret') ? 'capital' : 'virement'
+    const nature: s.Nature = categorieId === 'capital' ? 'capital' : 'transfert'
+    const groupe = crypto.randomUUID()
+    for (const x of [op.id, autre.op.id]) t.update(s.operation).set({ groupeTransfert: groupe, categorieId, nature, marchandId: null }).where(eq(s.operation.id, x)).run()
+  }
+}
+
+// Retirer un document -------------------------------------------------------------------------------------------
+
+/** Retire les opérations et les soldes d'un document publié ; l'original reste archivé. */
+export function retirer(bd: BD, id: string, qui: string) {
+  return bd.transaction((tx) => {
+    const t = tx as unknown as BD
+    const d = lire(t, id)
+    const ops = t.select().from(s.operation).where(eq(s.operation.documentId, id)).all()
+    for (const o of ops) {
+      if (o.groupeTransfert)
+        t.update(s.operation).set({ groupeTransfert: null, categorieId: null, nature: null }).where(and(eq(s.operation.groupeTransfert, o.groupeTransfert), ne(s.operation.documentId, id))).run()
+      // Une opération remplacée par celle-ci redevient active.
+      t.update(s.operation).set({ statut: 'actif', parentId: null }).where(eq(s.operation.parentId, o.id)).run()
+    }
+    for (const o of ops) t.delete(s.operationEtiquette).where(eq(s.operationEtiquette.operationId, o.id)).run()
+    t.delete(s.operation).where(eq(s.operation.documentId, id)).run()
+    t.delete(s.solde).where(eq(s.solde.documentId, id)).run()
+    t.update(s.document).set({ statut: 'retire' }).where(eq(s.document.id, id)).run()
+    t.update(s.aVerifier).set({ resoluLe: maintenant(), resolution: 'retire', resoluPar: qui }).where(and(eq(s.aVerifier.documentId, id), isNull(s.aVerifier.resoluLe))).run()
+    inscrire(t, { qui, action: 'retirer', entite: 'document', entiteId: id, avant: { statut: d.statut }, apres: { statut: 'retire', operations: ops.length }, resume: `${d.nomOriginal} retiré : ${ops.length} opération(s) enlevée(s)` })
+    return ops.length
+  })
+}
+
+/** Remet un document dans la file : il sera relu avec les lecteurs d'aujourd'hui. */
+export function relire(bd: BD, id: string, qui: string) {
+  const d = lire(bd, id)
+  if (d.statut === 'publie') retirer(bd, id, qui)
+  bd.transaction((tx) => {
+    tx.update(s.document).set({ statut: 'recu', raison: null }).where(eq(s.document.id, id)).run()
+    tx.update(s.aVerifier).set({ resoluLe: maintenant(), resolution: 'relu', resoluPar: qui }).where(and(eq(s.aVerifier.documentId, id), isNull(s.aVerifier.resoluLe))).run()
+    tx.insert(s.tache).values({ type: 'lire_document', documentId: id, creeLe: maintenant() }).run()
+  })
+}

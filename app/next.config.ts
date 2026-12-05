@@ -2,11 +2,16 @@ import type { NextConfig } from 'next'
 
 const config: NextConfig = {
   output: 'standalone',
-  // better-sqlite3 est un module natif : il reste hors du paquet du serveur.
-  serverExternalPackages: ['better-sqlite3'],
+  // Modules lus tels quels depuis node_modules : better-sqlite3 est natif ; pdf.js charge son « worker » lui-même.
+  serverExternalPackages: ['better-sqlite3', 'pdfjs-dist'],
   poweredByHeader: false,
   // Les migrations Drizzle sont lues au démarrage : on les embarque avec le serveur autonome.
-  outputFileTracingIncludes: { '/**': ['./drizzle/**/*'] },
+  outputFileTracingIncludes: { '/**': ['./drizzle/**/*', './node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs'] },
+  experimental: {
+    // Le proxy (identité) garde le corps des requêtes en mémoire : au-delà de cette taille il serait coupé
+    // sans erreur. Les dépôts sont limités à 50 Mo par fichier, envoyés un par un.
+    proxyClientMaxBodySize: '60mb',
+  },
 }
 
 export default config

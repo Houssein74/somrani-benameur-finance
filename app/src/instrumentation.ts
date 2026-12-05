@@ -10,5 +10,7 @@ export async function register() {
       (r.copie ? ` · copie avant migration : ${r.copie}` : '') +
       ` · identité : ${modeIdentite()}`,
   )
+  const { demarrerFile } = await import('./lib/ingestion/file')
+  demarrerFile()
   if (modeIdentite() === 'dev') console.warn(`[boussole] mode développement : chaque requête est faite au nom de « ${process.env.BOUSSOLE_DEV_USER ?? 'houssein'} ». Jamais derrière Tailscale.`)
 }
