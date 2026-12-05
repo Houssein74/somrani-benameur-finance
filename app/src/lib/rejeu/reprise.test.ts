@@ -77,12 +77,12 @@ describe('reprendre le rejeu', () => {
   it('reprend un rejeu fait par la version d’avant, en mettant sa copie à jour', async () => {
     // Le rejeu a été fait avant la dernière migration : sa base a une migration de moins.
     const r = new Database(baseRejeu())
-    // Défait la dernière migration (une colonne ajoutée) sur la base du rejeu.
-    const journal = JSON.parse(fs.readFileSync(path.join(migrations, 'meta', '_journal.json'), 'utf8')) as { entries: { tag: string }[] }
-    const derniere = fs.readFileSync(path.join(migrations, `${journal.entries.at(-1)!.tag}.sql`), 'utf8')
-    const [, table, colonne] = /ALTER TABLE `(\w+)` ADD `(\w+)`/.exec(derniere)!
+    // Défait la dernière migration qui ajoute une colonne (et celles d'après) sur la base du rejeu.
+    const journal = JSON.parse(fs.readFileSync(path.join(migrations, 'meta', '_journal.json'), 'utf8')) as { entries: { tag: string; when: number }[] }
+    const derniere = journal.entries.findLast((e) => /ALTER TABLE `\w+` ADD `\w+`/.test(fs.readFileSync(path.join(migrations, `${e.tag}.sql`), 'utf8')))!
+    const [, table, colonne] = /ALTER TABLE `(\w+)` ADD `(\w+)`/.exec(fs.readFileSync(path.join(migrations, `${derniere.tag}.sql`), 'utf8'))!
     r.prepare(`alter table ${table} drop column ${colonne}`).run()
-    r.prepare('delete from __drizzle_migrations where created_at = (select max(created_at) from __drizzle_migrations)').run()
+    r.prepare('delete from __drizzle_migrations where created_at >= ?').run(derniere.when)
     r.close()
     const app = base(path.join(dossier, 'boussole.sqlite'))
     expect(await reprendreRejeu(app.sqlite, 'houssein')).toMatchObject({ comptes: 1, operations: 1 })
