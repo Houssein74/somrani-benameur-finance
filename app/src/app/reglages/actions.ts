@@ -67,6 +67,7 @@ const SchemaCompte = z.object({
   paiementCents: dollars,
   finTerme: optionnel,
   motifPaiement: optionnel,
+  debut: optionnel,
   soldeDu: dollars,
   soldeLe: optionnel,
 })
@@ -84,7 +85,7 @@ export async function enregistrerCompte(f: FormData) {
   const q = await qui()
   const v = lireForm(SchemaCompte, f)
   if (typeof v === 'string') retour('/reglages/comptes', { erreur: v })
-  const { id, taux, paiementCents, finTerme, motifPaiement, soldeDu, soldeLe, ...c } = v
+  const { id, taux, paiementCents, finTerme, motifPaiement, debut, soldeDu, soldeLe, ...c } = v
   if ((soldeDu === null) !== (soldeLe === null)) retour('/reglages/comptes', { erreur: 'Pour un solde connu, donnez le montant dû et sa date.' })
   const base = bd()
   try {
@@ -93,9 +94,9 @@ export async function enregistrerCompte(f: FormData) {
       compteId = `c-${crypto.randomUUID().slice(0, 8)}`
       creer(base, 'compte', { id: compteId, ...c }, q, `Compte ajouté : ${c.nom}`)
     } else modifier(base, 'compte', compteId, c, q, `Compte modifié : ${c.nom}`)
-    if (DETTES.includes(c.type) && (taux !== null || paiementCents !== null || finTerme !== null || motifPaiement !== null || base.select().from(dette).where(eq(dette.compteId, compteId)).get())) {
+    if (DETTES.includes(c.type) && (taux !== null || paiementCents !== null || finTerme !== null || motifPaiement !== null || debut !== null || base.select().from(dette).where(eq(dette.compteId, compteId)).get())) {
       const existe = base.select().from(dette).where(eq(dette.compteId, compteId)).get()
-      const d = { taux, paiementCents, finTerme, motifPaiement }
+      const d = { taux, paiementCents, finTerme, motifPaiement, debut }
       if (existe) modifier(base, 'dette', compteId, d, q, `Conditions de la dette modifiées : ${c.nom}`)
       else creer(base, 'dette', { compteId, ...d }, q, `Conditions de la dette ajoutées : ${c.nom}`)
     }

@@ -44,7 +44,10 @@ function FormCompte({ r, mbs, bs }: { r?: Ligne; mbs: ReturnType<typeof membres>
           <label className="champ"><span>Taux (%)</span><input className="inp" name="taux" defaultValue={pct(d?.taux)} inputMode="decimal" /></label>
           <label className="champ"><span>Paiement ($)</span><input className="inp" name="paiementCents" defaultValue={dollars(d?.paiementCents)} inputMode="decimal" /></label>
         </div>
-        <label className="champ"><span>Fin du terme</span><input className="inp" type="date" name="finTerme" defaultValue={d?.finTerme ?? ''} /></label>
+        <div className="duo">
+          <label className="champ"><span>Début du prêt</span><input className="inp" type="date" name="debut" defaultValue={d?.debut ?? ''} /></label>
+          <label className="champ"><span>Fin du terme</span><input className="inp" type="date" name="finTerme" defaultValue={d?.finTerme ?? ''} /></label>
+        </div>
         <label className="champ">
           <span>Texte de ses paiements, sur le compte qui paie</span>
           <input className="inp" name="motifPaiement" defaultValue={d?.motifPaiement ?? ''} list="motifs-paiements" placeholder="ex. PRET AUTO" />
@@ -54,7 +57,7 @@ function FormCompte({ r, mbs, bs }: { r?: Ligne; mbs: ReturnType<typeof membres>
           <label className="champ"><span>à la date du</span><input className="inp" type="date" name="soldeLe" /></label>
         </div>
         <p className="note b-muted" style={{ margin: 0 }}>
-          Avec le taux, Boussole estime la part capital et la part intérêts de chaque paiement, quand le relevé du prêt ne les donne pas. Il part du solde connu le plus proche : celui d’un relevé, ou celui que vous donnez ici (contrat, appli du prêteur).
+          Avec le taux, Boussole estime la part capital et la part intérêts de chaque paiement, quand le relevé du prêt ne les donne pas. Il part du solde connu le plus proche : celui d’un relevé, ou celui que vous donnez ici (contrat, appli du prêteur). Les paiements d’avant le début du prêt (un ancien prêt au même texte) restent entiers.
         </p>
       </fieldset>
       <label className="corps" style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input type="checkbox" name="releveAttendu" defaultChecked={c?.releveAttendu ?? true} /> Un relevé est attendu chaque mois</label>

@@ -63,6 +63,14 @@ describe('capital et intérêts estimés', () => {
     expect(parts('p1')).toEqual([])
   })
 
+  it('laisse entiers les paiements d’avant le début du prêt (ancien prêt au même texte)', () => {
+    bd.insert(s.dette).values({ compteId: 'auto', taux: 6, motifPaiement: 'PRET AUTO', debut: '2026-03-01' }).run()
+    expect(estimerPaiements(bd)).toBe(2)
+    expect(parts('p0')).toEqual([])
+    expect(bd.select().from(s.operation).where(eq(s.operation.id, 'p0')).get()!.statut).toBe('actif')
+    expect(parts('p1')).toHaveLength(2)
+  })
+
   it('remonte le temps depuis un solde connu après les paiements', () => {
     const r = tauxEffectif('pret', 6)
     const paiements = [

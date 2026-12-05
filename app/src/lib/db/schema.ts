@@ -49,6 +49,8 @@ export const dette = sqliteTable('dette', {
   limiteCents: integer('limite_cents'),
   // Le texte des paiements de ce prêt sur le relevé du compte qui paie (« PRET HYUNDAI ») : sert à estimer capital et intérêts.
   motifPaiement: text('motif_paiement'),
+  // Début du prêt : les paiements d'avant (un ancien prêt au même texte, comme une voiture d'avant) restent entiers.
+  debut: text('debut'),
 })
 
 export const NATURES = ['depense', 'revenu', 'transfert', 'remboursement', 'capital', 'interets', 'epargne'] as const
