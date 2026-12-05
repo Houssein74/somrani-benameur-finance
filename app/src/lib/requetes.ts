@@ -157,7 +157,30 @@ export function motifsDePaiements(): string[] {
 }
 
 /** Combien de paiements de chaque dette sont coupés, exactement ou par estimation. */
-export function paiementsCoupes(): { exacts: number; estimes: number } {
+export type EstimeParPret = { pret: string; paiements: number; premier: string; dernier: string; interetsCents: number; capitalCents: number }
+export function paiementsCoupes(): { exacts: number; estimes: number; parPret: EstimeParPret[] } {
   const n = (regle: string) => bd().select({ n: sql<number>`count(distinct ${s.operation.parentId})` }).from(s.operation).where(eq(s.operation.regleId, regle)).get()?.n ?? 0
-  return { exacts: n('ventilation'), estimes: n('estimation') }
+  // Le nom du prêt est au bout de la description de chaque part : « … (intérêts estimés, Prêt toiture) ».
+  const parts = bd()
+    .select({ parent: s.operation.parentId, d: s.operation.descriptionMasquee, date: s.operation.dateOperation, m: s.operation.montantCents, nature: s.operation.nature })
+    .from(s.operation)
+    .where(eq(s.operation.regleId, 'estimation'))
+    .all()
+  const par = new Map<string, EstimeParPret>()
+  const vus = new Set<string>()
+  for (const p of parts) {
+    const pret = /\((?:capital|intérêts) estimés?, (.+)\)$/.exec(p.d)?.[1]
+    if (!pret) continue
+    const e = par.get(pret) ?? { pret, paiements: 0, premier: p.date, dernier: p.date, interetsCents: 0, capitalCents: 0 }
+    if (p.parent && !vus.has(p.parent)) {
+      vus.add(p.parent)
+      e.paiements++
+    }
+    if (p.nature === 'interets') e.interetsCents += -p.m
+    else e.capitalCents += -p.m
+    if (p.date < e.premier) e.premier = p.date
+    if (p.date > e.dernier) e.dernier = p.date
+    par.set(pret, e)
+  }
+  return { exacts: n('ventilation'), estimes: n('estimation'), parPret: [...par.values()].sort((a, b) => a.pret.localeCompare(b.pret)) }
 }

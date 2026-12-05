@@ -90,6 +90,15 @@ export default async function Comptes({ searchParams }: { searchParams: Promise<
           Paiements de prêts coupés en capital et intérêts : {coupes.exacts} d’après le relevé du prêt, {coupes.estimes} par estimation.
         </p>
       )}
+      {coupes.parPret.length > 0 && (
+        <ul className="corps b-muted" style={{ margin: 0, paddingLeft: 18 }}>
+          {coupes.parPret.map((p) => (
+            <li key={p.pret}>
+              {p.pret} : {p.paiements} paiement(s) du {dateCourte(p.premier)} au {dateCourte(p.dernier)}, {montant(p.capitalCents, { decimales: true })} de capital et {montant(p.interetsCents, { decimales: true })} d’intérêts (estimés)
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="stack">
         {cs.map((r) => {
           const s = dernierSolde(r.c.id)
