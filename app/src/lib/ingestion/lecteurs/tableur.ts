@@ -55,11 +55,14 @@ function ordreDates(valeurs: string[], anglais: boolean): Ordre {
   return anglais ? 'mj' : 'jm'
 }
 
-export function lireTableau(lignes: string[][], nomFichier = ''): ReleveLu {
-  const iEntete = lignes.findIndex((l) => {
+const ligneEntete = (lignes: string[][]) =>
+  lignes.findIndex((l) => {
     const n = l.map(norm)
     return n.some((c) => COLONNES.date.test(c)) && n.some((c) => COLONNES.description.test(c)) && n.some((c) => COLONNES.debit.test(c) || COLONNES.montant.test(c))
   })
+
+export function lireTableau(lignes: string[][], nomFichier = ''): ReleveLu {
+  const iEntete = ligneEntete(lignes)
   if (iEntete < 0) throw new ErreurLecture('Ligne d’en-tête introuvable (date, description, montant)')
   const tete = lignes[iEntete].map(norm)
   const col = Object.fromEntries(Object.entries(COLONNES).map(([k, re]) => [k, tete.findIndex((c) => re.test(c))])) as Record<keyof typeof COLONNES, number>
@@ -126,7 +129,8 @@ export function lireTableau(lignes: string[][], nomFichier = ''): ReleveLu {
 export const tableur: Lecteur = {
   id: 'tableur',
   nom: 'Export Excel ou CSV',
-  reconnait: (c) => c.genre === 'tableur',
+  // Seulement une liste d'opérations qu'il sait lire ; un autre tableau (historique d'un prêt…) va à Claude.
+  reconnait: (c) => c.genre === 'tableur' && c.feuilles.some((f) => ligneEntete(f.lignes) >= 0),
   lire(c: Contenu): ReleveLu {
     if (c.genre !== 'tableur') throw new ErreurLecture('Tableur attendu')
     let derniere: unknown

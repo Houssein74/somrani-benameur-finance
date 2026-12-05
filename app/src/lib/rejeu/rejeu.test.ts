@@ -25,6 +25,21 @@ afterEach(() => {
   fs.rmSync(dossier, { recursive: true, force: true })
 })
 
+const sansNumero = (libelle: string, fin: string, clotureCents: number): LectureClaude => ({
+  ...placement,
+  dateDocument: fin,
+  comptes: [{ derniers4: '', type: 'reer', libelle, debut: null, fin, ouvertureCents: clotureCents - 1_000, clotureCents, operations: [] }],
+})
+const lectures: Record<string, () => LectureClaude> = {
+  'actions-ete.pdf': () => sansNumero('Régime d’actions exemple', '2026-08-31', 100_000),
+  'actions-automne.pdf': () => sansNumero('Régime d’actions exemple', '2026-11-30', 110_000),
+  'courtage.pdf': () => sansNumero('Courtage exemple', '2026-11-30', 70_000),
+}
+const lectureDe = (r: Parameters<Appeler>[0]) => {
+  const nom = Object.keys(lectures).find((n) => JSON.stringify(r.contenu).includes(`Fichier : ${n}`))
+  return nom ? lectures[nom]() : placement
+}
+
 const placement: LectureClaude = {
   lisible: true,
   genre: 'placement',
@@ -50,6 +65,8 @@ async function preparer() {
   fs.copyFileSync(path.join(bn, '2026-11-25.pdf'), path.join(bn, 'copie.pdf'))
   fs.mkdirSync(path.join(releves, 'REER'))
   fs.writeFileSync(path.join(releves, 'REER', 'reer.pdf'), new TextEncoder().encode('%PDF-1.4 placement fictif'))
+  // Deux comptes sans numéro visible, du même type et de la même banque : ils ne se confondent pas.
+  for (const n of ['actions-ete', 'actions-automne', 'courtage']) fs.writeFileSync(path.join(releves, 'REER', `${n}.pdf`), new TextEncoder().encode(`%PDF-1.4 ${n} fictif`))
   fs.writeFileSync(path.join(releves, 'desktop.ini'), 'ignoré')
   const classeurs = path.join(dossier, 'Analyse')
   fs.mkdirSync(classeurs)
@@ -85,18 +102,21 @@ describe('le rejeu', () => {
     let appels = 0
     const faux: Appeler = async (r) => {
       appels++
-      return { lecture: placement, arret: 'end_turn', modeleServi: r.modele, entree: 10_000, sortie: 500 }
+      return { lecture: lectureDe(r), arret: 'end_turn', modeleServi: r.modele, entree: 10_000, sortie: 500 }
     }
     const cache = avecCache(faux, path.join(dossier, 'cache'))
     const r = await unRejeu(releves, classeurs, cache.appeler)
 
-    expect(r.fichiers).toBe(5) // desktop.ini ignoré
+    expect(r.fichiers).toBe(8) // desktop.ini ignoré
     const verdicts = Object.fromEntries(r.documents.map((d) => [d.fichier, d.verdict]))
     expect(verdicts).toEqual({
       'BN cheques/2026-11-25.pdf': 'balance',
       'BN cheques/2026-12-25.pdf': 'balance',
       'BN cheques/2027-02-25.pdf': 'balance',
       'BN cheques/copie.pdf': 'doublon',
+      'REER/actions-automne.pdf': 'non_controle',
+      'REER/actions-ete.pdf': 'non_controle',
+      'REER/courtage.pdf': 'non_controle',
       'REER/reer.pdf': 'non_controle',
     })
 
@@ -110,7 +130,10 @@ describe('le rejeu', () => {
     expect(cheques.ruptures).toEqual([expect.objectContaining({ type: 'trou', detail: expect.stringContaining('du 2026-12-26 au 2027-01-25') })])
     // Le trou de janvier se voit aussi dans la réconciliation : la variation des soldes n'est pas la somme des opérations.
     expect(cheques.ecart).toBe(5_000 - 120_000 - (224_500 + 100_000 - 5_000))
-    expect(r.comptes.find((c) => c.type === 'reer')).toMatchObject({ soldeFin: 5_000_000 })
+    expect(r.comptes.find((c) => c.nom.endsWith('··1234'))).toMatchObject({ soldeFin: 5_000_000 })
+    // Des soldes sans opérations : pas de relevé manquant à signaler entre l'été et l'automne.
+    expect(r.comptes.find((c) => c.nom.includes('Régime d’actions'))).toMatchObject({ soldeFin: 110_000, ruptures: [], maillons: [expect.anything(), expect.anything()] })
+    expect(r.comptes.find((c) => c.nom.includes('Courtage exemple'))).toMatchObject({ soldeFin: 70_000 })
 
     const nov = r.mois.find((m) => m.mois === '2026-11')!
     expect(nov.revenus).toBe(500_000)
@@ -128,8 +151,8 @@ describe('le rejeu', () => {
     // Rejouer donne exactement le même résultat, sans redemander à Claude.
     const r2 = await unRejeu(releves, classeurs, cache.appeler)
     expect(r2.empreinte).toBe(r.empreinte)
-    expect(appels).toBe(1)
-    expect(cache.compteurs).toMatchObject({ appels: 1, depuisCache: 1 })
+    expect(appels).toBe(4)
+    expect(cache.compteurs).toMatchObject({ appels: 4, depuisCache: 4 })
   })
 
   it('signale un relevé qui ne balance pas comme bloquant', async () => {

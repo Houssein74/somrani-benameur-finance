@@ -242,6 +242,9 @@ function mesurerComptes(bd: BD): CompteRejeu[] {
     for (let i = 1; i < maillons.length; i++) {
       const a = maillons[i - 1]
       const b = maillons[i]
+      // Un document qui ne donne qu'un solde (placement trimestriel, relevé annuel, capture) n'est pas un maillon :
+      // il n'y a rien à attendre entre deux d'entre eux.
+      if (a.ouverture == null || b.ouverture == null) continue
       const memeSolde = a.cloture != null && b.ouverture != null && a.cloture === b.ouverture
       const lendemain = ajouterJours(a.au, 1)
       if (b.du < lendemain) ruptures.push({ apres: a.fichier, avant: b.fichier, type: 'chevauchement', detail: `${b.du} commence avant la fin du précédent (${a.au})` })

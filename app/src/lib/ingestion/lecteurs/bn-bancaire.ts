@@ -80,7 +80,6 @@ export const bnBancaire: Lecteur = {
       }
       if (l.mots.some((m) => m.t === 'Date') && l.mots.some((m) => m.t === 'Description') && l.mots.some((m) => m.t === 'Retraits')) {
         if (recap || !compte?.type) continue
-        fermer()
         const retrait = bordDroit(l, /^Retraits$/)!
         const depot = bordDroit(l, /^Dépôts$/)
         const solde = bordDroit(l, /^Soldes?$/)
@@ -88,6 +87,12 @@ export const bnBancaire: Lecteur = {
         const taux = bordDroit(l, /^taux$/)
         const xDesc = l.mots.find((m) => m.t === 'Description')!.x0
         const xRet = l.mots.find((m) => m.t === 'Retraits')!.x0
+        if (table) {
+          // Le même tableau continue sur une nouvelle page (« Suite », SOLDE REPORTE) : on garde le compte et le solde courant.
+          const tb = table as NonNullable<typeof table>
+          Object.assign(tb, { cols: { retrait, depot, solde, ...(taux ? { taux } : {}) } as Colonnes, xDesc, xMontants: xRet - 40 })
+          continue
+        }
         table = {
           cols: { retrait, depot, solde, ...(taux ? { taux } : {}) } as Colonnes,
           xDesc,

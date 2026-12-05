@@ -197,14 +197,18 @@ export function resoudreCas(bd: BD, casId: string, resolution: string, qui: stri
 
 // Comptes ---------------------------------------------------------------------------------------------------
 
+const nomNorm = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+
 const INSTITUTIONS: Record<string, RegExp> = { BN: /nationale|\bbn\b|\bbnc\b|\bnbc\b/i, RBC: /rbc|royale/i }
 
 export function trouverCompte(bd: BD, institution: string, c: CompteLu): string | null {
   const memeInst = (x: { institution: string }) => !institution || !INSTITUTIONS[institution] || INSTITUTIONS[institution].test(x.institution)
   if (!c.derniers4) {
-    // Sans numéro visible (capture, relevé de prêt) : même institution, même type, et un seul compte possible.
+    // Sans numéro visible (placement, capture) : même institution, même type et même nom, sans hésitation possible.
+    // Deux comptes de courtage de la même banque (courtage en direct, régime d'actions de l'employeur) ne se confondent pas.
     const sans = bd.select().from(s.compte).where(and(isNull(s.compte.derniers4), eq(s.compte.type, TYPE_COMPTE[c.type]))).all().filter(memeInst)
-    return sans.length === 1 ? sans[0].id : null
+    const memeNom = c.libelle ? sans.filter((x) => nomNorm(x.nom) === nomNorm(c.libelle)) : sans
+    return memeNom.length === 1 ? memeNom[0].id : null
   }
   const candidats = bd.select().from(s.compte).where(eq(s.compte.derniers4, c.derniers4)).all()
   const parInst = candidats.filter(memeInst)
@@ -334,11 +338,17 @@ function enregistrerOperations(
     return { ...o, rang }
   })
   // Doublons : seulement dans la période déjà couverte par une autre source du même compte.
+  // Deux relevés de même rang dont les périodes se suivent sans se chevaucher n'ont aucune opération en commun :
+  // deux passages de 3,11 $ au même café, l'un le 21 et l'autre le 23, de part et d'autre de la date du relevé, restent deux.
+  const { debut, fin } = p.c.periode
   const existantes = t
-    .select()
+    .select({ op: s.operation, du: s.document.periodeDebut, au: s.document.periodeFin })
     .from(s.operation)
-    .where(and(eq(s.operation.compteId, p.compteId), eq(s.operation.statut, 'actif'), ne(s.operation.documentId, p.documentId), between(s.operation.dateOperation, ajouterJours(p.c.periode.debut, -3), ajouterJours(p.c.periode.fin, 3))))
+    .innerJoin(s.document, eq(s.document.id, s.operation.documentId))
+    .where(and(eq(s.operation.compteId, p.compteId), eq(s.operation.statut, 'actif'), ne(s.operation.documentId, p.documentId), between(s.operation.dateOperation, ajouterJours(debut, -3), ajouterJours(fin, 3))))
     .all()
+    .filter((x) => x.op.prioriteSource !== p.priorite || !x.du || !x.au || !debut || (x.du <= fin && x.au >= debut))
+    .map((x) => x.op)
   const paires = apparier(ops, existantes)
   let connues = 0
   let nouvelles = 0
