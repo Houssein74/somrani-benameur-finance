@@ -49,8 +49,12 @@ function FormCompte({ r, mbs, bs }: { r?: Ligne; mbs: ReturnType<typeof membres>
           <span>Texte de ses paiements, sur le compte qui paie</span>
           <input className="inp" name="motifPaiement" defaultValue={d?.motifPaiement ?? ''} list="motifs-paiements" placeholder="ex. PRET AUTO" />
         </label>
+        <div className="duo">
+          <label className="champ"><span>Solde dû connu ($)</span><input className="inp" name="soldeDu" inputMode="decimal" placeholder="ex. 10 000" /></label>
+          <label className="champ"><span>à la date du</span><input className="inp" type="date" name="soldeLe" /></label>
+        </div>
         <p className="note b-muted" style={{ margin: 0 }}>
-          Avec le taux, Boussole estime la part capital et la part intérêts de chaque paiement, quand le relevé du prêt ne les donne pas.
+          Avec le taux, Boussole estime la part capital et la part intérêts de chaque paiement, quand le relevé du prêt ne les donne pas. Il part du solde connu le plus proche : celui d’un relevé, ou celui que vous donnez ici (contrat, appli du prêteur).
         </p>
       </fieldset>
       <label className="corps" style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input type="checkbox" name="releveAttendu" defaultChecked={c?.releveAttendu ?? true} /> Un relevé est attendu chaque mois</label>
