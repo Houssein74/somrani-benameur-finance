@@ -41,6 +41,7 @@ export const CATEGORIES_BASE: Cat[] = [
   ['youtube', 'YouTube', 'Revenus', 'revenu', 'Revenus de la chaîne.'],
   ['impot-retour', 'Remboursements d’impôt et allocations', 'Revenus', 'revenu', 'Retours d’impôt, allocations familiales.'],
   ['placements-revenu', 'Intérêts et dividendes reçus', 'Revenus', 'revenu', 'Revenus de placements versés dans vos comptes.'],
+  ['vente-biens', 'Ventes entre particuliers', 'Revenus', 'revenu', 'Objets vendus à des particuliers : Marketplace, Kijiji, vente de garage. Rare.'],
   // Transferts : ni revenu ni dépense
   ['virement', 'Virement entre vos comptes', 'Transferts', 'transfert', 'Argent qui passe d’un de vos comptes à un autre.'],
   ['paiement-carte', 'Paiement de carte', 'Transferts', 'transfert', 'Paiement du solde d’une carte de crédit.'],
