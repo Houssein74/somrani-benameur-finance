@@ -90,6 +90,22 @@ describe('reprendre le rejeu', () => {
     app.sqlite.close()
   })
 
+  it('garde le coût des lectures d’un document d’essai qui disparaît, et les liens vers biens et membres absents', async () => {
+    const app = base(path.join(dossier, 'boussole.sqlite'))
+    app.bd.insert(s.compte).values({ id: 'essai', institution: 'RBC', nom: 'Compte d’essai', type: 'cheques', derniers4: '9999' }).run()
+    app.bd.insert(s.document).values({ id: 'essai-doc', sha256: 'def', nomOriginal: 'essai.pdf', taille: 10, genre: 'pdf', cheminArchive: 'archive/2026/essai.pdf', statut: 'publie', recuLe: '2026-12-01' }).run()
+    app.bd.insert(s.appelIa).values({ quand: '2026-12-01T10:00:00Z', documentId: 'essai-doc', modele: 'claude-sonnet-5-5', entree: 1000, sortie: 100, coutMicro: 4_500, resultat: 'ok' }).run()
+    // Le rejeu pointe un bien que l'app n'a pas.
+    const r = new Database(baseRejeu())
+    r.pragma('foreign_keys = OFF')
+    r.prepare("update operation set bien_id = 'bien-inconnu'").run()
+    r.close()
+    await reprendreRejeu(app.sqlite, 'houssein')
+    expect(app.bd.select().from(s.appelIa).all().map((a) => a.documentId).sort()).toEqual(['doc1', null])
+    expect(app.bd.select().from(s.operation).get()?.bienId).toBeNull()
+    app.sqlite.close()
+  })
+
   it('ne fait rien sans rejeu', async () => {
     fs.rmSync(path.join(dossier, 'rejeu'), { recursive: true })
     const app = base(path.join(dossier, 'boussole.sqlite'))
