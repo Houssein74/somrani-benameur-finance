@@ -1,6 +1,7 @@
 'use server'
 // Décisions prises dans Déposer et À vérifier. Chaque changement de donnée passe par le journal.
 import crypto from 'node:crypto'
+import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { and, eq, isNull } from 'drizzle-orm'
 import { z } from 'zod'
@@ -18,7 +19,11 @@ async function qui() {
 }
 
 const champ = (f: FormData, k: string) => String(f.get(k) ?? '')
-const retour = (ici: string, r: { ok?: string; erreur?: string }) => redirect(`${ici}?${new URLSearchParams(r as Record<string, string>)}`)
+// La pastille « À vérifier » du menu vit dans la mise en page commune : on la recalcule à chaque décision.
+const retour = (ici: string, r: { ok?: string; erreur?: string }) => {
+  revalidatePath('/', 'layout')
+  redirect(`${ici}?${new URLSearchParams(r as Record<string, string>)}`)
+}
 
 function cas(id: string) {
   const c = bd().select().from(s.aVerifier).where(and(eq(s.aVerifier.id, id), isNull(s.aVerifier.resoluLe))).get()
