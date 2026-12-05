@@ -78,7 +78,11 @@ export default async function Deposer({ searchParams }: { searchParams: Promise<
                   <Link href={`/deposer/${d.id}`} className="b-name" style={{ color: 'inherit' }}>{d.nomOriginal}</Link>
                   <div className="b-what">{quoi}{d.raison ? <><br />{d.raison}</> : null}</div>
                 </div>
-                <span className="note b-muted">{st.mot}</span>
+                {d.statut === 'a_verifier' ? (
+                  <Link href="/deposer/verifier" className="note">{st.mot}</Link>
+                ) : (
+                  <span className="note b-muted">{st.mot}</span>
+                )}
               </li>
             )
           })}

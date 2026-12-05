@@ -1,11 +1,14 @@
 'use client'
 // Zone de dépôt : glisser-déposer ou « Choisir des fichiers », plusieurs à la fois, un envoi par fichier
 // (avec sa progression). La lecture continue sur le serveur de la maison si on quitte l'écran.
+// Un fichier reçu quitte cette liste : son état à jour (lu, à vérifier, publié) est dans « Derniers dépôts ».
 import { useRouter } from 'next/navigation'
 import { useRef, useState } from 'react'
+
+let compteur = 0
 import { Icone } from './ui'
 
-type Envoi = { nom: string; pct: number; etat: 'envoi' | 'recu' | 'deja' | 'erreur'; message?: string }
+type Envoi = { cle: number; nom: string; pct: number; etat: 'envoi' | 'recu' | 'deja' | 'erreur'; message?: string }
 
 function envoyer(f: File, progres: (pct: number) => void): Promise<{ recus?: { id?: string; deja?: boolean; erreur?: string }[]; erreur?: string }> {
   return new Promise((ok, ko) => {
@@ -35,15 +38,20 @@ export function ZoneDepot() {
   async function deposer(fichiers: FileList | File[]) {
     const liste = [...fichiers]
     if (!liste.length) return
-    const depart = envois.length
-    setEnvois((e) => [...e, ...liste.map((f) => ({ nom: f.name, pct: 0, etat: 'envoi' as const }))])
-    const maj = (i: number, v: Partial<Envoi>) => setEnvois((e) => e.map((x, j) => (j === depart + i ? { ...x, ...v } : x)))
+    const cles = liste.map(() => ++compteur)
+    setEnvois((e) => [...e, ...liste.map((f, i) => ({ cle: cles[i], nom: f.name, pct: 0, etat: 'envoi' as const }))])
+    const maj = (i: number, v: Partial<Envoi>) => setEnvois((e) => e.map((x) => (x.cle === cles[i] ? { ...x, ...v } : x)))
+    const enlever = (i: number) => setEnvois((e) => e.filter((x) => x.cle !== cles[i]))
     for (const [i, f] of liste.entries()) {
       try {
         const r = await envoyer(f, (pct) => maj(i, { pct }))
         const recu = r.recus?.[0]
         if (r.erreur || recu?.erreur) maj(i, { etat: 'erreur', message: r.erreur ?? recu?.erreur })
-        else maj(i, { etat: recu?.deja ? 'deja' : 'recu', pct: 100 })
+        else if (recu?.deja) maj(i, { etat: 'deja', pct: 100 })
+        else {
+          maj(i, { etat: 'recu', pct: 100 })
+          setTimeout(() => enlever(i), 1500)
+        }
       } catch (e) {
         maj(i, { etat: 'erreur', message: (e as Error).message })
       }
@@ -87,8 +95,8 @@ export function ZoneDepot() {
       </div>
       {envois.length > 0 && (
         <ul className="b-card" style={{ listStyle: 'none', margin: '12px 0 0', padding: '4px 16px' }} aria-live="polite">
-          {envois.map((e, i) => (
-            <li key={i} className={`b-file${e.etat === 'recu' || e.etat === 'deja' ? ' is-done' : e.etat === 'erreur' ? ' is-error' : ''}`}>
+          {envois.map((e) => (
+            <li key={e.cle} className={`b-file${e.etat === 'recu' || e.etat === 'deja' ? ' is-done' : e.etat === 'erreur' ? ' is-error' : ''}`}>
               <span className="b-ic">
                 <Icone nom={e.etat === 'erreur' ? 'alerte' : e.etat === 'deja' ? 'egal' : e.etat === 'recu' ? 'check' : 'fichier'} />
               </span>
@@ -99,7 +107,7 @@ export function ZoneDepot() {
                     <i style={{ width: `${e.pct}%` }} />
                   </div>
                 ) : (
-                  <div className="b-what">{e.etat === 'recu' ? 'Reçu, lecture en cours' : e.etat === 'deja' ? 'Déjà reçu : ignoré' : `Non envoyé : ${e.message}`}</div>
+                  <div className="b-what">{e.etat === 'recu' ? 'Reçu : suivez sa lecture dans « Derniers dépôts »' : e.etat === 'deja' ? 'Déjà reçu : ignoré' : `Non envoyé : ${e.message}`}</div>
                 )}
               </div>
               <span className="note b-muted b-num">{e.etat === 'envoi' ? `${e.pct} %` : ''}</span>

@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Icone, Retour, Tete } from '@/components/ui'
 import { Rafraichir } from '@/components/Rafraichir'
@@ -63,6 +64,11 @@ export default async function Document({ params, searchParams }: { params: Promi
       )}
 
       <div className="b-actions" style={{ marginTop: 16, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        {d.statut === 'a_verifier' && (
+          <Link href="/deposer/verifier" className="b-btn b-btn--pri">
+            {d.raison === 'Compte inconnu' ? 'Créer ou associer le compte' : 'Décider dans À vérifier'}
+          </Link>
+        )}
         <form action={relireDocument}>
           <input type="hidden" name="documentId" value={id} />
           <input type="hidden" name="ici" value={ici} />
