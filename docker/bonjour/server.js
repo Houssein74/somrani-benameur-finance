@@ -59,7 +59,7 @@ function page(titre, corps, statut = 200, res) {
     'content-type': 'text/html; charset=utf-8',
     'cache-control': 'no-store',
     'x-frame-options': 'DENY',
-    'referrer-policy': 'no-referrer',
+    'referrer-policy': 'same-origin', // sinon le navigateur envoie « Origin: null » au formulaire
     'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'",
   });
   res.end(`<!doctype html><html lang="fr"><head><meta charset="utf-8">
@@ -183,7 +183,15 @@ function mcp(req, res, id) {
   });
 }
 
+// Une erreur dans une requête ne doit jamais arrêter le module : on répond 500 et on continue.
 const serveur = http.createServer((req, res) => {
+  try { traiter(req, res); } catch (err) {
+    console.error(`[bonjour] erreur sur ${req.method} ${req.url} :`, err);
+    if (!res.headersSent) { res.writeHead(500, { 'content-type': 'text/plain; charset=utf-8' }); res.end('Erreur interne'); }
+  }
+});
+
+function traiter(req, res) {
   const url = new URL(req.url, 'http://x');
   const id = identite(req);
   if (!id.ok) {
@@ -195,12 +203,14 @@ const serveur = http.createServer((req, res) => {
   if (url.pathname === '/jeton' && req.method === 'POST') {
     // Protection contre une page tierce qui soumettrait le formulaire à votre place.
     const origine = req.headers.origin;
-    if (origine && new URL(origine).host !== req.headers.host) return page('Refusé', '<h1 class="pb">Refusé</h1>', 403, res);
+    let memeOrigine = !origine; // pas d'en-tête Origin : requête directe, acceptée
+    if (origine) { try { memeOrigine = new URL(origine).host === req.headers.host; } catch { memeOrigine = false; } }
+    if (!memeOrigine) return page('Refusé', '<h1 class="pb">Refusé</h1><p class="sous">Le formulaire ne vient pas de Boussole.</p>', 403, res);
     return creerJeton(req, res, id);
   }
   if (url.pathname === '/mcp') return mcp(req, res, id);
   page('Introuvable', '<h1>Introuvable</h1><p><a href="/">Retour</a></p>', 404, res);
-});
+}
 
 serveur.listen(PORT, HOST, () => {
   console.log(`[bonjour] Boussole ${VERSION} écoute sur ${HOST}:${PORT} ; membres : ${[...MEMBRES.values()].join(', ') || 'aucun'}`);
