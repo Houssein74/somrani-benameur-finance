@@ -28,7 +28,7 @@ ENV NODE_ENV=production \
 COPY --from=build /src/.next/standalone ./
 COPY --from=build /src/.next/static ./.next/static
 COPY --from=build /src/public ./public
-# Le rejeu des 12 mois : docker compose --profile rejeu run --rm rejeu
+# Le rejeu des 12 mois : docker compose --profile rejeu run --build --rm rejeu
 COPY --from=build /src/dist/rejeu.mjs ./rejeu.mjs
 RUN mkdir -p /data && chown node:node /data
 USER node
