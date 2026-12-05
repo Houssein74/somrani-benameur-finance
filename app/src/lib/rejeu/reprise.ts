@@ -20,6 +20,15 @@ const REMPLACEES = ['operation_etiquette', 'a_verifier', 'solde', 'operation', '
 /** Vidées sans rien reprendre : les tâches du rejeu sont faites là-bas ; les recopier relancerait la lecture de chaque document. */
 const VIDEES = ['tache']
 
+/** Liens facultatifs des tables reprises vers des tables gardées de l'app : [table, colonne, table pointée]. */
+const LIENS_FACULTATIFS = [
+  ['compte', 'bien_id', 'bien'],
+  ['compte', 'titulaire', 'membre'],
+  ['operation', 'bien_id', 'bien'],
+  ['operation', 'depose_par', 'membre'],
+  ['document', 'depose_par', 'membre'],
+] as const
+
 export type EtatRejeu = { quand: string; documents: number; publies: number; echecs: number; comptes: number; operations: number; aVerifier: number }
 
 /** Ce que contient la base du dernier rejeu, ou null s'il n'y en a pas. */
@@ -106,8 +115,11 @@ function avecSource<T>(sqlite: Database.Database, source: string, faire: () => T
     memeVersion(sqlite)
     return sqlite.transaction(() => {
       const r = faire()
-      const fautes = sqlite.pragma('foreign_key_check') as unknown[]
-      if (fautes.length) throw new Error(`Références brisées après la copie (${fautes.length}) : rien n’a été changé.`)
+      const fautes = sqlite.pragma('foreign_key_check') as { table: string; parent: string }[]
+      if (fautes.length) {
+        const ou = [...new Set(fautes.map((f) => `${f.table} → ${f.parent}`))].join(', ')
+        throw new Error(`Références brisées après la copie (${fautes.length} : ${ou}) : rien n’a été changé.`)
+      }
       return r
     })()
   } finally {
@@ -126,13 +138,20 @@ export async function reprendreRejeu(sqlite: Database.Database, qui: string): Pr
   const sauvegarde = await sauvegarder(sqlite, 'avant-reprise-du-rejeu')
   const res = avecSource(sqlite, source, () => {
     for (const t of [...VIDEES, ...REMPLACEES]) sqlite.prepare(`delete from main.${t}`).run()
-    // Les catégories du rejeu viennent de la même base de départ ; celles que l'app n'aurait pas sont ajoutées.
-    const cc = colonnes(sqlite, 'categorie')
-    sqlite.prepare(`insert or ignore into main.categorie (${cc}) select ${cc} from src.categorie`).run()
+    // Les catégories et étiquettes du rejeu viennent de la même base de départ ; celles que l'app n'aurait pas sont ajoutées.
+    for (const t of ['categorie', 'etiquette']) {
+      const c = colonnes(sqlite, t)
+      sqlite.prepare(`insert or ignore into main.${t} (${c}) select ${c} from src.${t}`).run()
+    }
     for (const t of [...REMPLACEES].reverse()) {
       const c = colonnes(sqlite, t)
       sqlite.prepare(`insert into main.${t} (${c}) select ${c} from src.${t}`).run()
     }
+    // Liens facultatifs vers ce que l'app n'a pas (bien ou membre propres au rejeu) : laissés vides plutôt que brisés.
+    for (const [table, col, parent] of LIENS_FACULTATIFS)
+      sqlite.prepare(`update main.${table} set ${col} = null where ${col} is not null and ${col} not in (select id from main.${parent})`).run()
+    // Le coût d'une lecture d'un document d'essai qui disparaît reste compté ; seul son lien au document part.
+    sqlite.prepare('update main.appel_ia set document_id = null where document_id is not null and document_id not in (select id from main.document)').run()
     // Les lectures de Claude du rejeu ont été payées : elles comptent dans le total du mois.
     const ca = colonnes(sqlite, 'appel_ia').replace('"id", ', '')
     sqlite.prepare(`insert into main.appel_ia (${ca}) select ${ca} from src.appel_ia`).run()
