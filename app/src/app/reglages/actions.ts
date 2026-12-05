@@ -3,7 +3,9 @@
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
-import { bd } from '@/lib/db'
+import path from 'node:path'
+import { bd, etatBase, modeDemo } from '@/lib/db'
+import { reprendreRejeu, restaurer } from '@/lib/rejeu/reprise'
 import { dette, TYPES_COMPTE } from '@/lib/db/schema'
 import { eq } from 'drizzle-orm'
 import { idMembreCourant } from '@/lib/identite'
@@ -138,4 +140,31 @@ export async function annulerModification(f: FormData) {
     retour('/reglages/systeme', { erreur: e instanceof ErreurJournal ? e.message : 'Annulation impossible.' })
   }
   retour('/reglages/systeme', { ok: 'Modification annulée.' })
+}
+
+/** Les relevés du rejeu deviennent les données de l'app ; la base d'avant est sauvegardée d'abord. */
+export async function reprendreLeRejeu(f: FormData) {
+  const q = await qui()
+  if (modeDemo()) retour('/reglages/systeme', { erreur: 'Pas en mode démo.' })
+  if (f.get('compris') !== 'on') retour('/reglages/systeme', { erreur: 'Cochez la case pour confirmer.' })
+  let r: Awaited<ReturnType<typeof reprendreRejeu>> | null = null
+  try {
+    r = await reprendreRejeu(etatBase().sqlite, q)
+  } catch (e) {
+    retour('/reglages/systeme', { erreur: e instanceof Error ? e.message : String(e) })
+  }
+  retour('/reglages/systeme', { ok: `Relevés repris : ${r!.comptes} comptes, ${r!.operations} opérations. Votre base d’avant est sauvegardée (${path.basename(r!.sauvegarde)}).` })
+}
+
+/** Remet la base telle qu'elle était dans une sauvegarde ; la base actuelle est sauvegardée aussi. */
+export async function restaurerSauvegarde(f: FormData) {
+  await qui()
+  if (modeDemo()) retour('/reglages/systeme', { erreur: 'Pas en mode démo.' })
+  const nom = String(f.get('nom') ?? '')
+  try {
+    await restaurer(etatBase().sqlite, nom)
+  } catch (e) {
+    retour('/reglages/systeme', { erreur: e instanceof Error ? e.message : String(e) })
+  }
+  retour('/reglages/systeme', { ok: `Base restaurée depuis ${nom}. La base d’avant la restauration est sauvegardée elle aussi.` })
 }

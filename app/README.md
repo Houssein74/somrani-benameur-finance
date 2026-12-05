@@ -99,6 +99,14 @@ Les dossiers se changent avec `RELEVES`, `CLASSEURS` et `RAPPORT` (fichier `.env
 | Lectures de Claude gardées en cache (`/data/rejeu/cache-claude`) : rejouer ne les repaie pas et donne le même résultat (empreinte) | `src/lib/rejeu/cache.ts` |
 | Rapport HTML autonome, critère bloquant en tête | `src/lib/rejeu/rapport.ts` |
 
+## Étape 4 (en cours)
+
+| Quoi | Où |
+|---|---|
+| Capital et intérêts d'un paiement de prêt, exacts quand le relevé du prêt donne la ligne de capital du même jour | `src/lib/ingestion/ventilation.ts` |
+| Catégories du classeur reprises dans le rejeu là où Boussole n'a rien décidé ; habitudes de marchand apprises | `src/lib/rejeu/rejeu.ts`, `classeur.ts` |
+| Reprendre le rejeu : Réglages › Système › « Reprendre ces relevés ». Comptes, documents, opérations et soldes du rejeu remplacent ceux de l'app, sans repayer Claude ; la base d'avant est sauvegardée dans `/data/sauvegardes` et se restaure au même endroit | `src/lib/rejeu/reprise.ts` |
+
 ## Variables
 
 | Variable | Défaut | Rôle |
