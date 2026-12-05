@@ -1,0 +1,57 @@
+import type { Metadata, Viewport } from 'next'
+import '@/styles/tokens.css'
+import '@/styles/composants.css'
+import '@/styles/app.css'
+import { Navigation } from '@/components/Navigation'
+import { Etiquette } from '@/components/ui'
+import { idMembreCourant } from '@/lib/identite'
+import { membre } from '@/lib/requetes'
+import { modeDemo } from '@/lib/db'
+
+export const dynamic = 'force-dynamic'
+
+export const metadata: Metadata = {
+  title: 'Boussole',
+  description: 'Comprendre, simuler, décider : les finances de la famille, à deux.',
+}
+
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover' }
+
+export default async function Racine({ children }: { children: React.ReactNode }) {
+  const id = await idMembreCourant()
+  const m = id ? membre(id) : undefined
+  const theme = m?.theme === 'clair' ? 'light' : m?.theme === 'sombre' ? 'dark' : undefined
+
+  if (!m || !m.actif) {
+    return (
+      <html lang="fr">
+        <body>
+          <main style={{ padding: '40px 20px', maxWidth: 560 }}>
+            <h1 className="titre-ecran">Boussole n’est pas encore ouverte pour vous</h1>
+            <p className="corps b-muted">
+              {m ? `${m.nom} sera activée quand Houssein aura terminé les premiers essais.` : 'Ce membre n’existe pas dans la base.'} Rien n’est perdu : vos dépôts et vos comptes seront là.
+            </p>
+          </main>
+        </body>
+      </html>
+    )
+  }
+
+  return (
+    <html lang="fr" data-theme={theme}>
+      <body>
+        <div className="app">
+          <Navigation aVerifier={0} />
+          <main>
+            {modeDemo() && (
+              <div className="banniere">
+                <Etiquette type="exemple" /> Mode démo : toutes les données sont fictives.
+              </div>
+            )}
+            {children}
+          </main>
+        </div>
+      </body>
+    </html>
+  )
+}

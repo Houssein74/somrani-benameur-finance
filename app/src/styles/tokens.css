@@ -1,0 +1,17 @@
+/* Généré depuis le système de design Boussole (tokens.py). Ne pas modifier à la main. */
+:root,[data-theme="light"]{color-scheme:light;--bg:#f4f6f5;--surface:#ffffff;--surface-sunk:#e9eeeb;--line:#dde4e0;--line-strong:#7b8882;--ink:#0d1410;--ink-muted:#55615a;--on-ink:#ffffff;--good:#00786c;--good-soft:#def2ee;--problem:#c0283d;--problem-soft:#fdebee;--watch:#8a5a00;--watch-soft:#fff0cc;--data:#2366d1;--data-soft:#dce8fb;--data-ref:#838e88;--focus:#2366d1;--brand:#00a862;--ombre-feuille:0 -8px 28px rgba(13,20,16,0.14)}
+[data-theme="dark"]{color-scheme:dark;--bg:#0b100d;--surface:#141b17;--surface-sunk:#1e2722;--line:#28342e;--line-strong:#6d7d74;--ink:#e9f1ec;--ink-muted:#a3b4aa;--on-ink:#0b100d;--good:#2fbfa5;--good-soft:#0f2f2a;--problem:#ff8a9a;--problem-soft:#3a1419;--watch:#f2b84b;--watch-soft:#33280b;--data:#5d9df5;--data-soft:#1a3157;--data-ref:#6f7f76;--focus:#8ab8ff;--brand:#2fd18a;--ombre-feuille:0 -8px 28px rgba(0,0,0,0.55)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0b100d;--surface:#141b17;--surface-sunk:#1e2722;--line:#28342e;--line-strong:#6d7d74;--ink:#e9f1ec;--ink-muted:#a3b4aa;--on-ink:#0b100d;--good:#2fbfa5;--good-soft:#0f2f2a;--problem:#ff8a9a;--problem-soft:#3a1419;--watch:#f2b84b;--watch-soft:#33280b;--data:#5d9df5;--data-soft:#1a3157;--data-ref:#6f7f76;--focus:#8ab8ff;--brand:#2fd18a;--ombre-feuille:0 -8px 28px rgba(0,0,0,0.55)}}
+:root{--s-1:4px;--s-2:8px;--s-3:12px;--s-4:16px;--s-5:24px;--s-6:32px;--s-7:48px;--r-sm:6px;--r-md:12px;--r-lg:18px;--r-pill:999px;--duree-rapide:120ms;--duree-feuille:220ms;--font-display:"Bricolage Grotesque","IBM Plex Sans",system-ui,sans-serif;--font-sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
+.titre-ecran{font-family:var(--font-display);font-size:26px;line-height:31px;font-weight:600;letter-spacing:-0.02em}
+.titre-section{font-family:var(--font-display);font-size:19px;line-height:24px;font-weight:600;letter-spacing:-0.01em}
+.chiffre{font-family:var(--font-sans);font-size:40px;line-height:44px;font-weight:600;letter-spacing:-0.02em}
+.chiffre-moyen{font-family:var(--font-sans);font-size:22px;line-height:28px;font-weight:600;letter-spacing:-0.01em}
+.titre-carte{font-family:var(--font-sans);font-size:17px;line-height:23px;font-weight:600;letter-spacing:0}
+.corps{font-family:var(--font-sans);font-size:16px;line-height:24px;font-weight:400;letter-spacing:0}
+.libelle{font-family:var(--font-sans);font-size:14px;line-height:20px;font-weight:500;letter-spacing:0}
+.note{font-family:var(--font-sans);font-size:13px;line-height:18px;font-weight:400;letter-spacing:0}
+@font-face{font-family:'Bricolage Grotesque';src:url(/fonts/bricolage-grotesque-latin-600-normal.woff2) format('woff2');font-weight:600;font-style:normal;font-display:swap}
+@font-face{font-family:'IBM Plex Sans';src:url(/fonts/ibm-plex-sans-latin-400-normal.woff2) format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'IBM Plex Sans';src:url(/fonts/ibm-plex-sans-latin-500-normal.woff2) format('woff2');font-weight:500;font-style:normal;font-display:swap}
+@font-face{font-family:'IBM Plex Sans';src:url(/fonts/ibm-plex-sans-latin-600-normal.woff2) format('woff2');font-weight:600;font-style:normal;font-display:swap}
