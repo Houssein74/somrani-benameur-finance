@@ -10,7 +10,7 @@ export const QUESTIONS_ANALYSES: [string, string, string | null][] = [
   ['Trésorerie 90 jours', 'La marge va-t-elle tenir ?', '/analyses/tresorerie'],
   ['Chalet', 'Le chalet rapporte-t-il ?', '/analyses/chalet'],
   ['Duplex', 'Le logement loué rapporte-t-il ?', '/analyses/duplex'],
-  ['Fiscalité', 'Que faut-il préparer pour les impôts ?', null],
+  ['Fiscalité', 'Que faut-il préparer pour les impôts ?', '/analyses/fiscalite'],
 ]
 
 export default function Analyses() {

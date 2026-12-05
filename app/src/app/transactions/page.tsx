@@ -9,6 +9,7 @@ import { chercher, marchandParMois, moisConnus, NATURES_LIBELLE, nbSemblables, s
 import { Message } from '../reglages/Message'
 import { corrigerAction, separerAction, transfertAction } from './actions'
 import { deciderAction } from './abonnements/actions'
+import { PiecesOperation } from '@/components/pieces-operation'
 
 export const dynamic = 'force-dynamic'
 
@@ -63,6 +64,7 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
         <span className="note">Transactions</span>
         <span className="tx-boutons">
           <Link className="b-btn b-btn--quiet" href="/transactions/abonnements">Abonnements</Link>
+          <Link className="b-btn b-btn--quiet" href="/transactions/factures">Factures et contrats</Link>
           <a className="b-btn b-btn--quiet" href={exporter} download>Exporter pour Excel</a>
         </span>
       </div>
@@ -240,6 +242,7 @@ function Correction({
           </form>
         </details>
       )}
+      <PiecesOperation op={o} retour={retour} />
     </section>
   )
 }

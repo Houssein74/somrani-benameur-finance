@@ -12,5 +12,7 @@ export async function register() {
   )
   const { demarrerFile } = await import('./lib/ingestion/file')
   demarrerFile()
+  const { demarrerCours } = await import('./lib/documents/cours')
+  demarrerCours() // lot 4 : cours de clôture et change, chaque soir à 18 h
   if (modeIdentite() === 'dev') console.warn(`[boussole] mode développement : chaque requête est faite au nom de « ${process.env.BOUSSOLE_DEV_USER ?? 'houssein'} ». Jamais derrière Tailscale.`)
 }

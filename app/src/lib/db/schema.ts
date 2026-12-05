@@ -319,3 +319,6 @@ export const appelIa = sqliteTable('appel_ia', {
   coutMicro: integer('cout_micro').notNull(), // millionièmes de dollar US
   resultat: text('resultat', { enum: ['ok', 'refus', 'erreur'] }).notNull(),
 })
+
+// Lot 4 : documents qui enrichissent et placements (tables dans un fichier à part).
+export * from './schema-documents'

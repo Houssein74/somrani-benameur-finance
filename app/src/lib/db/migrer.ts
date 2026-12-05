@@ -6,6 +6,8 @@ import type Database from 'better-sqlite3'
 import { dossierDonnees, etatBase, modeDemo, type BD } from './index'
 import { semerBase } from './base'
 import { semerDemo } from './demo'
+import { semerEtiquettes } from '../documents/etiquettes'
+import { semerDemoDocuments } from '../documents/demo'
 
 const COPIES_GARDEES = 5
 
@@ -47,5 +49,9 @@ export function preparerBase(): { migrations: number; copie: string | null } {
 
 export function semer(bd: BD) {
   semerBase(bd)
-  if (modeDemo()) semerDemo(bd)
+  semerEtiquettes(bd) // lot 4 : étiquettes fiscales
+  if (modeDemo()) {
+    semerDemo(bd)
+    semerDemoDocuments(bd)
+  }
 }

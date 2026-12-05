@@ -5,6 +5,7 @@ import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core'
 import type { BD } from './db'
 import * as s from './db/schema'
 import { publier, retirer } from './ingestion/pipeline'
+import { ENTITES_DOCUMENTS } from './documents/commun'
 
 type Entree = { table: SQLiteTable; cle: SQLiteColumn; champCle: string; libelle: string }
 
@@ -23,6 +24,7 @@ export const ENTITES = {
   budget: { table: s.budget, cle: s.budget.categorieId, champCle: 'categorieId', libelle: 'Budget' },
   fraisBien: { table: s.fraisBien, cle: s.fraisBien.id, champCle: 'id', libelle: 'Frais d’un bien' },
   fraisPaiement: { table: s.fraisPaiement, cle: s.fraisPaiement.id, champCle: 'id', libelle: 'Paiement d’un frais' },
+  ...ENTITES_DOCUMENTS,
   parametre: { table: s.parametre, cle: s.parametre.cle, champCle: 'cle', libelle: 'Réglage' },
 } satisfies Record<string, Entree>
 
