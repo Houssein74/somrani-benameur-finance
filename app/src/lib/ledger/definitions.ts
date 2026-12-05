@@ -15,7 +15,7 @@ export const DEFINITIONS: { terme: string; texte: string }[] = [
   { terme: 'Capital et intérêts', texte: 'Lus sur le relevé du prêt quand il les donne ; sinon calculés par l’échéancier (taux, solde, paiement) et marqués « estimé ».' },
   { terme: 'Dates', texte: 'Date d’achat pour les budgets et les analyses ; date d’inscription pour le contrôle des soldes. Les opérations « en attente » ne comptent jamais.' },
   { terme: 'Devises', texte: 'Tout en dollars canadiens. Un achat en devise compte au montant converti par la banque sur le relevé ; les frais de conversion forment une ligne à part.' },
-  { terme: 'Biens', texte: 'Chaque opération peut porter un bien : Maison, Duplex (logement loué), Chalet. Une part fixe (pro rata) s’applique aux frais communs du duplex, réglable dans Réglages.' },
+  { terme: 'Biens', texte: 'Chaque opération peut porter un bien : le Duplex (un logement à vous, l’autre loué) ou le Chalet. Une part fixe (pro rata) s’applique aux frais communs du duplex, réglable dans Réglages.' },
   { terme: 'Futur', texte: 'Revenus et dépenses futurs en dollars d’aujourd’hui, inflation 2,1 % par an, affichée à côté de chaque projection. Les soldes de dettes futurs en dollars du contrat.' },
 ]
 

@@ -7,7 +7,7 @@ const COMPTES = [
   { id: 'demo-cheques', institution: 'Banque Exemple', nom: 'Compte chèques commun', type: 'cheques' as const, titulaire: null, derniers4: '0001' },
   { id: 'demo-visa', institution: 'Banque Exemple', nom: 'Visa familiale', type: 'carte' as const, titulaire: 'houssein', derniers4: '0002' },
   { id: 'demo-marge', institution: 'Banque Exemple', nom: 'Marge de crédit', type: 'marge' as const, titulaire: null, derniers4: '0003' },
-  { id: 'demo-hypo', institution: 'Banque Exemple', nom: 'Hypothèque de la maison', type: 'hypotheque' as const, titulaire: null, derniers4: '0004', bienId: 'maison' },
+  { id: 'demo-hypo', institution: 'Banque Exemple', nom: 'Hypothèque du duplex', type: 'hypotheque' as const, titulaire: null, derniers4: '0004', bienId: 'duplex' },
   { id: 'demo-reer', institution: 'Courtier Exemple', nom: 'REER de Houssein', type: 'reer' as const, titulaire: 'houssein', derniers4: '0005' },
   { id: 'demo-reee', institution: 'Courtier Exemple', nom: 'REEE des filles', type: 'reee' as const, titulaire: null, derniers4: '0006' },
 ]
@@ -40,7 +40,7 @@ export function semerDemo(bd: BD) {
       { compteId: 'demo-hypo', taux: 4.1, typeTaux: 'fixe', paiementCents: 185_000, frequence: 'mensuel', finTerme: '2028-06-01' },
     ]).run()
     tx.insert(marchand).values(MARCHANDS.map(([id, nom, cat]) => ({ id, nom, cleNormalisee: nom.toLowerCase(), categorieDefaut: cat }))).run()
-    tx.insert(evaluation).values({ bienId: 'maison', date: '2026-02-01', valeurCents: 62_000_000, source: 'evaluation' }).run()
+    tx.insert(evaluation).values({ bienId: 'duplex', date: '2026-02-01', valeurCents: 62_000_000, source: 'evaluation' }).run()
 
     const ops: (typeof operation.$inferInsert)[] = []
     let n = 0
@@ -48,9 +48,9 @@ export function semerDemo(bd: BD) {
     for (const mois of ['2026-09', '2026-10', '2026-11']) {
       ajouter({ compteId: 'demo-cheques', dateOperation: `${mois}-01`, montantCents: 520_000, descriptionMasquee: 'PAIE EMPLOYEUR EXEMPLE', categorieId: 'paie', nature: 'revenu' })
       ajouter({ compteId: 'demo-cheques', dateOperation: `${mois}-15`, montantCents: 520_000, descriptionMasquee: 'PAIE EMPLOYEUR EXEMPLE', categorieId: 'paie', nature: 'revenu' })
-      ajouter({ compteId: 'demo-cheques', dateOperation: `${mois}-02`, montantCents: -130_000, descriptionMasquee: 'HYPOTHEQUE CAPITAL', categorieId: 'capital', nature: 'capital', bienId: 'maison', groupeTransfert: `demo-hypo-${mois}` })
-      ajouter({ compteId: 'demo-hypo', dateOperation: `${mois}-02`, montantCents: 130_000, descriptionMasquee: 'PAIEMENT RECU CAPITAL', categorieId: 'capital', nature: 'capital', bienId: 'maison', groupeTransfert: `demo-hypo-${mois}` })
-      ajouter({ compteId: 'demo-cheques', dateOperation: `${mois}-02`, montantCents: -55_000, descriptionMasquee: 'HYPOTHEQUE INTERETS', categorieId: 'interets', nature: 'interets', bienId: 'maison' })
+      ajouter({ compteId: 'demo-cheques', dateOperation: `${mois}-02`, montantCents: -130_000, descriptionMasquee: 'HYPOTHEQUE CAPITAL', categorieId: 'capital', nature: 'capital', bienId: 'duplex', groupeTransfert: `demo-hypo-${mois}` })
+      ajouter({ compteId: 'demo-hypo', dateOperation: `${mois}-02`, montantCents: 130_000, descriptionMasquee: 'PAIEMENT RECU CAPITAL', categorieId: 'capital', nature: 'capital', bienId: 'duplex', groupeTransfert: `demo-hypo-${mois}` })
+      ajouter({ compteId: 'demo-cheques', dateOperation: `${mois}-02`, montantCents: -55_000, descriptionMasquee: 'HYPOTHEQUE INTERETS', categorieId: 'interets', nature: 'interets', bienId: 'duplex' })
       ajouter({ compteId: 'demo-cheques', dateOperation: `${mois}-20`, montantCents: -250_000, descriptionMasquee: 'PAIEMENT VISA', categorieId: 'paiement-carte', nature: 'transfert', groupeTransfert: `demo-visa-${mois}` })
       ajouter({ compteId: 'demo-visa', dateOperation: `${mois}-20`, montantCents: 250_000, descriptionMasquee: 'PAIEMENT RECU MERCI', categorieId: 'paiement-carte', nature: 'transfert', groupeTransfert: `demo-visa-${mois}` })
       ajouter({ compteId: 'demo-cheques', dateOperation: `${mois}-10`, montantCents: -25_000, descriptionMasquee: 'COTISATION REEE', categorieId: 'epargne', nature: 'epargne' })

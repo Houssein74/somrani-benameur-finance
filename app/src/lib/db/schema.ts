@@ -12,7 +12,7 @@ export const membre = sqliteTable('membre', {
 })
 
 export const bien = sqliteTable('bien', {
-  id: text('id').primaryKey(), // « maison », « duplex », « chalet »
+  id: text('id').primaryKey(), // « duplex », « chalet »
   nom: text('nom').notNull(),
   // Part locative appliquée aux frais communs (duplex : 1/3 = 3333 dix-millièmes).
   proRataLocatif: integer('pro_rata_locatif').notNull().default(0),

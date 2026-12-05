@@ -168,7 +168,7 @@ export default function VueDensemble() {
         />
         {!e.biens.length && (
           <p className="note b-muted" style={{ marginBottom: 0 }}>
-            La maison, le duplex et le chalet n’ont pas encore de valeur. Entrez-la dans <Link href="/reglages/comptes">Réglages › Comptes › Biens</Link>.
+            Le duplex et le chalet n’ont pas encore de valeur. Entrez-la dans <Link href="/reglages/comptes">Réglages › Comptes › Biens</Link>.
           </p>
         )}
       </section>

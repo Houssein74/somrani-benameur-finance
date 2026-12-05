@@ -11,9 +11,8 @@ export const MEMBRES_BASE = [
 ]
 
 export const BIENS_BASE = [
-  { id: 'maison', nom: 'Maison', proRataLocatif: 0, usageLocatifPct: 0 },
-  // Duplex : un tiers loué, deux tiers à vous ; la part s'applique aux frais communs.
-  { id: 'duplex', nom: 'Duplex (logement loué)', proRataLocatif: 3333, usageLocatifPct: 0 },
+  // Duplex : la famille habite un logement, l'autre est loué (un tiers) ; la part s'applique aux frais communs.
+  { id: 'duplex', nom: 'Duplex', proRataLocatif: 3333, usageLocatifPct: 0 },
   { id: 'chalet', nom: 'Chalet', proRataLocatif: 0, usageLocatifPct: 0 },
 ]
 
