@@ -1,9 +1,9 @@
 // Vue d'ensemble à 360° : les 12 derniers mois complets, ce que la famille possède et ce qu'elle doit.
 // Tout passe par les règles comptables (ledger/definitions) : mêmes revenus, dépenses et flux que partout ailleurs.
-import { and, desc, eq, gte, lte, sql } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, lt, lte, sql } from 'drizzle-orm'
 import { bd as base, type BD } from './db'
 import * as s from './db/schema'
-import { estDepense, estRevenu, flux, mois, revenusDepenses, type OpComptable } from './ledger/definitions'
+import { COMPTES_DU_FLUX, estDepense, estRevenu, flux, mois, pont, revenusDepenses, type LignePont, type OpComptable } from './ledger/definitions'
 
 export const TYPES_DETTE = ['hypotheque', 'pret', 'marge', 'carte'] as const
 export const TYPES_AVOIR = ['cheques', 'celi', 'reer', 'reee', 'cri', 'courtage', 'rente'] as const
@@ -98,10 +98,33 @@ export function evaluations(t: BD = base()): Bien[] {
   return res
 }
 
+export type Variation = { compteId: string; nom: string; type: string; derniers4: string | null; avant: number | null; apres: number | null }
+
+/**
+ * Où le flux a laissé sa trace : le solde de chaque compte chèques, carte et marge la veille du premier mois, puis à la
+ * fin du dernier (dernier solde connu à ces dates). Une marge ou une carte est négative : plus de dette, solde plus bas.
+ */
+export function variations(t: BD, debut: string, fin: string): Variation[] {
+  const cs = t.select().from(s.compte).where(inArray(s.compte.type, [...COMPTES_DU_FLUX])).all()
+  const res: Variation[] = []
+  for (const c of cs) {
+    const solde = (cond: ReturnType<typeof lt>) => t.select().from(s.solde).where(and(eq(s.solde.compteId, c.id), cond)).orderBy(desc(s.solde.date)).limit(1).get()?.soldeCents ?? null
+    const avant = solde(lt(s.solde.date, `${debut}-01`))
+    const apres = solde(lte(s.solde.date, `${fin}-31`))
+    if (avant == null && apres == null) continue
+    if (avant === apres && !c.actif) continue
+    res.push({ compteId: c.id, nom: c.nom, type: c.type, derniers4: c.derniers4, avant, apres })
+  }
+  return res.sort((a, b) => Math.abs((b.apres ?? 0) - (b.avant ?? 0)) - Math.abs((a.apres ?? 0) - (a.avant ?? 0)))
+}
+
 export type Ensemble = {
   periode: { debut: string; fin: string; mois: string[] }
   total: { revenus: number; depenses: number; resultat: number; flux: number; interets: number }
   parMois: Mois[]
+  /** Du résultat au flux, ligne par ligne. */
+  pont: { cle: LignePont; cents: number }[]
+  variations: Variation[]
   depenses: Poste[]
   revenus: Poste[]
   avoirs: Solde[]
@@ -134,6 +157,8 @@ export function ensemble(t: BD = base(), aujourdhui?: string): Ensemble | null {
     periode: p,
     total: { ...rd, flux: flux(ops), interets },
     parMois,
+    pont: pont(ops),
+    variations: variations(t, p.debut, p.fin),
     depenses: postes(ops, (o) => estDepense(o.nature) || o.nature === 'remboursement', -1),
     revenus: postes(ops, (o) => estRevenu(o.nature), 1, 6),
     avoirs,

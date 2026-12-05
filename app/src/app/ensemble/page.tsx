@@ -1,14 +1,15 @@
 import Link from 'next/link'
 import { Etiquette, Retour, Tete, Vide } from '@/components/ui'
 import { RevenusDepensesParMois } from '@/components/graphes'
-import { ensemble, NOM_TYPE, type Poste, type Solde } from '@/lib/ensemble'
+import { ensemble, NOM_TYPE, type Poste, type Solde, type Variation } from '@/lib/ensemble'
+import { LIGNES_DU_PONT } from '@/lib/ledger/definitions'
 import { dateCourte, montant } from '@/lib/format'
 
 export const dynamic = 'force-dynamic'
 
 const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre']
 const moisLong = (m: string) => `${MOIS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`
-const nomCompte = (x: Solde) => `${x.nom}${x.derniers4 ? ` ··${x.derniers4}` : ''}`
+const nomCompte = (x: Solde | Variation) => `${x.nom}${x.derniers4 ? ` ··${x.derniers4}` : ''}`
 
 function Postes({ postes, total }: { postes: Poste[]; total: number }) {
   const max = Math.max(1, ...postes.map((p) => p.cents))
@@ -30,7 +31,7 @@ function Postes({ postes, total }: { postes: Poste[]; total: number }) {
   )
 }
 
-function Rangees({ lignes, total, libelleTotal }: { lignes: { cle: string; gauche: React.ReactNode; droite: React.ReactNode }[]; total?: number; libelleTotal?: string }) {
+function Rangees({ lignes, total, libelleTotal, signe }: { lignes: { cle: string; gauche: React.ReactNode; droite: React.ReactNode }[]; total?: number; libelleTotal?: string; signe?: boolean }) {
   return (
     <div className="b-rows">
       {lignes.map((l) => (
@@ -42,7 +43,7 @@ function Rangees({ lignes, total, libelleTotal }: { lignes: { cle: string; gauch
       {total != null && (
         <div className="is-total">
           <span>{libelleTotal}</span>
-          <span className="b-num">{montant(total)}</span>
+          <span className="b-num">{montant(total, { signe })}</span>
         </div>
       )}
     </div>
@@ -59,17 +60,64 @@ export default function VueDensemble() {
       </>
     )
   const { total, periode } = e
-  const deficit = total.resultat < 0
-  const parMoisMoyen = Math.round(Math.abs(total.resultat) / 12)
+  const sortie = total.flux < 0
+  const parMoisMoyen = Math.round(Math.abs(total.flux) / 12)
   const sousDeZero = e.parMois.filter((m) => m.resultat < 0).length
+  const connues = e.variations.filter((v) => v.avant != null && v.apres != null)
+  const totalVariations = connues.reduce((x, v) => x + v.apres! - v.avant!, 0)
+  const ecart = total.flux - totalVariations
   return (
     <>
       <Retour href="/" libelle="Aujourd’hui" />
       <Tete
-        titre={deficit ? `Sur 12 mois, la famille a dépensé ${montant(parMoisMoyen)} de plus qu’elle n’a gagné, chaque mois` : `Sur 12 mois, la famille a gagné ${montant(parMoisMoyen)} de plus qu’elle n’a dépensé, chaque mois`}
-        chiffre={<span className="chiffre b-num">{montant(total.resultat, { signe: true })}</span>}
-        contexte={`Résultat de ${moisLong(periode.debut)} à ${moisLong(periode.fin)} : revenus ${montant(total.revenus)}, dépenses ${montant(total.depenses)}. ${sousDeZero} mois sur 12 sous zéro. Flux des comptes chèques, cartes et marge : ${montant(total.flux, { signe: true })}.`}
+        titre={sortie ? `Sur 12 mois, il est sorti de vos comptes ${montant(parMoisMoyen)} de plus qu’il n’est entré, chaque mois` : `Sur 12 mois, il est entré dans vos comptes ${montant(parMoisMoyen)} de plus qu’il n’est sorti, chaque mois`}
+        chiffre={<span className="chiffre b-num">{montant(total.flux, { signe: true })}</span>}
+        contexte={`Comptes chèques, cartes et marge, de ${moisLong(periode.debut)} à ${moisLong(periode.fin)}. Le résultat, revenus ${montant(total.revenus)} moins dépenses ${montant(total.depenses)}, est de ${montant(total.resultat, { signe: true })} (${sousDeZero} mois sur 12 sous zéro). L’écart entre les deux est expliqué juste en dessous.`}
       />
+
+      <section className="b-card" style={{ marginBottom: 16 }}>
+        <h2 className="titre-section">Du résultat au flux</h2>
+        <p className="b-sub note">Le capital remboursé et l’épargne ne sont pas des dépenses : ils enrichissent la famille. Mais cet argent sort quand même de vos comptes.</p>
+        <Rangees
+          lignes={[
+            { cle: 'resultat', gauche: 'Résultat : revenus moins dépenses', droite: montant(total.resultat, { signe: true }) },
+            ...e.pont.map((l) => ({ cle: l.cle, gauche: LIGNES_DU_PONT[l.cle], droite: montant(l.cents, { signe: true }) })),
+          ]}
+          total={total.flux}
+          signe
+          libelleTotal="Flux des comptes chèques, cartes et marge"
+        />
+        <h3 className="titre-carte" style={{ margin: '16px 0 4px' }}>Où le flux a laissé sa trace</h3>
+        <p className="b-sub note">Solde de chaque compte avant {moisLong(periode.debut)} et à la fin de {moisLong(periode.fin)}. Pour une marge ou une carte, un solde qui baisse est une dette qui monte.</p>
+        <Rangees
+          lignes={e.variations.map((v) => ({
+            cle: v.compteId,
+            gauche: (
+              <>
+                {nomCompte(v)}
+                <span className="note b-muted" style={{ display: 'block' }}>
+                  {NOM_TYPE[v.type]} · {v.avant != null ? montant(v.avant) : 'solde de départ inconnu'} → {v.apres != null ? montant(v.apres) : 'solde de fin inconnu'}
+                  {v.avant != null && v.apres != null && v.type !== 'cheques' && v.apres !== v.avant ? ` · dette ${v.apres < v.avant ? 'en hausse' : 'en baisse'} de ${montant(Math.abs(v.apres - v.avant))}` : ''}
+                </span>
+              </>
+            ),
+            droite: v.avant != null && v.apres != null ? montant(v.apres - v.avant, { signe: true }) : '—',
+          }))}
+          total={connues.length ? totalVariations : undefined}
+          signe
+          libelleTotal="Total des variations"
+        />
+        {connues.length < e.variations.length && (
+          <p className="note b-muted" style={{ marginBottom: 0 }}>
+            {e.variations.length - connues.length} compte(s) sans solde au début ou à la fin de la période : leur variation n’est pas comptée.
+          </p>
+        )}
+        {connues.length === e.variations.length && Math.abs(ecart) >= 10_000 && (
+          <p className="note b-muted" style={{ marginBottom: 0 }}>
+            Écart de {montant(ecart, { signe: true })} avec le flux : un relevé manque, ou un solde n’est pas daté exactement au début ou à la fin de la période.
+          </p>
+        )}
+      </section>
 
       <section className="b-card" style={{ marginBottom: 16 }}>
         <h2 className="titre-section">Chaque mois</h2>

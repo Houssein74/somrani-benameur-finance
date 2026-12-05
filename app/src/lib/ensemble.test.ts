@@ -54,6 +54,22 @@ describe('vue d’ensemble', () => {
     expect(e.valeurNette).toEqual({ avoirs: 2_600_000, immobilier: 0, dettes: 1_000_000, nette: 1_600_000 })
   })
 
+  it('explique l’écart entre résultat et flux, et le retrouve dans les soldes', () => {
+    // Des intérêts prélevés dans le prêt lui-même : une dépense hors des comptes du flux.
+    bd.insert(s.operation).values({ id: 'int-pret', compteId: 'auto', dateOperation: '2026-06-01', montantCents: -5_000, descriptionMasquee: 'INTERETS', nature: 'interets', categorieId: 'interets' }).run()
+    bd.insert(s.solde).values([
+      { compteId: 'cheques', date: '2025-11-30', soldeCents: 100_000 },
+      { compteId: 'cheques', date: '2026-11-30', soldeCents: 100_000 + 12 * 390_000 },
+    ]).run()
+    const e = ensemble(bd, '2026-12-05')!
+    expect(e.pont).toEqual([
+      { cle: 'capital', cents: -360_000 },
+      { cle: 'ailleurs', cents: 5_000 },
+    ])
+    expect(e.total.resultat + e.pont.reduce((x, l) => x + l.cents, 0)).toBe(e.total.flux)
+    expect(e.variations).toEqual([expect.objectContaining({ compteId: 'cheques', avant: 100_000, apres: 100_000 + 12 * 390_000 })])
+  })
+
   it('compte l’immobilier à sa dernière valeur', () => {
     bd.insert(s.bien).values({ id: 'chalet-test', nom: 'Chalet exemple' }).onConflictDoNothing().run()
     bd.insert(s.evaluation).values([

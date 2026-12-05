@@ -51,6 +51,38 @@ export function flux(ops: OpComptable[]): number {
 }
 
 /** Revenus et dépenses d'un ensemble d'opérations (dépenses en positif, remboursements déduits). */
+/**
+ * Du résultat au flux : ce qui sépare les deux, ligne par ligne. Résultat + chaque ligne = flux, au cent près.
+ * Les lignes : ce qui sort des comptes du flux sans être une dépense (capital, épargne, virements vers d'autres
+ * comptes, mouvements pas encore classés), moins les revenus et dépenses passés par d'autres comptes.
+ */
+export const LIGNES_DU_PONT = {
+  capital: 'Capital remboursé sur les prêts',
+  epargne: 'Épargne et cotisations (REEE, REER, placements)',
+  transfert: 'Virements avec vos autres comptes (prêts, placements)',
+  'non-classe': 'Mouvements pas encore classés',
+  ailleurs: 'Revenus et dépenses passés par d’autres comptes',
+} as const
+export type LignePont = keyof typeof LIGNES_DU_PONT
+
+export function pont(ops: OpComptable[]): { cle: LignePont; cents: number }[] {
+  const t: Record<LignePont, number> = { capital: 0, epargne: 0, transfert: 0, 'non-classe': 0, ailleurs: 0 }
+  const resultat = (n: Nature | null) => estRevenu(n) || estDepense(n) || n === 'remboursement'
+  for (const o of ops.filter(compte)) {
+    const duFlux = (COMPTES_DU_FLUX as readonly string[]).includes(o.typeCompte)
+    if (!duFlux) {
+      if (resultat(o.nature)) t.ailleurs -= o.montantCents
+      continue
+    }
+    if (resultat(o.nature)) continue
+    if (o.nature === 'capital') t.capital += o.montantCents
+    else if (o.nature === 'epargne') t.epargne += o.montantCents
+    else if (o.nature === 'transfert') t.transfert += o.montantCents
+    else t['non-classe'] += o.montantCents
+  }
+  return (Object.keys(t) as LignePont[]).map((cle) => ({ cle, cents: t[cle] })).filter((l) => l.cents !== 0)
+}
+
 export function revenusDepenses(ops: OpComptable[]): { revenus: number; depenses: number; resultat: number } {
   let revenus = 0
   let depenses = 0
