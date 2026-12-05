@@ -19,6 +19,7 @@ export const ENTITES = {
   etiquette: { table: s.etiquette, cle: s.etiquette.id, champCle: 'id', libelle: 'Étiquette' },
   regle: { table: s.regle, cle: s.regle.id, champCle: 'id', libelle: 'Règle' },
   scenario: { table: s.scenario, cle: s.scenario.id, champCle: 'id', libelle: 'Scénario' },
+  abonnement: { table: s.abonnement, cle: s.abonnement.id, champCle: 'id', libelle: 'Abonnement' },
   parametre: { table: s.parametre, cle: s.parametre.cle, champCle: 'cle', libelle: 'Réglage' },
 } satisfies Record<string, Entree>
 

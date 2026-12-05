@@ -3,7 +3,8 @@
 //
 // Repris du rejeu : comptes, documents (et leurs fichiers), opérations, soldes, marchands, cas « À vérifier »,
 // et le coût des lectures de Claude. Gardés de l'app : membres, biens, catégories, règles, scénarios, réglages,
-// évaluations, étiquettes et journal.
+// évaluations, étiquettes et journal ; vos choix de catégorie par marchand (et ceux de Claude) et vos abonnements
+// suivent leur marchand par sa clé.
 import fs from 'node:fs'
 import path from 'node:path'
 import type Database from 'better-sqlite3'
@@ -137,6 +138,12 @@ export async function reprendreRejeu(sqlite: Database.Database, qui: string): Pr
   if (!fs.existsSync(source)) throw new Error('Aucun rejeu à reprendre : lancez d’abord le rejeu des 12 mois.')
   const sauvegarde = await sauvegarder(sqlite, 'avant-reprise-du-rejeu')
   const res = avecSource(sqlite, source, () => {
+    // Vos choix de catégorie par marchand (et ceux de Claude), et vos abonnements, suivent le marchand par sa clé.
+    sqlite.prepare('drop table if exists temp.garde_marchand').run()
+    sqlite.prepare('drop table if exists temp.garde_abonnement').run()
+    sqlite.prepare("create temp table garde_marchand as select cle_normalisee cle, categorie_defaut, classe_par from main.marchand where classe_par in ('vous', 'claude')").run()
+    sqlite.prepare('create temp table garde_abonnement as select m.cle_normalisee cle, a.id, a.statut, a.depuis, a.note, a.a_la_main from main.abonnement a join main.marchand m on m.id = a.marchand_id').run()
+    sqlite.prepare('delete from main.abonnement').run()
     for (const t of [...VIDEES, ...REMPLACEES]) sqlite.prepare(`delete from main.${t}`).run()
     // Les catégories et étiquettes du rejeu viennent de la même base de départ ; celles que l'app n'aurait pas sont ajoutées.
     for (const t of ['categorie', 'etiquette']) {
@@ -147,6 +154,16 @@ export async function reprendreRejeu(sqlite: Database.Database, qui: string): Pr
       const c = colonnes(sqlite, t)
       sqlite.prepare(`insert into main.${t} (${c}) select ${c} from src.${t}`).run()
     }
+    // Votre choix passe avant tout ; celui de Claude, seulement là où le classeur n'a rien dit.
+    sqlite
+      .prepare(
+        `update main.marchand set (categorie_defaut, classe_par) = (select g.categorie_defaut, g.classe_par from temp.garde_marchand g where g.cle = main.marchand.cle_normalisee)
+         where exists (select 1 from temp.garde_marchand g where g.cle = main.marchand.cle_normalisee and (g.classe_par = 'vous' or main.marchand.classe_par is null))`,
+      )
+      .run()
+    sqlite
+      .prepare('insert or ignore into main.abonnement (id, marchand_id, statut, depuis, note, a_la_main) select g.id, m.id, g.statut, g.depuis, g.note, g.a_la_main from temp.garde_abonnement g join main.marchand m on m.cle_normalisee = g.cle')
+      .run()
     // Liens facultatifs vers ce que l'app n'a pas (bien ou membre propres au rejeu) : laissés vides plutôt que brisés.
     for (const [table, col, parent] of LIENS_FACULTATIFS)
       sqlite.prepare(`update main.${table} set ${col} = null where ${col} is not null and ${col} not in (select id from main.${parent})`).run()

@@ -42,7 +42,7 @@ function rattacher(bd: BD) {
 }
 
 /** Nature d'une opération classée dans une catégorie de dépense : un crédit est un remboursement d'achat. */
-const natureDe = (montantCents: number, natureCategorie: s.Nature) => (montantCents > 0 && natureCategorie === 'depense' ? 'remboursement' : natureCategorie)
+export const natureDe = (montantCents: number, natureCategorie: s.Nature) => (montantCents > 0 && natureCategorie === 'depense' ? 'remboursement' : natureCategorie)
 
 /** Donne à chaque opération à classer la catégorie de son marchand, quand il en a une de dépense. Renvoie leur nombre. */
 export function appliquerMarchands(bd: BD, marchandId?: string): number {

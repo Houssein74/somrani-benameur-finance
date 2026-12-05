@@ -57,6 +57,13 @@
       "when": 1796504733393,
       "tag": "0007_dates_illisibles",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1796506013400,
+      "tag": "0008_abonnements",
+      "breakpoints": true
     }
   ]
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { journalMigrations, rembobiner } from './rembobiner'
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
 import { ouvrirBase } from '.'
 import { semerBase } from './base'
@@ -19,11 +20,9 @@ describe('migration « un seul duplex »', () => {
     e.sqlite.prepare("update bien set nom = 'Duplex (logement loué)' where id = 'duplex'").run()
     e.bd.insert(s.compte).values({ id: 'hypo', institution: 'Banque Exemple', nom: 'Hypothèque exemple', type: 'hypotheque', bienId: 'maison' }).run()
     e.bd.insert(s.evaluation).values({ bienId: 'maison', date: '2026-02-01', valeurCents: 100_000, source: 'evaluation' }).run()
-    const journal = JSON.parse(fs.readFileSync(path.join(migrations, 'meta', '_journal.json'), 'utf8')) as { entries: { tag: string; when: number }[] }
-    const m = journal.entries.find((x) => x.tag === '0005_un_seul_duplex')!
+    const m = journalMigrations(migrations).find((x) => x.tag === '0005_un_seul_duplex')!
     // Drizzle ne rejoue que ce qui suit la dernière migration appliquée : on défait aussi celles d'après.
-    e.sqlite.prepare('alter table marchand drop column classe_par').run()
-    e.sqlite.prepare('delete from __drizzle_migrations where created_at >= ?').run(m.when)
+    rembobiner(e.sqlite, migrations, m.when)
 
     migrate(e.bd, { migrationsFolder: migrations })
     semerBase(e.bd)
