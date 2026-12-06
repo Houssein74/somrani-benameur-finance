@@ -3,7 +3,7 @@
 import { and, asc, desc, eq, gt, gte, inArray, lt, lte, sql } from 'drizzle-orm'
 import { bd as base, type BD } from './db'
 import * as s from './db/schema'
-import { couverture, type CouvertureMois } from './couverture'
+import { couverture, resumeCouverture, type CouvertureMois, type EtatMois, type ResumeCouverture } from './couverture'
 import { COMPTES_DU_FLUX, estDepense, estRevenu, flux, mois, pont, revenusDepenses, type LignePont, type OpComptable } from './ledger/definitions'
 
 export const TYPES_DETTE = ['hypotheque', 'pret', 'marge', 'carte'] as const
@@ -66,7 +66,70 @@ function operations(t: BD, debut: string, fin: string): Op[] {
     .all() as Op[]
 }
 
-export type Mois = { mois: string; revenus: number; depenses: number; resultat: number; flux: number }
+/**
+ * Ce que valent les chiffres d'une période : les mois mesurés, ceux à qui il manque un relevé, ceux sans aucun relevé.
+ * Un mois sans relevé mais avec des opérations (un export, une saisie) compte comme mesuré. Si aucun compte n'a de
+ * relevé du tout, la couverture est inconnue : pas de mention, chaque mois avec des opérations compte.
+ */
+export type Mesure = {
+  /** La mention de fiabilité ; null quand aucun relevé n'est connu (couverture inconnue). */
+  resume: ResumeCouverture | null
+  /** Le nombre de mois par lequel on divise une moyenne : jamais 12 s'il en manque. */
+  moisMesures: number
+  incomplets: string[]
+  vides: string[]
+  /** « 12 mois » ou « 9 mois ». */
+  duree: string
+}
+
+export function mesure(p: Pick<Periode, 'mois' | 'couverture'>, moisAvecOperations: Iterable<string>): Mesure {
+  const avecOps = new Set(moisAvecOperations)
+  const connue = p.couverture.some((c) => c.etat !== 'vide')
+  const etat = (c: CouvertureMois): EtatMois => (c.etat === 'vide' && avecOps.has(c.mois) ? (connue ? 'incomplet' : 'complet') : c.etat)
+  const vides = p.couverture.filter((c) => etat(c) === 'vide').map((c) => c.mois)
+  const incomplets = p.couverture.filter((c) => etat(c) === 'incomplet').map((c) => c.mois)
+  const moisMesures = p.mois.length - vides.length
+  // Un mois sans aucun relevé mais avec des opérations : mesuré, mais « il manque les relevés de <mois> ».
+  const resume = connue
+    ? resumeCouverture(p.couverture.map((c) => (c.etat === 'vide' && avecOps.has(c.mois) ? { ...c, etat: 'incomplet' as const, manquants: [{ compteId: '', compte: 'les relevés' }] } : c)))
+    : null
+  return { resume, moisMesures, incomplets, vides, duree: `${moisMesures} mois` }
+}
+
+/** « en 12 mois », « en 9 mois ». */
+export const enNMois = (m: Pick<Mesure, 'duree'>) => `en ${m.duree}`
+
+/**
+ * Le chiffre vedette des écrans mesurés, en une phrase annuelle : ce qui est entré moins ce qui est sorti des comptes
+ * chèques, cartes et marge (capital et épargne compris). Le même texte partout : sommaire, Flux, Vue d'ensemble.
+ */
+export function phraseFlux(fluxCents: number, m: Pick<Mesure, 'duree'>, montant: (c: number) => string): string {
+  const quand = enNMois(m).replace(/^e/, 'E')
+  if (fluxCents < 0) return `${quand}, vous avez dépensé ${montant(-fluxCents)} de plus que vos revenus`
+  if (fluxCents > 0) return `${quand}, vous avez dépensé ${montant(fluxCents)} de moins que vos revenus`
+  return `${quand}, vous avez dépensé exactement vos revenus`
+}
+
+/**
+ * Le total des dépenses d'une période (mois AAAA-MM inclus) : dépenses et intérêts, remboursements d'achats déduits,
+ * opérations actives seulement. Le seul calcul de ce chiffre : Vue d'ensemble, Flux et Insights l'appellent.
+ */
+export function totalDepenses(t: BD, p: { debut: string; fin: string }): number {
+  return revenusDepenses(operations(t, p.debut, p.fin)).depenses
+}
+
+/**
+ * Le lien vers les opérations qui composent un chiffre : Transactions filtré sur sa période (mois AAAA-MM inclus),
+ * sa catégorie, sa nature, son bien, son compte ou son marchand. Chaque ligne chiffrée tirée des relevés y mène.
+ */
+export function lienOperations(f: { du?: string; au?: string; mois?: string; categorie?: string | null; nature?: string; bien?: string; compte?: string; marchand?: string | null }): string {
+  const q = new URLSearchParams()
+  for (const [k, v] of Object.entries(f)) if (v) q.set(k, v === 'sans-categorie' && k === 'categorie' ? 'aucune' : v)
+  const x = q.toString()
+  return `/transactions${x ? `?${x}` : ''}`
+}
+
+export type Mois = { mois: string; revenus: number; depenses: number; resultat: number; flux: number; etat: EtatMois }
 export type Poste = { id: string; nom: string; cents: number; part: number }
 export type Solde = { compteId: string; nom: string; type: string; institution: string; derniers4: string | null; cents: number; date: string; taux: number | null }
 export type Bien = { id: string; nom: string; cents: number; date: string; source: string }
@@ -195,6 +258,8 @@ export function variations(t: BD, debut: string, fin: string): Variation[] {
 
 export type Ensemble = {
   periode: Periode
+  /** Mois mesurés, incomplets et vides, et la mention de fiabilité des chiffres vedettes. */
+  mesure: Mesure
   total: { revenus: number; depenses: number; resultat: number; flux: number; interets: number }
   parMois: Mois[]
   /** Du résultat au flux, ligne par ligne. */
@@ -213,11 +278,13 @@ export function ensemble(t: BD = base(), aujourdhui?: string): Ensemble | null {
   const p = periode(t, aujourdhui)
   if (!p) return null
   const ops = operations(t, p.debut, p.fin)
+  const me = mesure(p, ops.map((o) => mois(o.dateOperation)))
   const parMois: Mois[] = p.mois.map((m) => {
     const du = ops.filter((o) => mois(o.dateOperation) === m)
-    return { mois: m, ...revenusDepenses(du), flux: flux(du) }
+    return { mois: m, ...revenusDepenses(du), flux: flux(du), etat: me.vides.includes(m) ? 'vide' : me.incomplets.includes(m) ? 'incomplet' : 'complet' }
   })
-  const rd = revenusDepenses(ops)
+  const rd = { ...revenusDepenses(ops), depenses: totalDepenses(t, p) }
+  rd.resultat = rd.revenus - rd.depenses
   const interets = -ops.filter((o) => o.nature === 'interets').reduce((x, o) => x + o.montantCents, 0)
   const interetsEstimes =
     (t.select({ n: sql<number>`count(*)` }).from(s.operation).where(and(eq(s.operation.regleId, 'estimation'), gte(s.operation.dateOperation, `${p.debut}-01`))).get()?.n ?? 0) > 0
@@ -230,6 +297,7 @@ export function ensemble(t: BD = base(), aujourdhui?: string): Ensemble | null {
   const totalDettes = dettes.reduce((x, d) => x - d.cents, 0)
   return {
     periode: p,
+    mesure: me,
     total: { ...rd, flux: flux(ops), interets },
     parMois,
     pont: pont(ops),
