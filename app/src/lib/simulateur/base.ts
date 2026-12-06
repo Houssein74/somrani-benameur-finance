@@ -9,6 +9,8 @@ import { compteDeResultat, operationsEntre, parMois } from '../analyses'
 import { finDuMois, moisSuivant, periode } from '../ensemble'
 import { depensesParCategorieEtMois, estRevenu } from '../ledger/definitions'
 import type { Base, Courbe, Params } from './moteur'
+import { economiesAbonnements } from '../mesures'
+import { parametreAnnuel } from '../parametres-annuels'
 
 export const ROLES = {
   bn: 'Salaire de la personne 1',
@@ -109,6 +111,9 @@ export type SourceRevenu = {
   total: number
   regulier: number
   exceptionnels: { date: string; cents: number }[]
+  /** Le rythme actuel, par an : la médiane des 6 derniers dépôts réguliers fois le nombre de jours de dépôt en 12 mois
+   *  (une paie qui a augmenté en cours d'année compte à son montant d'aujourd'hui). Null s'il y a moins de 12 dépôts. */
+  rythme: number | null
 }
 
 /** Les sources de revenus des 12 derniers mois, avec leur rôle et la part régulière (les gros dépôts isolés à part). */
@@ -130,7 +135,11 @@ export function sourcesRevenus(t: BD, h: Hypotheses, aujourdhui?: string): Sourc
       const med = mediane(liste.map((o) => o.montantCents))
       const exceptionnels = liste.length >= 6 ? liste.filter((o) => o.montantCents > med * 1.5).map((o) => ({ date: o.dateOperation, cents: o.montantCents })) : []
       const total = liste.reduce((x, o) => x + o.montantCents, 0)
-      return { cle, nom: dernier.marchandNom ?? dernier.description, categorie: dernier.categorieNom, role, choisi: cle in h.roles, total, regulier: total - exceptionnels.reduce((x, e) => x + e.cents, 0), exceptionnels }
+      const exc = new Set(exceptionnels.map((e) => `${e.date}|${e.cents}`))
+      const reguliers = liste.filter((o) => !exc.has(`${o.dateOperation}|${o.montantCents}`))
+      const jours = new Set(liste.map((o) => o.dateOperation)).size
+      const rythme = liste.length >= 12 && reguliers.length >= 6 ? Math.round(mediane(reguliers.slice(-6).map((o) => o.montantCents)) * jours) : null
+      return { cle, nom: dernier.marchandNom ?? dernier.description, categorie: dernier.categorieNom, role, choisi: cle in h.roles, total, regulier: total - exceptionnels.reduce((x, e) => x + e.cents, 0), exceptionnels, rythme }
     })
     .sort((a, b) => b.total - a.total)
 }
@@ -211,9 +220,12 @@ export function construireBase(t: BD, aujourdhui?: string): BaseConstruite | nul
   for (const x of sources) {
     if (x.role === 'ignorer') continue
     if (x.role === 'bn') {
-      revenus.bn += dollars(x.regulier)
+      // Les paies au rythme d'aujourd'hui ; le boni est le gros dépôt du mois du boni ; les autres gros dépôts
+      // (unités d'actions) ne se répètent pas : ils viennent des hypothèses.
+      revenus.bn += dollars(x.rythme ?? x.regulier)
       revenus.boni += dollars(x.exceptionnels.filter((e) => Number(e.date.slice(5, 7)) === h.moisBoni).reduce((a, e) => a + e.cents, 0))
-    } else revenus[x.role] += dollars(x.total)
+    } else if (x.role === 'hec') revenus.hec += dollars(x.rythme ?? x.total)
+    else revenus[x.role] += dollars(x.total)
   }
   if (!sources.some((x) => x.choisi) && !h.rolesParMotif.length) manques.push({ champ: 'roles', texte: `Dites à qui va chaque paie : sinon tout compte comme le salaire de ${h.h.nom}.` })
   // Dépenses de vie : 12 mois mesurés par catégorie ; la cible est votre budget, sinon ce qui a été mesuré.
@@ -222,13 +234,17 @@ export function construireBase(t: BD, aujourdhui?: string): BaseConstruite | nul
   const cats = t.select().from(s.categorie).where(and(eq(s.categorie.actif, true), eq(s.categorie.nature, 'depense'))).all()
   const budgets = new Map(t.select().from(s.budget).all().map((b) => [b.categorieId, b]))
   const total = (id: string) => dollars([...(parCat.get(id)?.values() ?? [])].reduce((a, v) => a + v, 0))
+  // Vos mesures : un budget fixe la cible de sa catégorie ; sans budget, les abonnements arrêtés en sont retirés.
+  const arretes = economiesAbonnements(t, ops)
   const depenses = [...cats.map((c) => ({ id: c.id, nom: c.nom })), { id: 'sans-categorie', nom: 'Dépenses pas encore classées' }]
     .map(({ id, nom }) => {
       const b = budgets.get(id)
       const mesure = Math.round(total(id))
-      const cible = b ? Math.round(dollars(b.periode === 'mois' ? b.montantCents * 12 : b.montantCents)) : mesure
+      const sansAbos = Math.max(0, mesure - Math.round(dollars(arretes.get(id) ?? 0)))
+      const cible = b ? Math.round(dollars(b.periode === 'mois' ? b.montantCents * 12 : b.montantCents)) : sansAbos
+      const noteAbos = !b && sansAbos < mesure ? `Sans les abonnements que vous arrêtez : ${Math.round(mesure - sansAbos).toLocaleString('fr-CA')} $ par an de moins.` : undefined
       if (id === 'sans-categorie') return { id, label: nom, base: mesure, cible, note: `12 derniers mois : ${Math.round(mesure / 1000)} k$. Des achats réels sans catégorie (pas des virements) : Claude les classe par marchand dans Déposer › Classer, et ils rejoignent leurs catégories.` }
-      return { id, label: nom, base: mesure, cible, note: b ? `Votre budget : ${b.periode === 'mois' ? `${Math.round(dollars(b.montantCents))} $/mois` : `${Math.round(dollars(b.montantCents))} $/an`}` : undefined }
+      return { id, label: nom, base: mesure, cible, note: b ? `Votre budget : ${Math.round(dollars(b.montantCents)).toLocaleString('fr-CA')} $ ${b.periode === 'mois' ? 'par mois' : 'par an'}` : noteAbos }
     })
     .filter((d) => d.base > 0 || d.cible > 0)
   const sansCat = depenses.find((d) => d.id === 'sans-categorie')
@@ -295,6 +311,10 @@ export function construireBase(t: BD, aujourdhui?: string): BaseConstruite | nul
     },
     avoirs: { regH, regD, titres, duplex },
     hec: { pre: h.rentes.hecPre.length ? h.rentes.hecPre : [[a0, 0]], post: h.rentes.hecPost.length ? h.rentes.hecPost : [[a0, 0]] },
+    psvSeuil: (() => {
+      const p = parametreAnnuel(t, 'psv-seuil')
+      return { montant: p.valeur, an: p.an }
+    })(),
   }
   const chaletCr = compteDeResultat(t, 'chalet', aujourdhui)
   const chaletFrais = chaletCr ? Math.round(dollars(chaletCr.depenses.filter((x) => x.cle !== 'interets').reduce((a, x) => a + x.cents, 0))) : 0

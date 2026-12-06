@@ -13,7 +13,7 @@ import { recevoir, traiterDocument } from '../ingestion/pipeline'
 import type { Appeler, LectureClaude } from '../ingestion/lecteurs/claude'
 import { valeurAu } from '../analyses'
 import type { AppelerPiece, Piece } from './lecture-piece'
-import { lirePiece, relirePieces } from './pieces'
+import { lireGardesAuDemarrage, lirePiece } from './pieces'
 import { apparierPieces } from './appariement'
 import { attribuerLieu, consommations, ecranFactures, lignesSuivies, polices } from './factures'
 import { enregistrerAmazon, lireAmazon } from './amazon'
@@ -142,9 +142,12 @@ describe('lecture d’une pièce par Claude', () => {
       fs.mkdirSync(path.dirname(path.join(dossier, x.cheminArchive)), { recursive: true })
       fs.writeFileSync(path.join(dossier, x.cheminArchive), PDF)
     }
-    const r = await relirePieces(bd, 'pieces', { appelerPiece: fauxPiece(facture()).appelerPiece })
-    expect(r.lus).toBe(2)
+    // Sans clé, rien ne se lit au démarrage ; avec un appel, les gardés sont lus une fois, puis plus rien.
+    expect(await lireGardesAuDemarrage(bd)).toBeNull()
+    const r = await lireGardesAuDemarrage(bd, { appelerPiece: fauxPiece(facture()).appelerPiece })
+    expect(r?.pieces).toBe(2)
     expect(bd.select().from(s.facture).all()).toHaveLength(2)
+    expect((await lireGardesAuDemarrage(bd, { appelerPiece: fauxPiece(facture()).appelerPiece }))?.pieces).toBe(0)
   })
 
   it('un contrat en versements donne une échéance par versement ; des travaux entrent au registre', async () => {

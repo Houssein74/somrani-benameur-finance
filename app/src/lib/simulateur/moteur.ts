@@ -43,6 +43,8 @@ export type Base = {
   avoirs: { regH: number; regD: number; titres: number; duplex: number }
   /** Rente de la personne 2 selon l'année de départ : avant 65 ans et après 65 ans (dollars de la courbe). */
   hec: { pre: Courbe; post: Courbe }
+  /** Seuil de récupération de la PSV d'une année (Réglages › Paramètres annuels) ; sinon celui de 2025 du moteur d'origine. */
+  psvSeuil?: { montant: number; an: number }
 }
 
 export type Params = {
@@ -394,10 +396,12 @@ export function simuler(base: Base, p: Params) {
       wg += w
     }
     A.src.frv += wg / 12
-    // Récupération de la PSV : 15 % du revenu au-delà du seuil (93 454 $ en 2025, indexé), revenu partagé moitié-moitié
+    // Récupération de la PSV : 15 % du revenu au-delà du seuil (Paramètres annuels ; 93 454 $ en 2025 par défaut,
+    // indexé), revenu partagé moitié-moitié
     let claw = 0
     if (t >= R.tPsvH || t >= R.tD65) {
-      const seuil = 93454 * Math.pow(1 + infl, (t + 1) / 12 + (anDebut - 2025))
+      const ps = base.psvSeuil ?? { montant: 93454, an: 2025 }
+      const seuil = ps.montant * Math.pow(1 + infl, (t + 1) / 12 + (anDebut - ps.an))
       const parPers = (pens + wg) / 2
       const psv = (t >= R.tPsvH ? R.psvH * Math.pow(1 + infl, (t - R.tPsvH) / 12) : 0) + (t >= R.tD65 ? R.psvD * Math.pow(1 + infl, (t - R.tD65) / 12) : 0)
       claw = Math.min(psv, 2 * 0.15 * Math.max(0, parPers - seuil))
@@ -512,6 +516,7 @@ export function chiffresCles(S: Resultat) {
   const tY = cal.tOf(yr, 7)
   const rev = (Y.rentes + Y.retraits + Y.revLoc + Y.revAutres) / 12 / defl(tY)
   const dep = (Y.vie + Y.dette) / 12 / defl(tY)
+  const depVie = Y.vie / 12 / defl(tY)
   let cash: number | null = null
   for (const y of S.years)
     if (y.libres / defl(cal.tOf(y.an, 12)) >= p.achatMontant) {
@@ -528,6 +533,7 @@ export function chiffresCles(S: Resultat) {
     vnRetraite: (S.atRet?.vn ?? 0) / defl(tR),
     revRetraite: rev,
     depRetraite: dep,
+    depVieRetraite: depVie,
     anRetraite: yr,
     interetsRetraite: S.interetsRetraite,
     cash,
