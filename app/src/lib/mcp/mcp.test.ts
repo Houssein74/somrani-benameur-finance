@@ -119,4 +119,13 @@ describe('protocole MCP', () => {
     expect(bd.select().from(s.journal).all().length).toBe(avant)
     expect(bd.select().from(s.detection).all()).toHaveLength(0)
   })
+
+  it('simuler répond avec sa fourchette, le prochain terme et, sur demande, les conseils', () => {
+    const r = donnees(appel('simuler', { scenario: 'mesures', conseils: true, leviers: { hPsvAge: 70, varEcart: 1 } }))
+    expect(r.leviersChanges).toEqual({ hPsvAge: 70, varEcart: 1 })
+    expect(r.fourchetteBudget.bas).toBeLessThanOrEqual(r.fourchetteBudget.haut)
+    expect(r.prochainTerme).toBeNull()
+    expect(r.conseils.map((c: { cle: string }) => c.cle)).toContain('surplus')
+    expect(appel('simuler', { conseils: 'oui' }).result.isError).toBe(true)
+  })
 })

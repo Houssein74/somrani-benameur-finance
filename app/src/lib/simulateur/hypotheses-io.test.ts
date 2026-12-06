@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { HYPOTHESES_VIDES } from './base'
-import { ecrireCourbe, ecrireRsu, hypothesesDuFormulaire, lireCourbe, lireLienHypotheses, lireRsu, verifierHypotheses } from './hypotheses-io'
+import { HYPOTHESES_VIDES, indexationRrum } from './base'
+import { ecrireCourbe, ecrireEtudes, ecrireRsu, LIBELLES_HYPOTHESES, lireEtudes, hypothesesDuFormulaire, lireCourbe, lireLienHypotheses, lireRsu, verifierHypotheses } from './hypotheses-io'
 
 // Valeurs fictives.
 const formulaire = (x: Record<string, string>) => {
@@ -81,5 +81,20 @@ describe('naissance de la personne 2', () => {
     const sans = hypothesesDuFormulaire(formulaire({ hecPre: '', hecPost: '', rsu: '', etudes: '' }), { ...HYPOTHESES_VIDES, rentes: { ...HYPOTHESES_VIDES.rentes, d65: 2040 } })
     expect(sans.rentes.d65).toBe(2040)
     expect(() => verifierHypotheses({ d: { nom: 'X', naissance: '04/1980' } })).toThrow()
+  })
+
+  it('garde les hypothèses sorties du code (revue A10) : régimes, fiscalité, horizon, coût des études', () => {
+    const v = verifierHypotheses({ regimes: { rrumPartAvant2025: 80 }, fiscal: { impotRetraite: 30 }, etudes: [{ nom: 'Aînée', debut: 2025, annees: 4, coutAn: 7000 }] })
+    expect(v.regimes).toEqual({ ...HYPOTHESES_VIDES.regimes, rrumPartAvant2025: 80 })
+    expect(v.fiscal).toEqual({ gainPart: 50, gainTaux: 53.31, impotRetraite: 30 })
+    expect(v.horizon).toEqual({ finAge: 95, esperanceVie: 90 })
+    expect(verifierHypotheses(JSON.parse(JSON.stringify(v)))).toEqual(v)
+    expect(indexationRrum(v.regimes)).toEqual({ taux: 1.9, aConfirmer: false })
+    expect(indexationRrum(HYPOTHESES_VIDES.regimes)).toEqual({ taux: 1.75, aConfirmer: true })
+    expect(() => verifierHypotheses({ regimes: { rrumPartAvant2025: 140 } })).toThrow()
+    expect(() => verifierHypotheses({ horizon: { finAge: 40 } })).toThrow()
+    expect(lireEtudes(ecrireEtudes(v.etudes))).toEqual(v.etudes)
+    expect(lireEtudes('Cadette:2027:4')).toEqual([{ nom: 'Cadette', debut: 2027, annees: 4 }])
+    for (const x of Object.values(LIBELLES_HYPOTHESES)) expect(x.source.length).toBeGreaterThan(5)
   })
 })

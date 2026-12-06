@@ -12,6 +12,7 @@ import { tresorerie } from '@/lib/tresorerie'
 import { construireBase } from '@/lib/simulateur/base'
 import { lancer, VERSION_MOTEUR } from '@/lib/simulateur/moteur'
 import { leviersDuLien, preReglages, scenariosEnregistres } from '@/lib/simulateur/scenarios'
+import { conseils as conseilsDe, fourchetteBudget, prochainTerme } from '@/lib/simulateur/lecture'
 
 export type Contexte = { bd: BD; membre: string; aujourdhui?: string }
 export type Resultat = { donnees: unknown; lignes?: number }
@@ -238,12 +239,14 @@ export const OUTILS: Outil[] = [
     name: 'simuler',
     description:
       'Le moteur du simulateur (dettes, retraite, chalet), sur un scénario de départ et des leviers changés pour cette question. Ne modifie rien et n’enregistre rien. ' +
-      'Montants en DOLLARS (pas en cents), par an sauf « budgetAn1 » (par mois). Sans argument : liste les scénarios et les leviers disponibles.',
+      'Montants en DOLLARS (pas en cents), par an sauf « budgetAn1 » et « fourchetteBudget » (par mois). Sans argument : liste les scénarios et les leviers disponibles. ' +
+      'Avec « conseils »: true, ajoute l’aide à la décision (âges de la PSV et du RRQ, retraite, chalet, surplus, boni) : options chiffrées en dollars d’aujourd’hui, option recommandée et pourquoi.',
     inputSchema: {
       type: 'object',
       properties: {
         scenario: { type: 'string', description: 'Identifiant ou nom : mesures (par défaut), rien, chalet-vendu, retraite-60, ou un scénario enregistré.' },
-        leviers: { type: 'object', description: 'Leviers à changer, par exemple { "tauxTeu": 4.1, "renDuree": 3, "chaletVendu": true, "venteAn": 2028, "sansBoni": true }.', additionalProperties: true },
+        leviers: { type: 'object', description: 'Leviers à changer, par exemple { "tauxTeu": 4.1, "varEcart": 1, "hPsvAge": 70, "chaletVendu": true, "venteAn": 2028, "sansBoni": true }.', additionalProperties: true },
+        conseils: { type: 'boolean', description: 'Ajouter les conseils (aide à la décision) pour ces leviers.' },
       },
       additionalProperties: false,
     },
@@ -252,7 +255,7 @@ export const OUTILS: Outil[] = [
       if (!b) return { donnees: { message: 'Pas encore assez de relevés pour simuler.' } }
       const tous = [...preReglages(b), ...scenariosEnregistres(ctx.bd)]
       const nom = texte(args.scenario, 'scenario')
-      if (!nom && args.leviers == null)
+      if (!nom && args.leviers == null && args.conseils == null)
         return {
           donnees: {
             version: VERSION_MOTEUR,
@@ -267,6 +270,7 @@ export const OUTILS: Outil[] = [
       if (l != null && (typeof l !== 'object' || Array.isArray(l))) throw new ErreurArguments('« leviers » doit être un objet.')
       const changes = Object.fromEntries(Object.entries((l ?? {}) as Record<string, unknown>).map(([k, v]) => [k, String(v)]))
       const inconnus = Object.keys(changes).filter((k) => !(k in depart.p) && k !== 'sansBoni')
+      if (args.conseils != null && typeof args.conseils !== 'boolean') throw new ErreurArguments('« conseils » doit être true ou false.')
       if (inconnus.length) throw new ErreurArguments(`Leviers inconnus : ${inconnus.join(', ')}.`)
       const p = leviersDuLien(depart.p, changes)
       if ('sansBoni' in changes) p.sansBoni = changes.sansBoni === 'true' || changes.sansBoni === '1'
@@ -277,6 +281,12 @@ export const OUTILS: Outil[] = [
           scenario: depart.nom,
           leviersChanges: Object.fromEntries(Object.keys(changes).map((x) => [x, (p as unknown as Record<string, unknown>)[x]])),
           chiffresCles: k,
+          fourchetteBudget: (() => {
+            const f = fourchetteBudget(b.base, p)
+            return { bas: r(f.bas), haut: r(f.haut), causes: f.causes.map((c) => ({ libelle: c.libelle, effet: r(c.effet) })) }
+          })(),
+          prochainTerme: prochainTerme(b.base),
+          ...(args.conseils === true ? { conseils: conseilsDe(b.base, p) } : {}),
           annees: S.years.map((y) => ({ an: y.an, revenus: r(y.revenus), vie: r(y.vie), paiementsDettes: r(y.dette), interets: r(y.interets), ecart: r(y.ecart), totalDettes: r(y.totalDettes), valeurNette: r(y.valeurNette), evenements: y.ev })),
           manques: b.manques,
         },
