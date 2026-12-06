@@ -311,7 +311,7 @@ function PanneauImpot({ c }: { c: NonNullable<ReturnType<typeof compteDeResultat
             : <>Airbnb verse net de ses frais : vos revenus du chalet sont donc sous-estimés d’autant, et ses frais n’apparaissent nulle part. Dans Airbnb : Menu › Revenus › Rapport des transactions › Exporter en CSV (12 derniers mois), puis ajoutez le fichier ici. Seuls le code, la date et les montants sont gardés.</>}
       </p>
       <form action={rapportAirbnbAction} className="b-form-ligne">
-        <input className="inp" type="file" name="fichier" accept=".csv,text/csv" required />
+        <input className="inp" type="file" name="fichier" accept=".csv,text/csv" required aria-label="Rapport des transactions Airbnb (fichier CSV)" />
         <button className="b-btn" type="submit">{a ? 'Ajouter un rapport' : 'Ajouter le rapport'}</button>
       </form>
     </Section>

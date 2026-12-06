@@ -29,7 +29,7 @@ function Passage({ p, sous }: { p: PassagePlan; sous: string }) {
     <Section titre={`Des 12 derniers mois au plan de ${p.an}`} sous={sous}>
       <Rangees
         lignes={[
-          { cle: 'flux', gauche: <><Link href="/analyses/flux">Flux des 12 mois mesurés</Link><span className="note b-muted"> · de {nomMoisAnnee(p.debut)} à {nomMoisAnnee(p.fin)}</span></>, droite: montant(c.flux, { signe: true }) },
+          { cle: 'flux', gauche: <><Link href="/analyses/flux">Entré moins sorti, 12 mois mesurés</Link><span className="note b-muted"> · de {nomMoisAnnee(p.debut)} à {nomMoisAnnee(p.fin)}</span></>, droite: montant(c.flux, { signe: true }) },
           ...c.lignes.map((l) => {
             const lien = surLaPeriode(l.lien, p)
             return {

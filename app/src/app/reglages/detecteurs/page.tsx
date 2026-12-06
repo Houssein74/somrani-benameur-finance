@@ -20,7 +20,7 @@ export default async function Detecteurs({ searchParams }: { searchParams: Promi
   return (
     <>
       <Retour href="/reglages" libelle="Réglages" />
-      <Tete titre="Détecteurs" contexte="Ce qui peut apparaître dans Aujourd’hui, et quand. « Ne plus me montrer ce genre de chose » divise le poids par 2 et multiplie le seuil par 1,5 ; ici, tout se règle et se remet par défaut." />
+      <Tete titre="Ce que l’app surveille" contexte="Ce qui peut apparaître dans Aujourd’hui, et quand. « Ne plus me montrer ce genre de chose » divise le poids par 2 et multiplie le seuil par 1,5 ; ici, tout se règle et se remet par défaut." />
       <Message ok={sp.ok} erreur={sp.erreur} />
 
       <Section titre="Les 16 détecteurs" id="detecteurs" sous="Chacun est une règle ou une statistique testable ; Claude n’écrit que la phrase.">

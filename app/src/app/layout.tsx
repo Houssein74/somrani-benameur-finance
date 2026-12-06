@@ -50,9 +50,10 @@ export default async function Racine({ children }: { children: React.ReactNode }
   return (
     <html lang="fr" data-theme={theme}>
       <body>
+        <a className="b-sauter" href="#contenu">Aller au contenu</a>
         <div className="app">
           <Navigation aVerifier={nbAVerifier()} />
-          <main>
+          <main id="contenu" tabIndex={-1}>
             {modeDemo() && (
               <div className="banniere">
                 <Etiquette type="exemple" /> Mode démo : toutes les données sont fictives.

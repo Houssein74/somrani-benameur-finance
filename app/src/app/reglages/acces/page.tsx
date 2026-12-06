@@ -41,7 +41,7 @@ export default async function Acces({ searchParams }: { searchParams: Promise<{ 
   return (
     <>
       <Retour href="/reglages" libelle="Réglages" />
-      <Tete titre="Accès et MCP" contexte="Qui entre, et comment Claude Desktop lit vos données." />
+      <Tete titre="Accès et Claude Desktop" contexte="Qui entre, et comment Claude Desktop lit vos données." />
       <Message ok={sp.ok} erreur={sp.erreur} />
 
       <Section titre="Membres (identité Tailscale)" sous="Mêmes droits pour les deux. Une requête sans identité Tailscale reçoit un refus. Pour couper un appareil : console Tailscale.">
@@ -61,7 +61,7 @@ export default async function Acces({ searchParams }: { searchParams: Promise<{ 
         </div>
       </Section>
 
-      <Section titre="Serveur MCP" sous="Pour poser vos questions libres dans Claude Desktop. C’est un complément : chaque réponse vient des mêmes calculs que les écrans.">
+      <Section titre="Claude Desktop (MCP)" sous="Pour poser vos questions libres dans Claude Desktop. C’est un complément : chaque réponse vient des mêmes calculs que les écrans.">
         <div className="b-card">
           <div className="auj-ligne">
             <span className="corps">Adresse</span>
@@ -98,7 +98,7 @@ export default async function Acces({ searchParams }: { searchParams: Promise<{ 
         </details>
       </Section>
 
-      <Section titre="Journal MCP" sous="Les 50 derniers appels. Les réponses ne sont pas gardées, seulement l’outil, la demande et le nombre de lignes.">
+      <Section titre="Ce que Claude Desktop a lu" sous="Les 50 derniers appels. Les réponses ne sont pas gardées, seulement l’outil, la demande et le nombre de lignes.">
         <div className="b-card tw">
           {journal.length ? (
             <table className="auj-table">
