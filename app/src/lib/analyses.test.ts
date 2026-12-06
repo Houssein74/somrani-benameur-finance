@@ -277,4 +277,18 @@ describe('analyses mesurées', () => {
     expect(apres.find((e) => e.cle === 'budgets')!.fait).toBe(true)
     expect(apres.find((e) => e.cle === 'airbnb')!.fait).toBe(false)
   })
+  it('propose en premier une facture payée en double ou en triple, même sous un autre texte', () => {
+    attribuerBiens(bd)
+    const op = (id: string, d: string, c: number, t = 'MOBILE PAIEM/FAC') => ({ id, compteId: 'cheques', dateOperation: d, montantCents: -c, descriptionMasquee: t, nature: 'depense' as const, categorieId: 'maison' })
+    bd.insert(s.operation).values([
+      op('m1', '2026-01-15', 18_726), op('m2', '2026-02-12', 18_726), op('m3', '2026-04-13', 37_511), op('m4', '2026-06-01', 18_807),
+      op('m5', '2026-11-05', 38_110, 'PMT FACT'), op('autre', '2026-04-13', 40_255),
+    ]).run()
+    const h = enregistrerFrais(bd, 'chalet', { nom: 'Électricité', montantCents: 19_000, periode: 'mois', motif: null }, 'h')
+    choisirPaiements(bd, h, ['m1', 'm2'], ['m1', 'm2'], 'h')
+    const props = paiementsProposes(bd, h, '2026-12-05').filter((p) => p.etat === 'propose')
+    expect(props.find((p) => p.id === 'm3')).toMatchObject({ fois: 2 })
+    expect(props.find((p) => p.id === 'm5')).toMatchObject({ fois: 2 })
+    expect(props.find((p) => p.id === 'autre')?.fois).toBeUndefined()
+  })
 })

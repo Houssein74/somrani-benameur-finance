@@ -217,7 +217,7 @@ function LigneFraisForm({ f, bienId, ouvert, chercher }: { f: LigneFrais; bienId
                     <span className="b-num note">{dateCourte(p.date)}</span>
                     <span>
                       {p.description}
-                      <span className="note b-muted"> · {p.compte}{ETAT[p.etat] ? ` · ${ETAT[p.etat]}` : ''}{p.ailleurs ? ` · déjà lié à « ${p.ailleurs} »` : ''}</span>
+                      <span className="note b-muted"> · {p.compte}{ETAT[p.etat] ? ` · ${ETAT[p.etat]}` : ''}{p.ailleurs ? ` · déjà lié à « ${p.ailleurs} »` : ''}{p.fois ? ` · ${p.fois} versements ?` : ''}</span>
                     </span>
                     <b className="b-num">{montant(p.cents, { decimales: true })}</b>
                   </label>

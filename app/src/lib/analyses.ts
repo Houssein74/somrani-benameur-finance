@@ -480,7 +480,7 @@ function compterFrais(t: BD, bienId: string, ops: OpA[], part: number): { lignes
 /** Les catégories où se cachent les factures d'un bien (ou pas de catégorie du tout). */
 const SERVICES = ['', 'maison', 'assurances', 'frais', 'comptant', 'auto']
 
-export type PaiementPropose = { id: string; date: string; compte: string; description: string; cents: number; etat: 'lie' | 'motif' | 'semblable' | 'propose'; ailleurs: string | null }
+export type PaiementPropose = { id: string; date: string; compte: string; description: string; cents: number; etat: 'lie' | 'motif' | 'semblable' | 'propose'; ailleurs: string | null; fois?: number }
 
 /**
  * Les paiements à montrer pour un frais : ceux déjà comptés (liés, par le texte, semblables), puis des propositions :
@@ -511,6 +511,15 @@ export function paiementsProposes(t: BD, fraisId: string, aujourdhui?: string, c
     return null
   }
   const verse = f.montantCents ?? 0
+  // Le versement habituel : la médiane des paiements déjà liés, sinon le montant déclaré. Une facture payée en retard
+  // l'est souvent en double ou en triple (deux mensualités d'Hydro d'un coup) : elle est proposée en premier, avec « 2 versements ».
+  const liesCents = miens.filter((x) => x.c.choix === 'lie').map((x) => -x.c.montantCents).filter((c) => c > 0)
+  const habituel = liesCents.length >= 2 ? mediane(liesCents) : f.periode === 'mois' ? verse : 0
+  const fois = (c: number) => {
+    if (habituel <= 0) return null
+    const k = Math.round(c / habituel)
+    return k >= 1 && k <= 3 && Math.abs(c / (k * habituel) - 1) <= 0.03 ? k : null
+  }
   const facture = (o: OpA) => /paiem|fact|pmt|facture|virement envoy|cheque|chq/i.test(normaliser(o.description))
   const q = chercher ? normaliser(chercher) : ''
   const comptes: PaiementPropose[] = []
@@ -537,7 +546,8 @@ export function paiementsProposes(t: BD, fraisId: string, aujourdhui?: string, c
       ? verse <= 0 || (x.cents >= verse * 0.1 && x.cents <= verse * 3)
       : verse > 0 && ecart <= Math.log(1.6) && SERVICES.includes(o.categorieId ?? '')
     if (!va) continue
-    proposes.push({ ...x, etat: 'propose', rang: (facture(o) ? 0 : 1) + ecart })
+    const k = facture(o) ? fois(x.cents) : null
+    proposes.push({ ...x, etat: 'propose', rang: k ? -1 : (facture(o) ? 0 : 1) + ecart, ...(k && k > 1 ? { fois: k } : {}) })
   }
   comptes.sort((a, c) => c.date.localeCompare(a.date))
   proposes.sort((a, c) => a.rang - c.rang || c.date.localeCompare(a.date))
