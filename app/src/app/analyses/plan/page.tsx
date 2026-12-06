@@ -10,6 +10,7 @@ import { abonnements } from '@/lib/abonnements'
 import { construireBase } from '@/lib/simulateur/base'
 import { lancer } from '@/lib/simulateur/moteur'
 import { preReglages } from '@/lib/simulateur/scenarios'
+import { reponsePlan } from '@/lib/reponses'
 
 export const dynamic = 'force-dynamic'
 const c = (dollars: number) => Math.round(dollars * 100)
@@ -45,7 +46,8 @@ export default function Plan() {
     <>
       <Retour href="/analyses" libelle="Analyses" />
       <Tete
-        titre="Le plan avance-t-il ?"
+        sur="Le plan avance-t-il ?"
+        titre={reponsePlan(bd())?.titre ?? 'Le plan avance-t-il ?'}
         chiffre={<span className="chiffre b-num">{montant(c(avec.budgetAn1), { signe: true })}<span className="note"> / mois en {an}</span></span>}
         contexte={`Une seule base : la projection ${an} du simulateur, sans puis avec vos mesures (vos budgets). Cible : un flux à 0 $ par mois, une marge qui arrête de monter.`}
       />

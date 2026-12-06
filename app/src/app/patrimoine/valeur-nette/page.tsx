@@ -5,6 +5,8 @@ import { Kpi, Kpis, Rangees, Section } from '@/components/analyse'
 import { historiqueValeurNette } from '@/lib/analyses'
 import { ensemble, NOM_TYPE } from '@/lib/ensemble'
 import { dateCourte, montant } from '@/lib/format'
+import { reponseValeurNette } from '@/lib/reponses'
+import { bd } from '@/lib/db'
 
 export const dynamic = 'force-dynamic'
 
@@ -25,7 +27,8 @@ export default function ValeurNette() {
     <>
       <Retour href="/patrimoine" libelle="Patrimoine" />
       <Tete
-        titre="Combien vaut notre patrimoine ?"
+        sur="Combien vaut notre patrimoine ?"
+        titre={reponseValeurNette(bd())?.titre ?? 'Combien vaut notre patrimoine ?'}
         chiffre={<span className="chiffre b-num">{montant(v.nette)}</span>}
         contexte="Soldes au dernier relevé de chaque compte, immobilier à la dernière valeur entrée. Chaque montant est daté."
       />

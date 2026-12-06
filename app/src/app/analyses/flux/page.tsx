@@ -5,6 +5,8 @@ import { Kpi, Kpis, moisLong, periodeTexte, Rangees, Section } from '@/component
 import { ensemble } from '@/lib/ensemble'
 import { LIGNES_DU_PONT } from '@/lib/ledger/definitions'
 import { montant } from '@/lib/format'
+import { reponseFlux } from '@/lib/reponses'
+import { bd } from '@/lib/db'
 
 export const dynamic = 'force-dynamic'
 
@@ -28,7 +30,8 @@ export default function FluxEtResultat() {
     <>
       <Retour href="/analyses" libelle="Analyses" />
       <Tete
-        titre="Où va l’argent ?"
+        sur="Où va l’argent ?"
+        titre={reponseFlux(bd())?.titre ?? 'Où va l’argent ?'}
         chiffre={<span className="chiffre b-num">{montant(total.flux, { signe: true })}</span>}
         contexte={`${periodeTexte(e.periode)}. Le flux, c’est ce qui entre dans vos comptes chèques, cartes et marge moins ce qui en sort, capital et épargne compris. Le résultat, revenus moins dépenses, vient en second.`}
       />

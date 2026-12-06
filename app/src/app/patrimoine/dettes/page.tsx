@@ -5,6 +5,8 @@ import { Kpi, Kpis, Rangees, Section } from '@/components/analyse'
 import { dettes } from '@/lib/analyses'
 import { NOM_TYPE } from '@/lib/ensemble'
 import { dateCourte, montant } from '@/lib/format'
+import { reponseDettes } from '@/lib/reponses'
+import { bd } from '@/lib/db'
 
 export const dynamic = 'force-dynamic'
 
@@ -23,7 +25,7 @@ export default function Dettes() {
   return (
     <>
       <Retour href="/patrimoine" libelle="Patrimoine" />
-      <Tete titre="Quelle dette rembourser en premier ?" chiffre={<span className="chiffre b-num">{montant(d.total)}</span>} contexte="De la plus chère à la moins chère, au dernier solde connu de chacune." />
+      <Tete sur="Quelle dette rembourser en premier ?" titre={reponseDettes(bd())?.titre ?? 'Quelle dette rembourser en premier ?'} chiffre={<span className="chiffre b-num">{montant(d.total)}</span>} contexte="De la plus chère à la moins chère, au dernier solde connu de chacune." />
       <Kpis>
         <Kpi titre="Total" valeur={montant(d.total)} note={`${d.dettes.length} dette${d.dettes.length > 1 ? 's' : ''}`} ton="mauvais" />
         <Kpi titre="Intérêts par an" valeur={`≈ ${montant(d.interetsAn)}`} note="soldes × taux actuels" />
