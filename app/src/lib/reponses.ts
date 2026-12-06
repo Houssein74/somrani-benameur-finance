@@ -12,6 +12,7 @@ import { preReglages } from '@/lib/simulateur/scenarios'
 import { dateCourte, montant } from '@/lib/format'
 import { conseils } from '@/lib/simulateur/lecture'
 import type { Leviers } from '@/lib/simulateur/scenarios'
+import { conclusionPlan, suiviPlan } from '@/lib/aujourdhui/sources-plan'
 
 export type Reponse = {
   /** Le titre de l'écran : la conclusion, pas la question. */
@@ -98,12 +99,9 @@ function simulation(t: BD) {
 
 export function reponsePlan(t: BD): Reponse | null {
   return sur(() => {
-    const sim = simulation(t)
-    if (!sim) return null
-    const { avec } = sim
-    const parMois = Math.round(avec.budgetAn1 * 100)
-    const titre = parMois >= 0 ? `En ${avec.anPlein}, vos mesures dégagent ${montant(parMois)} par mois` : `En ${avec.anPlein}, il manque encore ${montant(-parMois)} par mois avec vos mesures`
-    return { titre, courte: `${montant(parMois, { signe: true })} / mois en ${avec.anPlein}`, etiquette: 'estime', attention: parMois < 0 }
+    if (!construireBase(t)) return null
+    const { titre, courte, attention } = conclusionPlan(suiviPlan(t))
+    return { titre, courte, attention }
   })
 }
 

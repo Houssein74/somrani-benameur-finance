@@ -1,5 +1,5 @@
 'use server'
-// Analyses : fixer ou retirer un budget, fixer l'objectif net d'un bien. Tout passe par le journal.
+// Analyses : fixer ou retirer un budget, fixer l'objectif net d'un bien, figer le plan. Tout passe par le journal.
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { bd } from '@/lib/db'
@@ -7,6 +7,7 @@ import { idMembreCourant } from '@/lib/identite'
 import { choisirPaiements, enregistrerBudget, enregistrerFrais, enregistrerObjectif, retirerBudget, retirerFrais, type FraisSaisi } from '@/lib/analyses'
 import { lireLotFrais } from '@/lib/frais-lien'
 import { enregistrerImpotBien, enregistrerRapportAirbnb, lireRapportAirbnb } from '@/lib/chalet-impot'
+import { figerPlan } from '@/lib/aujourdhui/sources-plan'
 
 async function qui(): Promise<string> {
   const id = await idMembreCourant()
@@ -167,4 +168,16 @@ export async function rapportAirbnbAction(f: FormData) {
     retour('/analyses/chalet', { erreur: message(e) }, 'impot')
   }
   retour('/analyses/chalet', { ok: `${n} réservation${n > 1 ? 's' : ''} lue${n > 1 ? 's' : ''} : les frais Airbnb sont reconstitués.` }, 'impot')
+}
+
+/** Notre plan (C6) : « Figer le plan » ou « Refaire le plan », journalisés (annulables). */
+export async function planAction(f: FormData) {
+  const q = await qui()
+  const refaire = f.get('mode') === 'refaire'
+  try {
+    figerPlan(bd(), q)
+  } catch (e) {
+    retour('/analyses/plan', { erreur: message(e) })
+  }
+  retour('/analyses/plan', { ok: refaire ? 'Plan refait : les cibles partent des relevés d’aujourd’hui.' : 'Plan figé : chaque mois clos et complet est maintenant comparé à sa cible.' })
 }

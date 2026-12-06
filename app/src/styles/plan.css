@@ -1,1 +1,5 @@
 /* Revue Fable : feuille du chantier (plan). Jetons de tokens.css uniquement. */
+.plan-detail{display:block;margin-top:2px}
+.plan-ecart{margin:12px 0 0}
+.plan-attente{margin:8px 0 0}
+.plan-actions{margin-top:16px;display:flex;flex-wrap:wrap;gap:8px}

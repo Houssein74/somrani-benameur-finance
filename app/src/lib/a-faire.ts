@@ -10,6 +10,8 @@ import { lieuxAAttribuer } from './documents/factures'
 import { rapportAirbnb, tauxMarginal } from './chalet-impot'
 import { construireBase } from './simulateur/base'
 import { aRevoir } from './parametres-annuels'
+import { lirePlan } from './aujourdhui/sources-plan'
+import { dateCourte } from './format'
 
 export type Etape = { cle: string; titre: string; fait: boolean; etat: string; pourquoi: string; lien: string; action: string }
 
@@ -29,6 +31,7 @@ export function etapesAFaire(t: BD): Etape[] {
   const revoir = aRevoir(t).length
   const biens = t.select().from(s.bien).where(eq(s.bien.actif, true)).all()
   const sansValeur = biens.filter((x) => !t.select().from(s.evaluation).where(eq(s.evaluation.bienId, x.id)).get()).map((x) => x.nom)
+  const plan = lirePlan(t)
   const pluriel = (n: number, un: string, plusieurs: string) => `${n} ${n > 1 ? plusieurs : un}`
   return [
     { cle: 'claude', titre: 'Entrer la clé Claude', fait: cle, etat: cle ? 'Clé enregistrée.' : 'Aucune clé : relevés lus sans Claude, documents non lus.', pourquoi: 'Lire les relevés et les documents, classer les marchands.', lien: '/reglages/claude', action: 'Entrer la clé' },
@@ -42,5 +45,6 @@ export function etapesAFaire(t: BD): Etape[] {
     { cle: 'budgets', titre: 'Fixer vos budgets', fait: budgets > 0, etat: budgets > 0 ? `${pluriel(budgets, 'budget', 'budgets')}.` : 'Aucun budget.', pourquoi: 'Le scénario « Vos mesures » du simulateur les prend.', lien: '/analyses/budget#proposer', action: 'Fixer' },
     { cle: 'valeurs', titre: 'Donner la valeur de chaque bien', fait: sansValeur.length === 0, etat: sansValeur.length === 0 ? 'Chaque bien a sa valeur.' : `Sans valeur : ${sansValeur.join(', ')}.`, pourquoi: 'La valeur nette et la vente du chalet dans le simulateur.', lien: '/patrimoine/valeur-nette', action: 'Entrer' },
     { cle: 'parametres', titre: 'Revoir les paramètres annuels', fait: revoir === 0, etat: revoir === 0 ? 'À jour.' : `${pluriel(revoir, 'paramètre', 'paramètres')} à revoir pour la nouvelle année.`, pourquoi: 'Plafonds CELI et REER, SCEE, seuil de la PSV.', lien: '/reglages/parametres', action: 'Revoir' },
+    { cle: 'plan', titre: 'Figer le plan', fait: plan != null, etat: plan ? `Figé le ${dateCourte(plan.figeLe)}, scénario « ${plan.nom} ».` : 'Pas encore figé : aucun mois n’est suivi.', pourquoi: 'Une cible par mois, saisons comprises, à laquelle chaque mois clos et complet est comparé.', lien: '/analyses/plan', action: 'Figer' },
   ]
 }
