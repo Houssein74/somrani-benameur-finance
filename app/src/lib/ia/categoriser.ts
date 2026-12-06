@@ -51,7 +51,7 @@ export function appliquerMarchands(bd: BD, marchandId?: string): number {
     .from(s.operation)
     .innerJoin(s.marchand, eq(s.marchand.id, s.operation.marchandId))
     .innerJoin(s.categorie, eq(s.categorie.id, s.marchand.categorieDefaut))
-    .where(and(aClasser(), inArray(s.categorie.nature, ['depense', 'interets']), marchandId ? eq(s.marchand.id, marchandId) : undefined))
+    .where(and(aClasser(), inArray(s.categorie.nature, ['depense', 'interets', 'capital']), marchandId ? eq(s.marchand.id, marchandId) : undefined))
     .all()
   bd.transaction((tx) => {
     for (const o of ops) tx.update(s.operation).set({ categorieId: o.cat, nature: natureDe(o.cents, o.nature), regleId: REGLE_MARCHAND }).where(eq(s.operation.id, o.id)).run()
@@ -239,6 +239,21 @@ export function demanderClassement(bd: BD, sansCle = false): boolean {
 export function classerAuDemarrage(bd: BD): boolean {
   if (!lireCle()) return false
   return marchandsAClasser(bd).some((m) => !m.classePar) && demanderClassement(bd)
+}
+
+/** Un nom de marchand comparable : sans accents, casse ni ponctuation. */
+export const nomComparable = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+
+/**
+ * Des propositions reçues par lien (nom du marchand → catégorie), rapprochées des marchands encore à classer.
+ * Une proposition dont le marchand n'est plus à classer, ou dont la catégorie n'existe pas, est laissée de côté.
+ */
+export function rapprocherPropositions(bd: BD, propositions: Record<string, string>) {
+  const cats = new Set(bd.select({ id: s.categorie.id }).from(s.categorie).all().map((c) => c.id))
+  const voulu = new Map(Object.entries(propositions).filter(([, c]) => cats.has(c)).map(([n, c]) => [nomComparable(n), c]))
+  return marchandsAClasser(bd)
+    .map((m) => ({ m, categorieId: voulu.get(nomComparable(m.nom)) ?? null }))
+    .filter((x) => x.categorieId)
 }
 
 /** Le dernier classement demandé : en attente, en cours ou fait (avec son bilan). */

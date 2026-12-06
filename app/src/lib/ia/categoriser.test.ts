@@ -5,7 +5,7 @@ import { eq } from 'drizzle-orm'
 import { ouvrirBase, type BD } from '../db'
 import { semerBase } from '../db/base'
 import * as s from '../db/schema'
-import { categoriserMarchands, choisirCategorie, demanderClassement, marchandsAClasser, type Classer } from './categoriser'
+import { categoriserMarchands, choisirCategorie, demanderClassement, marchandsAClasser, rapprocherPropositions, type Classer } from './categoriser'
 
 // Tout est fictif : une carte avec des achats chez des marchands d'exemple.
 let bd: BD
@@ -109,4 +109,16 @@ describe('classer les marchands avec Claude', () => {
     expect(demanderClassement(bd, true)).toBe(true)
     expect(demanderClassement(bd, true)).toBe(false)
   })
+
+  it('rapproche des propositions par nom (sans casse ni accents) et accepte le capital remboursé', () => {
+    const noms = marchandsAClasser(bd).map((m) => m.nom)
+    const epicerie = noms.find((n) => /epicerie/i.test(n))!
+    const interac = noms.find((n) => /interac/i.test(n))!
+    const p = rapprocherPropositions(bd, { [epicerie.toUpperCase()]: 'epicerie', [interac]: 'capital', 'Marchand Absent': 'restos', [noms.find((n) => /logiciel/i.test(n))!]: 'inexistante' })
+    expect(p.map((x) => x.categorieId).sort()).toEqual(['capital', 'epicerie'])
+    const i = p.find((x) => x.categorieId === 'capital')!
+    choisirCategorie(bd, i.m.id, 'capital', 'test')
+    expect(op('i1')).toMatchObject({ categorieId: 'capital', nature: 'capital' })
+  })
 })
+
