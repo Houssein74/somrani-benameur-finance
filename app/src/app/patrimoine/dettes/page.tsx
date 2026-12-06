@@ -3,7 +3,7 @@ import { Etiquette, Retour, Tete, Vide } from '@/components/ui'
 import { Courbe } from '@/components/graphes'
 import { Kpi, Kpis, Rangees, Section } from '@/components/analyse'
 import { dettes } from '@/lib/analyses'
-import { NOM_TYPE } from '@/lib/ensemble'
+import { lienOperations, NOM_TYPE } from '@/lib/ensemble'
 import { dateCourte, montant } from '@/lib/format'
 import { reponseDettes } from '@/lib/reponses'
 import { bd } from '@/lib/db'
@@ -29,7 +29,7 @@ export default function Dettes() {
       <Kpis>
         <Kpi titre="Total" valeur={montant(d.total)} note={`${d.dettes.length} dette${d.dettes.length > 1 ? 's' : ''}`} ton="mauvais" />
         <Kpi titre="Intérêts par an" valeur={`≈ ${montant(d.interetsAn)}`} note="soldes × taux actuels" />
-        <Kpi titre="Intérêts payés, 12 mois" valeur={montant(d.interets12Mois)} note={d.interetsEstimes ? <Etiquette type="estime" /> : 'mesurés'} />
+        <Kpi titre="Intérêts payés, 12 mois" valeur={<Link href={lienOperations({ nature: 'interets', du: d.periode?.debut, au: d.periode?.fin })}>{montant(d.interets12Mois)}</Link>} note={d.interetsEstimes ? <Etiquette type="estime" /> : 'mesurés'} />
         <Kpi titre="Paiements fixes" valeur={`${montant(d.paiementsParMois)}/mois`} note="capital et intérêts" />
         {p && <Kpi titre="Prochain renouvellement" valeur={dateCourte(p.finTerme!)} note={`${p.nom}, ${montant(p.solde)}`} />}
       </Kpis>
@@ -39,7 +39,7 @@ export default function Dettes() {
             cle: x.compteId,
             gauche: (
               <>
-                {x.nom}{x.derniers4 ? ` ··${x.derniers4}` : ''}
+                <Link href={lienOperations({ compte: x.compteId })}>{x.nom}{x.derniers4 ? ` ··${x.derniers4}` : ''}</Link>
                 <span className="note b-muted" style={{ display: 'block' }}>
                   {NOM_TYPE[x.type]}
                   {x.taux != null ? ` · ${virgule(x.taux)} %${x.typeTaux ? ` ${x.typeTaux}` : ''}` : x.type === 'carte' ? ' · solde du relevé, payé à l’échéance' : ' · taux inconnu'}

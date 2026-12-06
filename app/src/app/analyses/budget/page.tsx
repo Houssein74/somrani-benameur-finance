@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { Retour, Tete, Vide } from '@/components/ui'
-import { Barres, Jauge, moisLong, Section } from '@/components/analyse'
+import { Barres, FiabiliteMesure, Jauge, moisLong, Section } from '@/components/analyse'
+import { lienOperations } from '@/lib/ensemble'
 import { budgets } from '@/lib/analyses'
 import { dateCourte, montant } from '@/lib/format'
 import { budgetAction, budgetsProposesAction } from '../actions'
@@ -26,7 +27,8 @@ export default async function Budget({ searchParams }: { searchParams: Promise<{
   return (
     <>
       <Retour href="/analyses" libelle="Analyses" />
-      <Tete sur="Tenons-nous nos budgets ?" titre={reponseBudget(bd())?.titre ?? 'Tenons-nous nos budgets ?'} contexte={`${moisLong(b.periode.fin)} est le dernier mois clos. Budgets au mois (épicerie) et enveloppes sur 12 mois glissants (voyages, magasinage), côte à côte.`} />
+      <Tete sur="Tenons-nous nos budgets ?" titre={reponseBudget(bd())?.titre ?? 'Tenons-nous nos budgets ?'} contexte={`${moisLong(b.periode.fin)} est le dernier mois clos. Budgets au mois (épicerie) et enveloppes annuelles (voyages, magasinage), comptées de janvier à décembre, et seulement depuis leur date de départ l’année où vous les fixez.`} />
+      <FiabiliteMesure m={b.mesure} />
       {sp.ok && <p className="ok-msg" role="status">{sp.ok}</p>}
       {sp.erreur && <p className="err-msg" role="alert">{sp.erreur}</p>}
       <div className="cote" style={{ marginBottom: 16 }}>
@@ -37,7 +39,26 @@ export default async function Budget({ searchParams }: { searchParams: Promise<{
             <div className="g-rows">
               {b.lignes.map((l) => (
                 <div key={l.categorieId} style={{ display: 'grid', gap: 8 }}>
-                  <Jauge nom={<Link href={`/analyses/budget?modifier=${l.categorieId}#budget-form`}>{l.nom}</Link>} depense={l.depense} budget={l.montant} note={l.periode === 'mois' ? `${moisLong(b.periode.fin)} · ${montant(l.montant)} par mois` : `${l.libelle} · ${montant(l.montant)} par an`} />
+                  {l.periode === 'an' ? (
+                    <>
+                      <Jauge
+                        nom={<Link href={`/analyses/budget?modifier=${l.categorieId}#budget-form`}>{l.nom}</Link>}
+                        depense={l.depenseDepuis ?? l.depense}
+                        budget={l.enveloppePeriode ?? l.montant}
+                        depasse={l.depasse}
+                        note={
+                          <>
+                            <Link href={lienOperations({ categorie: l.categorieId, du: l.debutPeriode!.slice(0, 7), au: (l.au ?? l.finPeriode!).slice(0, 7) })}>{montant(l.depenseDepuis ?? 0)} dépensés depuis le {dateCourte(l.debutPeriode!)}</Link>
+                            {l.projeteAn != null ? ` ; à ce rythme, ${montant(l.projeteAn)} sur l’année, pour un budget de ${montant(l.montant)}.` : ` ; le rythme sur l’année se calcule après 30 jours. Budget de ${montant(l.montant)} par an.`}
+                            {(l.enveloppePeriode ?? l.montant) !== l.montant && ` Enveloppe jusqu’au ${dateCourte(l.finPeriode!)} : ${montant(l.enveloppePeriode!)}, au prorata des jours.`}
+                          </>
+                        }
+                      />
+                      {l.repere12Mois != null && <p className="note b-muted mesure-repere">Repère : {montant(l.repere12Mois)} sur les 12 derniers mois complets.</p>}
+                    </>
+                  ) : (
+                    <Jauge nom={<Link href={`/analyses/budget?modifier=${l.categorieId}#budget-form`}>{l.nom}</Link>} depense={l.depense} budget={l.montant} note={<><Link href={lienOperations({ categorie: l.categorieId, mois: b.periode.fin })}>{moisLong(b.periode.fin)}</Link> · {montant(l.montant)} par mois</>} />
+                  )}
                   {l.enCours && (
                     <Jauge nom={`${l.nom}, ${moisLong(l.enCours.mois)}`} depense={l.enCours.depense} budget={l.montant} rythme={l.enCours.partDuMois} note={`au ${dateCourte(l.enCours.au)}, ${Math.round(l.enCours.partDuMois * 100)} % du mois écoulé`} />
                   )}
@@ -61,7 +82,7 @@ export default async function Budget({ searchParams }: { searchParams: Promise<{
               Période
               <select className="inp" name="periode" defaultValue={aModifier?.periode ?? 'mois'}>
                 <option value="mois">par mois</option>
-                <option value="an">sur 12 mois</option>
+                <option value="an">par an (janvier à décembre)</option>
               </select>
             </label>
             <button className="b-btn b-btn--pri" type="submit">{aModifier ? 'Modifier' : 'Ajouter'}</button>
@@ -70,7 +91,7 @@ export default async function Budget({ searchParams }: { searchParams: Promise<{
         </Section>
         <Section titre={`Paiements fixes : ${montant(totalFixes)} par mois`} sous="Les paiements de vos dettes, tels qu’entrés dans Réglages › Comptes. Ils se renégocient plutôt qu’ils ne se surveillent.">
           {b.fixes.length ? (
-            <Barres lignes={b.fixes.map((f) => ({ cle: f.compteId, nom: f.nom, cents: f.parMois, note: f.frequence && f.frequence !== 'mensuel' ? `${FREQ[f.frequence]}, ramené au mois` : undefined }))} />
+            <Barres lignes={b.fixes.map((f) => ({ cle: f.compteId, nom: f.nom, cents: f.parMois, lien: lienOperations({ compte: f.compteId }), note: f.frequence && f.frequence !== 'mensuel' ? `${FREQ[f.frequence]}, ramené au mois` : undefined }))} />
           ) : (
             <p className="note b-muted" style={{ margin: 0 }}>Aucun paiement entré. <Link href="/reglages/comptes">Les entrer dans Réglages › Comptes</Link>.</p>
           )}
@@ -100,7 +121,7 @@ export default async function Budget({ searchParams }: { searchParams: Promise<{
                       <td>
                         <select className="inp" name={`periode-${x.categorieId}`} defaultValue={x.periode} aria-label={`Période pour ${x.nom}`}>
                           <option value="mois">par mois</option>
-                          <option value="an">sur 12 mois</option>
+                          <option value="an">par an</option>
                         </select>
                       </td>
                     </tr>

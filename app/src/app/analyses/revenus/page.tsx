@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { Retour, Tete, Vide } from '@/components/ui'
 import { BarresParMois } from '@/components/graphes'
-import { Barres, Kpi, Kpis, periodeTexte, Section } from '@/components/analyse'
+import { Barres, FiabiliteMesure, Kpi, Kpis, moisLong, periodeTexte, Section } from '@/components/analyse'
 import { revenus, type Attendu } from '@/lib/analyses'
 import { dateCourte, montant } from '@/lib/format'
 import { reponseRevenus } from '@/lib/reponses'
@@ -35,9 +35,9 @@ export default function Revenus() {
         chiffre={<span className="chiffre b-num">{montant(r.total)}</span>}
         contexte={`${periodeTexte(r.periode)} · nets, tels que déposés.`}
       />
+      <FiabiliteMesure m={r.mesure} />
       <Kpis>
-        <Kpi titre="Revenus mesurés" valeur={montant(r.total)} note="12 mois" />
-        <Kpi titre="Par mois" valeur={montant(Math.round(r.total / 12))} note="en moyenne" />
+        <Kpi titre="Par mois" valeur={montant(r.parMoisMoyen)} note={`en moyenne sur ${r.mesure.duree}`} />
         <Kpi titre="Locatif" valeur={montant(r.locatif)} note="chalet et duplex" ton="bon" />
         {enRetard.length > 0 && <Kpi titre="En retard" valeur={String(enRetard.length)} note="relevé déposé, revenu absent" ton="mauvais" />}
       </Kpis>
@@ -71,11 +71,11 @@ export default function Revenus() {
             </div>
           )}
         </Section>
-        <Section titre="Par source" sous="Chaque source reconnue, sur les 12 mois.">
-          <Barres lignes={r.sources.map((x) => ({ cle: x.cle, nom: x.nom, cents: x.cents, note: `${x.categorie ?? 'Sans catégorie'} · ${x.n} dépôt${x.n > 1 ? 's' : ''}` }))} max={12} />
+        <Section titre="Par source" sous={`Chaque source reconnue, sur ${r.mesure.duree}. Touchez-en une pour voir ses dépôts.`}>
+          <Barres lignes={r.sources.map((x) => ({ cle: x.cle, nom: x.nom, cents: x.cents, lien: x.lien, note: `${x.categorie ?? 'Sans catégorie'} · ${x.n} dépôt${x.n > 1 ? 's' : ''}` }))} max={12} />
         </Section>
       </div>
-      <Section titre="Chaque mois">
+      <Section titre="Chaque mois" sous={[...r.mesure.incomplets.map((m) => `${moisLong(m)} : incomplet, un relevé manque`), ...r.mesure.vides.map((m) => `${moisLong(m)} : pas de relevé`)].join(' · ') || undefined}>
         <BarresParMois donnees={r.parMois} libelle="Revenus de chaque mois" />
       </Section>
     </>

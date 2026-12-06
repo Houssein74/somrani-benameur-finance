@@ -3,7 +3,7 @@
 // Les deux viennent du même calcul que l'écran, pour que le sommaire et l'écran disent toujours la même chose.
 import type { BD } from '@/lib/db'
 import { budgets, compteDeResultat, dettes, historiqueValeurNette, reconciliation, revenus } from '@/lib/analyses'
-import { ensemble } from '@/lib/ensemble'
+import { ensemble, enNMois, phraseFlux } from '@/lib/ensemble'
 import { tresorerie } from '@/lib/tresorerie'
 import { ecranPlacements } from '@/lib/documents/placements'
 import { construireBase } from '@/lib/simulateur/base'
@@ -44,42 +44,45 @@ export function reponseFlux(t: BD): Reponse | null {
     const e = ensemble(t)
     if (!e) return null
     const f = e.total.flux
-    const sousZero = e.parMois.filter((m) => m.flux < 0).length
-    const titre = f < 0 ? `Il est sorti ${montant(-f)} de plus qu’entré en 12 mois` : `Il est entré ${montant(f)} de plus que sorti en 12 mois`
-    return { titre, courte: `${montant(f, { signe: true })} sur 12 mois${sousZero ? ` · ${sousZero} mois sous zéro` : ''}`, attention: f < 0 }
+    // Un mois sans relevé n'est jamais « sous zéro ».
+    const sousZero = e.parMois.filter((m) => m.etat !== 'vide' && m.flux < 0).length
+    const titre = phraseFlux(f, e.mesure, montant)
+    return { titre, courte: `${montant(f, { signe: true })} ${enNMois(e.mesure)}${sousZero ? ` · ${sousZero} mois sous zéro` : ''}`, attention: f < 0 }
   })
 }
-
-export const SEUIL_RECONCILIATION = 0.005 // 0,5 % de la valeur nette
 
 export function reponseReconciliation(t: BD): Reponse | null {
   return sur(() => {
     const r = reconciliation(t)
     if (!r) return null
-    if (r.termes.some((x) => x.cents == null)) return { titre: 'Il manque des soldes pour tout vérifier', courte: 'Soldes manquants', attention: true }
-    const ecart = Math.abs(r.vn.ecart)
-    const part = Math.abs(r.vn.apres.nette) > 0 ? ecart / Math.abs(r.vn.apres.nette) : 0
-    if (part <= SEUIL_RECONCILIATION) return { titre: `Les chiffres se tiennent : ${montant(ecart)} d’écart, sous le seuil`, courte: `Ils se tiennent · écart de ${montant(ecart)}` }
-    return { titre: `Un écart de ${montant(ecart)} reste à expliquer`, courte: `Écart de ${montant(ecart)} à expliquer`, attention: true }
+    const v = r.verification
+    if (v.tient == null) return { titre: 'Il manque des soldes pour tout vérifier', courte: 'Soldes manquants', attention: true }
+    const pire = Math.max(Math.abs(v.flux.ecart ?? 0), Math.abs(v.vn.ecart))
+    if (v.tient) return { titre: `Vos relevés confirment les chiffres, à ${montant(pire)} près`, courte: `Confirmés · à ${montant(pire)} près` }
+    return { titre: `Un écart de ${montant(pire)} reste à expliquer`, courte: `Écart de ${montant(pire)} à expliquer`, attention: true }
   })
 }
+
+/** Une ligne de budget dépassée : au mois, le dernier mois clos ; à l'an, la dépense depuis le début de l'enveloppe. */
+const budgetDepasse = (l: { periode: 'mois' | 'an'; depense: number; montant: number; depasse?: boolean }) => (l.periode === 'an' ? !!l.depasse : l.depense > l.montant)
+const budgetRatio = (l: { periode: 'mois' | 'an'; depense: number; montant: number; enveloppePeriode?: number }) => l.depense / Math.max(1, l.periode === 'an' ? l.enveloppePeriode ?? l.montant : l.montant)
 
 export function reponseBudget(t: BD): Reponse | null {
   return sur(() => {
     const b = budgets(t)
     if (!b) return null
     if (!b.lignes.length) return { titre: 'Aucun budget fixé pour l’instant', courte: 'Aucun budget fixé' }
-    const ratio = (l: (typeof b.lignes)[number]) => l.depense / Math.max(1, l.montant)
-    const depasses = b.lignes.filter((l) => l.depense > l.montant).sort((x, y) => ratio(y) - ratio(x))
+    const depasses = b.lignes.filter(budgetDepasse).sort((x, y) => budgetRatio(y) - budgetRatio(x))
     const mois = moisLong(b.periode.fin)
     if (!depasses.length) return { titre: `${majuscule(mois)} : tous vos budgets sont tenus`, courte: `Tous tenus en ${mois}` }
     const pire = depasses[0]
-    const quand = pire.periode === 'mois' ? `en ${mois}` : 'sur 12 mois'
+    const quand = pire.periode === 'mois' ? `en ${mois}` : `depuis le ${dateCourte(pire.debutPeriode!)}`
+    const enveloppe = pire.periode === 'an' ? pire.enveloppePeriode ?? pire.montant : pire.montant
     const titre =
       depasses.length === 1
-        ? `${pire.nom} dépasse son budget de ${montant(pire.depense - pire.montant)} ${quand}`
-        : `${depasses.length} budgets dépassés ; ${pire.nom.toLowerCase()} le plus (${pct(ratio(pire))})`
-    return { titre, courte: `${pire.nom} : ${pct(ratio(pire))} ${quand}`, attention: true }
+        ? `${pire.nom} dépasse son budget de ${montant(pire.depense - enveloppe)} ${quand}`
+        : `${depasses.length} budgets dépassés ; ${pire.nom.toLowerCase()} le plus (${pct(budgetRatio(pire))})`
+    return { titre, courte: `${pire.nom} : ${pct(budgetRatio(pire))} ${quand}`, attention: true }
   })
 }
 
@@ -107,8 +110,9 @@ export function reponseRevenus(t: BD): Reponse | null {
     const r = revenus(t)
     if (!r) return null
     const retard = r.attendus.filter((a) => a.statut === 'en_retard').length
-    const titre = `${montant(r.total)} sont entrés en 12 mois${retard ? ` ; ${retard} revenu${retard > 1 ? 's' : ''} en retard` : ', rien en retard'}`
-    return { titre, courte: retard ? `${retard} en retard · ${montant(r.total)} sur 12 mois` : `${montant(r.total)} sur 12 mois · rien en retard`, attention: retard > 0 }
+    const quand = enNMois(r.mesure)
+    const titre = `${montant(r.total)} sont entrés ${quand}${retard ? ` ; ${retard} revenu${retard > 1 ? 's' : ''} en retard` : ', rien en retard'}`
+    return { titre, courte: retard ? `${retard} en retard · ${montant(r.total)} ${quand}` : `${montant(r.total)} ${quand} · rien en retard`, attention: retard > 0 }
   })
 }
 
@@ -139,8 +143,9 @@ export function reponseBien(t: BD, bienId: 'chalet' | 'duplex'): Reponse | null 
     const c = compteDeResultat(t, bienId)
     if (!c) return null
     const qui = bienId === 'chalet' ? 'Le chalet' : 'Le logement loué'
-    const titre = c.resultat >= 0 ? `${qui} a rapporté ${montant(c.resultat)} en 12 mois, avant impôt` : `${qui} a coûté ${montant(-c.resultat)} en 12 mois, avant impôt`
-    return { titre, courte: `${montant(c.resultat, { signe: true })} sur 12 mois, avant impôt`, attention: c.resultat < 0 }
+    const quand = enNMois(c.mesure)
+    const titre = c.resultat >= 0 ? `${qui} a rapporté ${montant(c.resultat)} ${quand}, avant impôt` : `${qui} a coûté ${montant(-c.resultat)} ${quand}, avant impôt`
+    return { titre, courte: `${montant(c.resultat, { signe: true })} ${quand}, avant impôt`, attention: c.resultat < 0 }
   })
 }
 

@@ -2,7 +2,7 @@
 import Link from 'next/link'
 import { Etiquette, Retour, Tete, Vide } from '@/components/ui'
 import { BarresParMois } from '@/components/graphes'
-import { Barres, Kpi, Kpis, moisLong, periodeTexte, Rangees, Section } from '@/components/analyse'
+import { Barres, FiabiliteMesure, Kpi, Kpis, moisLong, periodeTexte, Rangees, Section } from '@/components/analyse'
 import { compteDeResultat, depotsAClasser, objectifBien, paiementsProposes } from '@/lib/analyses'
 import { bd } from '@/lib/db'
 import { dateCourte, montant } from '@/lib/format'
@@ -38,6 +38,7 @@ export function EcranBien({ bienId, question, sp }: { bienId: string; question: 
         chiffre={<span className="chiffre b-num">{montant(c.resultat, { signe: true })}</span>}
         contexte={`${periodeTexte(c.periode)} · résultat avant impôt${c.totalDeclare ? ` · dont ${montant(c.totalDeclare)} de frais que vous avez déclarés` : ''}${c.bien.valeur ? ` · valeur ${montant(c.bien.valeur.cents)} (${SOURCE[c.bien.valeur.source]}, ${dateCourte(c.bien.valeur.date)})` : ''}${part ? ` · logement loué : ${part} des frais communs` : ''}.`}
       />
+      <FiabiliteMesure m={c.mesure} />
       {sp.ok && <p className="ok-msg" role="status">{sp.ok}</p>}
       {sp.erreur && <p className="err-msg" role="alert">{sp.erreur}</p>}
       {rien && (
@@ -48,7 +49,7 @@ export function EcranBien({ bienId, question, sp }: { bienId: string; question: 
         </div>
       )}
       <Kpis>
-        <Kpi titre="Revenus" valeur={montant(c.totalRevenus)} note="12 mois" ton="bon" />
+        <Kpi titre="Revenus" valeur={montant(c.totalRevenus)} note={c.mesure.duree} ton="bon" />
         <Kpi titre={part ? `Dépenses attribuées (${part})` : 'Dépenses'} valeur={montant(c.totalDepenses)} note={<>intérêts compris{c.interetsEstimes && <> <Etiquette type="estime" /></>}{c.totalDeclare > 0 && <> · {montant(c.totalDeclare)} déclarés</>}</>} />
         <Kpi titre="Résultat" valeur={montant(c.resultat, { signe: true })} note="avant impôt" ton={c.resultat < 0 ? 'mauvais' : 'bon'} />
         <Kpi titre="Au comptant" valeur={montant(c.auComptant, { signe: true })} note={`capital compris (${montant(c.capital)})`} ton={c.auComptant < 0 ? 'mauvais' : 'bon'} />
@@ -61,7 +62,7 @@ export function EcranBien({ bienId, question, sp }: { bienId: string; question: 
         </div>
       )}
       <div className="cote" style={{ marginBottom: 16 }}>
-        <Section titre="Dépenses" sous={`${part ? `Frais communs de l’immeuble ramenés à la part du logement loué (${part}, réglable dans Réglages › Comptes › Biens). ` : ''}Les intérêts du prêt y sont ; le capital n’y est pas, il est dans « au comptant ». Un frais trouvé dans vos relevés compte pour ce qu’il a coûté ; sinon, son montant déclaré.`}>
+        <Section titre="Dépenses" sous={`${part ? `La part du logement loué (${part}, réglable dans Réglages › Comptes › Biens) s’applique à toutes les dépenses rattachées au ${nomBien}, même à celles qui ne concernent que vos étages : un tel frais doit en sortir. ` : ''}Les intérêts du prêt y sont ; le capital n’y est pas, il est dans « au comptant ». Un frais trouvé dans vos relevés compte pour ce qu’il a coûté ; sinon, son montant déclaré. Touchez une ligne pour voir ses opérations.`}>
           {c.depenses.length ? (
             <Barres
               lignes={c.depenses.map((x) => ({
@@ -69,25 +70,43 @@ export function EcranBien({ bienId, question, sp }: { bienId: string; question: 
                 nom: x.nom,
                 cents: x.cents,
                 note: x.origine === 'declare' ? 'déclaré par vous' : x.origine === 'rapport' ? `d’après le rapport Airbnb (${x.n} réservations)` : x.cle.startsWith('frais-') ? `${x.n} paiement${x.n > 1 ? 's' : ''} dans vos relevés` : 'dans vos relevés',
-                lien: x.cle.startsWith('frais-') ? '#frais' : x.cle === 'airbnb-frais' ? '#impot' : `/transactions?bien=${bienId}`,
+                lien: x.cle.startsWith('frais-') ? '#frais' : x.cle === 'airbnb-frais' ? '#impot' : x.lien ?? `/transactions?bien=${bienId}`,
               }))}
               max={14}
               parMois
+              nbMois={c.mesure.moisMesures}
             />
           ) : (
             <p className="note b-muted" style={{ margin: 0 }}>Aucune dépense rattachée.</p>
           )}
+          {part && (
+            <p className="note b-muted mesure-sortir">
+              Un frais de vos étages seulement (votre assurance, vos réparations) ? Ouvrez-le dans ses opérations et choisissez « Aucun (famille) » comme bien : il sort du {nomBien} et reste une dépense de la famille.
+            </p>
+          )}
+          {c.hors.length > 0 && (
+            <div className="mesure-hors">
+              <p className="note" style={{ margin: '12px 0 4px' }}><b>Pas comptés ici</b></p>
+              <Rangees
+                lignes={c.hors.map((h) => ({
+                  cle: h.cle,
+                  gauche: <>{h.lien ? <Link href={h.lien}>{h.nom}</Link> : h.nom}<span className="note b-muted" style={{ display: 'block' }}>{h.raison}</span></>,
+                  droite: montant(h.cents),
+                }))}
+              />
+            </div>
+          )}
         </Section>
         <div>
           <Section titre="Revenus" sous="Par source, tels que déposés (une plateforme verse net de ses frais).">
-            {c.revenus.length ? <Barres lignes={c.revenus.map((x) => ({ cle: x.cle, nom: x.nom, cents: x.cents, note: x.cle === 'airbnb-frais' ? 'reconstitués du rapport Airbnb' : `${x.n} dépôt${x.n > 1 ? 's' : ''}` }))} /> : <p className="note b-muted" style={{ margin: 0 }}>Aucun revenu rattaché.</p>}
+            {c.revenus.length ? <Barres lignes={c.revenus.map((x) => ({ cle: x.cle, nom: x.nom, cents: x.cents, lien: x.lien, note: x.cle === 'airbnb-frais' ? 'reconstitués du rapport Airbnb' : `${x.n} dépôt${x.n > 1 ? 's' : ''}` }))} /> : <p className="note b-muted" style={{ margin: 0 }}>Aucun revenu rattaché.</p>}
           </Section>
           {(bienId === 'chalet' || objectif != null) && <Section titre="Objectif net par an">
             {objectif != null && (
               <Rangees
                 lignes={[
                   { cle: 'obj', gauche: 'Objectif', droite: montant(objectif) },
-                  { cle: 'res', gauche: 'Résultat des 12 mois', droite: montant(c.resultat, { signe: true }) },
+                  { cle: 'res', gauche: `Résultat, ${c.mesure.duree}`, droite: montant(c.resultat, { signe: true }) },
                 ]}
                 total={c.resultat - objectif}
                 signe
