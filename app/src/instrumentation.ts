@@ -19,6 +19,11 @@ export async function register() {
     console.error('[boussole] classement au démarrage :', e)
   }
   demarrerFile()
+  // Les documents gardés jamais lus pour leur pièce ou leurs positions : lus une fois, en arrière-plan.
+  const { lireGardesAuDemarrage } = await import('./lib/documents/pieces')
+  void lireGardesAuDemarrage(bd())
+    .then((r) => r && (r.pieces || r.positions) && console.log(`[boussole] documents gardés lus : ${r.pieces} pièce(s), ${r.positions} relevé(s) de placement`))
+    .catch((e) => console.error('[boussole] lecture des documents gardés :', e))
   const { demarrerCours } = await import('./lib/documents/cours')
   demarrerCours() // lot 4 : cours de clôture et change, chaque soir à 18 h
   const { demarrerPlanificateur } = await import('./lib/aujourdhui/planificateur')

@@ -261,7 +261,7 @@ export function Simulateur({ base, scenarios, initial, enregistrer }: { base: Ba
             <Kpi titre={`Dette à la retraite de ${base.h.nom}`} valeur={K(k.detteRetraite)} note={`${quand(S, k.tRetraite)} · ${K(k.detteRetraiteAuj)} d’aujourd’hui`} ton={k.detteRetraite > 1 ? 'mauvais' : 'bon'} />
             <Kpi titre="Libre de toute dette" valeur={quand(S, k.libre)} note={k.libre != null ? `${base.h.nom} aura ${S.cal.yrOf(k.libre) - S.cal.anNaissanceH} ans` : undefined} />
             <Kpi titre="Valeur nette à sa retraite" valeur={K(k.vnRetraite)} note="dollars d’aujourd’hui" />
-            <Kpi titre={`Retraite, ${k.anRetraite} : par mois`} valeur={M(k.revRetraite)} note={`net, pour ${M(k.depRetraite)} de dépenses`} ton={k.revRetraite >= k.depRetraite ? 'bon' : 'mauvais'} />
+            <Kpi titre={`Retraite, ${k.anRetraite} : revenus nets par mois`} valeur={M(k.revRetraite)} note={`contre ${M(k.depRetraite)} à payer : ${M(k.depVieRetraite)} de dépenses de vie (${p.retDep} % d’aujourd’hui) et ${M(k.depRetraite - k.depVieRetraite)} de dettes${k.revRetraite < k.depRetraite ? ` ; il manque ${M(k.depRetraite - k.revRetraite)}, pris dans les placements, puis la marge` : ''}`} ton={k.revRetraite >= k.depRetraite ? 'bon' : 'mauvais'} />
             {p.achatMontant > 0 && <Kpi titre={p.achatAn ? `Achat en ${p.achatAn}` : `Achat de ${K(p.achatMontant)} comptant`} valeur={p.achatAn ? (S.achat && S.achat.emprunt > 1 ? `emprunt ${K(S.achat.emprunt)}` : 'comptant') : k.cash ? `possible dès ${k.cash}` : 'pas avant la fin'} note="en dollars d’aujourd’hui" />}
           </div>
           <section className="b-card" style={{ marginBottom: 16 }}>
@@ -323,6 +323,7 @@ export function Simulateur({ base, scenarios, initial, enregistrer }: { base: Ba
               <button className="b-btn b-btn--pri" type="submit">Enregistrer</button>
             </form>
           )}
+          <DetailAn base={base} S={S} />
           <details className="b-card" style={{ marginBottom: 16 }}>
             <summary className="titre-section" style={{ cursor: 'pointer' }}>Année par année</summary>
             <div className="b-table">
@@ -339,5 +340,42 @@ export function Simulateur({ base, scenarios, initial, enregistrer }: { base: Ba
         </div>
       </div>
     </>
+  )
+}
+
+const NOMS_REVENUS: Record<string, string> = { bn: 'Paies de la personne 1', mcgill: 'Autre travail de la personne 1', boni: 'Boni', hec: 'Paies de la personne 2', rsu: 'Unités d’actions', chalet: 'Location du chalet', loyer: 'Loyer du duplex', alloc: 'Allocations familiales', impot: 'Remboursements d’impôt', autres: 'Autres revenus' }
+
+/** Le budget de la première année entière, ligne par ligne, à côté des 12 derniers mois : d'où vient le déficit. */
+function DetailAn({ base, S }: { base: Base; S: Resultat }) {
+  const an = S.cal.yrOf(1)
+  const Y = S.years.find((y) => y.an === an)
+  if (!Y) return null
+  const r = base.revenus as Record<string, number>
+  const noms = { ...NOMS_REVENUS, bn: `Paies de ${base.h.nom}`, mcgill: `Autre travail de ${base.h.nom}`, hec: `Paies de ${base.d.nom}` }
+  const revenus = Object.keys(noms).filter((k) => (Y.inc[k] ?? 0) > 0.5 || (r[k] ?? 0) > 0.5)
+  const nomDette: Record<string, string> = { teu: 'Hypothèques du duplex', fus: 'Marge fusionnée', marge: 'Intérêts de la marge', chalet: 'Hypothèque du chalet', ...Object.fromEntries(base.dettes.prets.map((x) => [x.id, x.nom])) }
+  const dettes = Object.entries(Y.pay).filter(([, v]) => v > 0.5)
+  const vie12 = base.depenses.reduce((x, d) => x + d.base, 0)
+  const L = ({ nom, a, b, fort }: { nom: string; a: number | null; b: number; fort?: boolean }) => (
+    <tr style={fort ? { fontWeight: 600 } : undefined}><td>{nom}</td><td className="n">{a == null ? '' : K(a)}</td><td className="n">{K(b)}</td></tr>
+  )
+  return (
+    <details className="b-card" style={{ marginBottom: 16 }}>
+      <summary className="titre-section" style={{ cursor: 'pointer' }}>Le budget {an} en détail</summary>
+      <p className="note b-muted">La base vient des 12 derniers mois de relevés ; les paies y sont prises au montant des dernières paies ; les gros dépôts uniques (unités d’actions de l’an passé, rappel de salaire) ne sont pas répétés. Les paiements de dettes comptent le capital remboursé.</p>
+      <div className="b-table">
+        <table>
+          <thead><tr><th></th><th className="n">Base, tirée des relevés</th><th className="n">{an}</th></tr></thead>
+          <tbody>
+            {revenus.map((k) => <L key={k} nom={noms[k as keyof typeof noms]} a={k === 'rsu' ? null : r[k] ?? 0} b={Y.inc[k] ?? 0} />)}
+            <L nom="Revenus" a={null} b={Y.revTravail + Y.revLoc + Y.revAutres} fort />
+            <L nom="Dépenses de vie" a={-vie12} b={-Y.vie} />
+            {Y.reee > 0.5 || base.reee > 0 ? <L nom="Épargne régulière" a={-base.reee} b={-Y.reee} /> : null}
+            {dettes.map(([k, v]) => <L key={k} nom={nomDette[k] ?? k} a={null} b={-v} />)}
+            <L nom={Y.ecart < 0 ? 'Déficit, payé par la marge' : 'Surplus'} a={null} b={Y.ecart} fort />
+          </tbody>
+        </table>
+      </div>
+    </details>
   )
 }

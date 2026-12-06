@@ -187,6 +187,7 @@ export function appliquerDettes(t: BD, dettes: ConditionsDette[], qui: Qui): str
       if (d.finTerme) ch.finTerme = d.finTerme
       if (!Object.keys(ch).length) continue
       const existe = t.select().from(s.dette).where(eq(s.dette.compteId, c.id)).get()
+      if (existe && Object.entries(ch).every(([k, v]) => (existe as Record<string, unknown>)[k] === v)) continue
       if (existe) modifier(t, 'dette', c.id, ch, qui, `Conditions de la dette reprises d’un lien : ${c.nom}`)
       else creer(t, 'dette', { compteId: c.id, ...ch }, qui, `Conditions de la dette reprises d’un lien : ${c.nom}`)
       touches.push(c.nom)

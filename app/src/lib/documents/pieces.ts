@@ -280,3 +280,16 @@ export async function relirePieces(bd: BD, quoi: 'pieces' | 'positions', o: Opti
   }
   return { lus, restants: aLire.length - lus, message }
 }
+
+/**
+ * Au démarrage : les documents gardés qui n'ont jamais été lus pour leur pièce (factures, polices…) ou leurs positions
+ * (relevés de placement) le sont, une fois, sans que vous ayez à cliquer. Seulement avec une clé Claude ; même plafond
+ * mensuel que le reste. Rend ce qui a été lu.
+ */
+export async function lireGardesAuDemarrage(bd: BD, o: OptionsPiece = {}): Promise<{ pieces: number; positions: number } | null> {
+  if (!o.appelerPiece && !lireCle()) return null
+  const p = await relirePieces(bd, 'pieces', o)
+  if (p.message) return { pieces: p.lus, positions: 0 }
+  const q = await relirePieces(bd, 'positions', o)
+  return { pieces: p.lus, positions: q.lus }
+}

@@ -13,6 +13,7 @@ export type Abonnement = {
   marchandId: string
   nom: string
   categorie: string | null
+  categorieId: string | null
   frequence: Frequence
   /** Dernier montant prélevé, en cents (positif). */
   montantCents: number
@@ -66,7 +67,7 @@ export function abonnements(bd: BD): Abonnement[] {
   const debut = plus(fin, -790) // deux ans et plus, pour voir revenir un abonnement annuel
   const decisions = new Map(bd.select().from(s.abonnement).all().map((a) => [a.marchandId, a]))
   const ops = bd
-    .select({ m: s.operation.marchandId, d: s.operation.dateOperation, c: s.operation.montantCents, nom: s.marchand.nom, cat: s.categorie.nom })
+    .select({ m: s.operation.marchandId, d: s.operation.dateOperation, c: s.operation.montantCents, nom: s.marchand.nom, cat: s.categorie.nom, catId: s.operation.categorieId })
     .from(s.operation)
     .innerJoin(s.marchand, eq(s.marchand.id, s.operation.marchandId))
     .leftJoin(s.categorie, eq(s.categorie.id, s.operation.categorieId))
@@ -96,6 +97,7 @@ export function abonnements(bd: BD): Abonnement[] {
       marchandId: m,
       nom: liste[0].nom,
       categorie: liste.at(-1)!.cat,
+      categorieId: liste.at(-1)!.catId,
       frequence: freq,
       montantCents,
       parMoisCents: freq === 'mensuel' ? montantCents : Math.round(montantCents / 12),
@@ -117,7 +119,7 @@ export function abonnements(bd: BD): Abonnement[] {
     if (res.some((a) => a.marchandId === m)) continue
     const mm = bd.select().from(s.marchand).where(eq(s.marchand.id, m)).get()
     if (!mm) continue
-    res.push({ marchandId: m, nom: mm.nom, categorie: null, frequence: 'mensuel', montantCents: 0, parMoisCents: 0, dernier: '', prochain: '', n: 0, payeCes3Mois: false, arrete: true, hausse: null, statut: dec.statut, depuis: dec.depuis, note: dec.note, aLaMain: dec.aLaMain, revient: null })
+    res.push({ marchandId: m, nom: mm.nom, categorie: null, categorieId: null, frequence: 'mensuel', montantCents: 0, parMoisCents: 0, dernier: '', prochain: '', n: 0, payeCes3Mois: false, arrete: true, hausse: null, statut: dec.statut, depuis: dec.depuis, note: dec.note, aLaMain: dec.aLaMain, revient: null })
   }
   return res.sort((a, b) => b.parMoisCents - a.parMoisCents)
 }
