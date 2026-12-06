@@ -30,7 +30,7 @@ export type Periode = {
   mois: string[]
   /** Pour chaque mois : complet, incomplet (un relevé du flux manque) ou vide (aucun relevé). */
   couverture: CouvertureMois[]
-  /** Nombre de mois qui ont au moins un relevé : c'est par lui qu'on divise une moyenne, jamais par 12. */
+  /** Nombre de mois mesurés (compterMoisMesures) : c'est par lui qu'on divise une moyenne, jamais par 12. */
   moisMesures: number
 }
 
@@ -42,7 +42,18 @@ export function periode(t: BD = base(), aujourdhui = new Date().toISOString().sl
   const debut = moisSuivant(fin, -11)
   const mois = Array.from({ length: 12 }, (_, i) => moisSuivant(debut, i))
   const c = couverture(t, mois, aujourdhui)
-  return { debut, fin, mois, couverture: c, moisMesures: c.filter((x) => x.etat !== 'vide').length }
+  const avecOps = t.select({ m: sql<string>`distinct substr(${s.operation.dateOperation}, 1, 7)` }).from(s.operation).where(and(eq(s.operation.statut, 'actif'), gte(s.operation.dateOperation, `${debut}-01`), lte(s.operation.dateOperation, `${fin}-31`))).all().map((x) => x.m)
+  return { debut, fin, mois, couverture: c, moisMesures: compterMoisMesures(c, avecOps) }
+}
+
+/**
+ * La seule définition d'un mois mesuré (revue C8), lue par `periode()` et par `mesure()` : un mois qui a au moins un
+ * relevé, ou des opérations. Un mois sans relevé mais avec des opérations reste mesuré (ses opérations sont dans les
+ * totaux) et `mesure()` le signale comme incomplet. Un mois sans relevé ni opération ne l'est pas.
+ */
+export function compterMoisMesures(c: CouvertureMois[], moisAvecOperations: Iterable<string>): number {
+  const avecOps = new Set(moisAvecOperations)
+  return c.filter((x) => x.etat !== 'vide' || avecOps.has(x.mois)).length
 }
 
 type Op = OpComptable & { categorie: string | null; categorieNom: string | null }
@@ -68,8 +79,8 @@ function operations(t: BD, debut: string, fin: string): Op[] {
 
 /**
  * Ce que valent les chiffres d'une période : les mois mesurés, ceux à qui il manque un relevé, ceux sans aucun relevé.
- * Un mois sans relevé mais avec des opérations (un export, une saisie) compte comme mesuré. Si aucun compte n'a de
- * relevé du tout, la couverture est inconnue : pas de mention, chaque mois avec des opérations compte.
+ * Un mois sans relevé mais avec des opérations (un export, une saisie) compte comme mesuré (compterMoisMesures, la même
+ * règle que periode()). Si aucun compte n'a de relevé du tout, la couverture est inconnue : pas de mention.
  */
 export type Mesure = {
   /** La mention de fiabilité ; null quand aucun relevé n'est connu (couverture inconnue). */
@@ -88,7 +99,7 @@ export function mesure(p: Pick<Periode, 'mois' | 'couverture'>, moisAvecOperatio
   const etat = (c: CouvertureMois): EtatMois => (c.etat === 'vide' && avecOps.has(c.mois) ? (connue ? 'incomplet' : 'complet') : c.etat)
   const vides = p.couverture.filter((c) => etat(c) === 'vide').map((c) => c.mois)
   const incomplets = p.couverture.filter((c) => etat(c) === 'incomplet').map((c) => c.mois)
-  const moisMesures = p.mois.length - vides.length
+  const moisMesures = compterMoisMesures(p.couverture, avecOps)
   // Un mois sans aucun relevé mais avec des opérations : mesuré, mais « il manque les relevés de <mois> ».
   const resume = connue
     ? resumeCouverture(p.couverture.map((c) => (c.etat === 'vide' && avecOps.has(c.mois) ? { ...c, etat: 'incomplet' as const, manquants: [{ compteId: '', compte: 'les relevés' }] } : c)))

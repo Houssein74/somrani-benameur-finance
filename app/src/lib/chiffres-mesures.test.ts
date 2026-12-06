@@ -6,7 +6,7 @@ import { and, eq, lt, sql } from 'drizzle-orm'
 import { ouvrirBase, type BD } from './db'
 import { semerBase } from './db/base'
 import * as s from './db/schema'
-import { ensemble, lienOperations, mesure, phraseFlux, totalDepenses } from './ensemble'
+import { ensemble, lienOperations, mesure, periode, phraseFlux, totalDepenses } from './ensemble'
 import { budgets, compteDeResultat, enregistrerBudget, fenetreAnnuelle, quinzaine, reconciliation, revenusAttendus, seuilVerification } from './analyses'
 import { reponseFlux, reponseReconciliation } from './reponses'
 import { chercher } from './transactions'
@@ -63,6 +63,8 @@ describe('C2 : couverture des relevés', () => {
     expect(e.mesure.incomplets).toEqual(['2025-12', '2026-08'])
     expect(e.mesure.resume?.phrase).toContain('2 relevés') // « il manque 2 relevés, dans 2 mois »
     expect(e.parMois.find((m) => m.mois === '2026-08')!.etat).toBe('incomplet')
+    // C8 : une seule définition des mois mesurés, celle de periode().
+    expect(periode(bd, '2026-12-06')!.moisMesures).toBe(e.mesure.moisMesures)
   })
 
   it('écrit « en 9 mois » quand trois mois n’ont aucun relevé ni opération', () => {
@@ -72,6 +74,7 @@ describe('C2 : couverture des relevés', () => {
     const e = ensemble(bd, '2026-12-06')!
     expect(e.mesure.vides).toEqual(['2025-12', '2026-01', '2026-02'])
     expect(e.mesure.moisMesures).toBe(9)
+    expect(periode(bd, '2026-12-06')!.moisMesures).toBe(9)
     expect(reponseFlux(bd)!.titre).toMatch(/^En 9 mois, /)
     expect(e.parMois.find((m) => m.mois === '2026-01')!.etat).toBe('vide')
   })

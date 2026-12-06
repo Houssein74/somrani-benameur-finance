@@ -80,7 +80,7 @@ export const ecrireRsu = (r: Hypotheses['rsu']) => r.map((x) => `${x.mois}:${x.n
 
 /** Vérifie un objet d'hypothèses (venu d'un fichier ou d'un lien) et le complète des valeurs vides ; lève une erreur lisible. */
 export function verifierHypotheses(v: unknown): Hypotheses {
-  if (!v || typeof v !== 'object') throw new Error('Fichier d’hypothèses illisible.')
+  if (!v || typeof v !== 'object') throw new Error('Ce fichier est illisible.')
   const { dettes: _dettes, ...x } = v as Partial<Hypotheses> & { dettes?: unknown }
   void _dettes
   const h: Hypotheses = {

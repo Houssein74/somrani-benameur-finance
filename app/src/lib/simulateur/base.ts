@@ -114,7 +114,7 @@ export function lireHypotheses(t: BD): Hypotheses {
   }
 }
 
-export function ecrireHypotheses(t: BD, h: Hypotheses, qui: Qui, resume = 'Hypothèses du simulateur modifiées') {
+export function ecrireHypotheses(t: BD, h: Hypotheses, qui: Qui, resume = 'Ce que la projection suppose : modifié') {
   const deja = t.select().from(s.parametre).where(eq(s.parametre.cle, CLE)).get()
   if (deja) modifier(t, 'parametre', CLE, { valeur: h }, qui, resume)
   else creer(t, 'parametre', { cle: CLE, valeur: h }, qui, resume)
@@ -406,7 +406,7 @@ export function construireBase(t: BD, aujourdhui?: string): BaseConstruite | nul
     const coutAn = e.coutAn ?? coutDefaut
     return { nom: e.nom, debut: e.debut, annees: e.annees, coutAn, mesureAn: etudiait(e) ? (e.coutAn != null && enCours.length ? Math.round(etudesMesurees / enCours.length) : coutAn) : 0 }
   })
-  if (h.etudes.length && !etudes.some((e) => e.coutAn > 0)) manques.push({ champ: 'etudes-cout', texte: 'Aucune dépense d’études trouvée sur 12 mois : entrez le coût par an de chaque enfant (Hypothèses), sinon les études ne coûtent rien dans la projection.' })
+  if (h.etudes.length && !etudes.some((e) => e.coutAn > 0)) manques.push({ champ: 'etudes-cout', texte: 'Aucune dépense d’études trouvée sur 12 mois : entrez le coût par an de chaque enfant (Mise en route › Études), sinon les études ne coûtent rien dans la projection.' })
   // Dettes, selon leur rôle.
   const ds = dettesSources(t, h, aujourdhui)
   const somme = (r: RoleDette, f: (d: DetteSource) => number) => ds.filter((d) => d.role === r).reduce((a, d) => a + f(d), 0)

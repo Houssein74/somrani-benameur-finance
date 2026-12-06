@@ -246,6 +246,15 @@ export function reponseEtudes(t: BD): Reponse | null {
   })
 }
 
+/** « Nos immeubles » : le chalet et le logement loué en une ligne. */
+export function reponseImmeubles(t: BD): Reponse | null {
+  const c = reponseBien(t, 'chalet')
+  const d = reponseBien(t, 'duplex')
+  if (!c && !d) return null
+  const morceaux = [c && `Chalet : ${c.courte}`, d && `logement loué : ${d.courte}`].filter(Boolean) as string[]
+  return { titre: [c?.titre, d?.titre].filter(Boolean).join(' ; '), courte: majuscule(morceaux.join(' · ')), attention: !!(c?.attention || d?.attention) }
+}
+
 /** Les réponses des deux sommaires, par écran (clé = chemin). */
 export function reponsesAnalyses(t: BD): Record<string, Reponse | null> {
   return {
@@ -255,8 +264,7 @@ export function reponsesAnalyses(t: BD): Record<string, Reponse | null> {
     '/analyses/plan': reponsePlan(t),
     '/analyses/revenus': reponseRevenus(t),
     '/analyses/tresorerie': reponseTresorerie(t),
-    '/analyses/chalet': reponseBien(t, 'chalet'),
-    '/analyses/duplex': reponseBien(t, 'duplex'),
+    '/analyses/immeubles': reponseImmeubles(t),
   }
 }
 

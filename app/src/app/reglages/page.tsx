@@ -1,29 +1,45 @@
 import { Ligne, Tete } from '@/components/ui'
+import { GROUPES_REGLAGES } from '@/components/sommaires'
 import { compter } from '@/lib/requetes'
 import { bd } from '@/lib/db'
 import { aRevoir } from '@/lib/parametres-annuels'
 import { etapesAFaire } from '@/lib/a-faire'
+import { construireBase } from '@/lib/simulateur/base'
+import { etatMiseEnRoute } from '@/lib/mise-en-route'
 
 export const dynamic = 'force-dynamic'
 
+/** Réglages en sept groupes (revue B5) ; chaque écran est à un toucher. */
 export default function Reglages() {
+  const t = bd()
   const n = compter()
-  const revoir = aRevoir(bd()).length
-  const afaire = etapesAFaire(bd()).filter((e) => !e.fait).length
+  const revoir = aRevoir(t).length
+  const afaire = etapesAFaire(t).filter((e) => !e.fait).length
+  let miseEnRoute: string | undefined
+  try {
+    const { faites, total } = etatMiseEnRoute(t, construireBase(t))
+    miseEnRoute = faites >= total ? 'Tout est fait' : `${faites} sur ${total} faites`
+  } catch {
+    miseEnRoute = undefined
+  }
+  const reponses: Record<string, string | undefined> = {
+    '/reglages/comptes': `${n.comptes} compte${n.comptes > 1 ? 's' : ''}`,
+    '/reglages/a-faire': afaire ? `${afaire} à faire` : 'Tout est fait',
+    '/reglages/mise-en-route': miseEnRoute,
+    '/reglages/parametres': revoir ? `${revoir} à revoir` : undefined,
+  }
   return (
     <>
       <div className="topline"><span className="note">Réglages</span></div>
       <Tete titre="Réglages" />
-      <div className="stack">
-        <Ligne href="/reglages/a-faire" titre="À faire une fois" reponse={afaire ? `${afaire} à faire` : 'Tout est fait'} note="Clés, documents gardés, adresses, impôt du chalet, valeurs des biens : ce que seule la famille peut régler." />
-        <Ligne href="/reglages/comptes" titre="Comptes et biens" reponse={`${n.comptes} compte(s)`} note="Comptes, biens, catégories et membres." />
-        <Ligne href="/reglages/regles" titre="Règles comptables" note="Une seule définition, pour chaque écran." />
-        <Ligne href="/reglages/claude" titre="Claude" note="Clé, modèle et coût de la lecture des documents." />
-        <Ligne href="/reglages/detecteurs" titre="Détecteurs" note="Ce qui peut apparaître dans Aujourd’hui, notifications, rejeu sur 52 semaines." />
-        <Ligne href="/reglages/acces" titre="Accès et MCP" note="Qui entre, et comment Claude Desktop lit vos données." />
-        <Ligne href="/reglages/parametres" titre="Paramètres annuels" reponse={revoir ? `${revoir} à revoir` : undefined} note="Plafonds CELI, REER, SCEE et seuil de la PSV, avec leur source." />
-        <Ligne href="/reglages/systeme" titre="Système" note="Base, version, journal des modifications." />
-      </div>
+      {GROUPES_REGLAGES.map(([groupe, lignes], i) => (
+        <section key={groupe} className="groupe-sommaire" aria-labelledby={`reg-groupe-${i}`}>
+          <h2 id={`reg-groupe-${i}`} className="titre-section groupe-sommaire-titre">{groupe}</h2>
+          <div className="stack">
+            {lignes.map(([titre, href, note]) => <Ligne key={href} href={href} titre={titre} reponse={reponses[href]} note={note} />)}
+          </div>
+        </section>
+      ))}
     </>
   )
 }

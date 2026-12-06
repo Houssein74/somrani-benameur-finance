@@ -60,7 +60,7 @@ export function RevenusDepensesParMois({ donnees }: { donnees: BarreMois[] }) {
               <path d={barre(x0 + 1, y(m.depenses), largeur, H - b)} fill="var(--data-ref)" />
               {(!etroit || i % 2 === 0) && <text x={x0} y={H - 6} textAnchor="middle">{etroit ? nomMois(m.mois).slice(0, 3) : nomMois(m.mois)}</text>}
               <rect x={g + i * col} y={0} width={col} height={H} fill="transparent" onMouseEnter={() => setActif(i)} onClick={() => setActif(i)}>
-                <title>{`${nomMois(m.mois)} ${m.mois.slice(0, 4)} : revenus ${dollars(m.revenus)}, dépenses ${dollars(m.depenses)}, résultat ${dollars(m.resultat)}`}</title>
+                <title>{`${nomMois(m.mois)} ${m.mois.slice(0, 4)} : revenus ${dollars(m.revenus)}, dépenses ${dollars(m.depenses)}, sans compter le capital remboursé ${dollars(m.resultat)}`}</title>
               </rect>
             </g>
           )

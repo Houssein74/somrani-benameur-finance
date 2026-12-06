@@ -5,7 +5,7 @@ export default function Regles() {
   return (
     <>
       <Retour href="/reglages" libelle="Réglages" />
-      <Tete titre="Les règles comptables de Boussole" contexte={`Version du ${VERSION_DEFINITIONS}. Chaque écran, chaque détecteur, l’export et le serveur MCP les appliquent depuis le même module.`} />
+      <Tete titre="Les règles de calcul de Boussole" contexte={`Version du ${VERSION_DEFINITIONS}. Chaque écran, chaque alerte d’Aujourd’hui, l’export et Claude Desktop les appliquent depuis le même module.`} />
       <div className="b-card">
         <dl style={{ margin: 0 }}>
           {DEFINITIONS.map((d) => (

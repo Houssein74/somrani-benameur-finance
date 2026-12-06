@@ -121,7 +121,7 @@ export function PanneauChalet({ p, c }: { p: Leviers; c: ReturnType<typeof compa
         </>
       )}
       <p className="note b-muted">
-        Vendre retire aussi les frais du chalet ({M(p.chaletFrais)} par an, de la liste <Link href="/analyses/chalet#frais">Frais du chalet</Link>) et ses revenus ({M(p.chaletRev)} par an). Une location à court terme peut demander TPS/TVQ, taxe sur l’hébergement et enregistrement CITQ : à vérifier avec votre fiscaliste.
+        Vendre retire aussi les frais du chalet ({M(p.chaletFrais)} par an, de la liste <Link href="/analyses/immeubles?bien=chalet#frais">Frais du chalet</Link>) et ses revenus ({M(p.chaletRev)} par an). Une location à court terme peut demander TPS/TVQ, taxe sur l’hébergement et enregistrement CITQ : à vérifier avec votre fiscaliste.
       </p>
     </Panneau>
   )

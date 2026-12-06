@@ -89,7 +89,7 @@ export function appliquerPreRemplir(bd: BD, l: LienPreRemplir, qui: Qui): number
   if (l.hypotheses) {
     const a = apercu(bd, l)
     if (a.champs.length) {
-      ecrireHypotheses(bd, fusionner(lireHypotheses(bd), l.hypotheses), qui, 'Hypothèses complétées par un lien')
+      ecrireHypotheses(bd, fusionner(lireHypotheses(bd), l.hypotheses), qui, 'Ce que la projection suppose : complété par un lien')
       n += a.champs.length
     }
   }

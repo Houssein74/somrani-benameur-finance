@@ -132,7 +132,7 @@ function totaux(bd: BD, where: SQL | undefined): Totaux {
 export function source(genre: string | null | undefined, regleId: string | null): string {
   if (regleId === 'estimation') return 'estimé'
   if (regleId === REGLE_SEPARE) return 'séparé'
-  if (!genre) return 'app'
+  if (!genre) return 'fait par l’app'
   if (genre === 'image') return 'capture'
   if (genre === 'csv' || genre === 'xlsx' || genre === 'xls') return 'export'
   return 'relevé'

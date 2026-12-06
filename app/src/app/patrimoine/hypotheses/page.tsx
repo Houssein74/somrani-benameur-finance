@@ -33,7 +33,7 @@ export default async function CeQueLaProjectionSuppose({ searchParams }: { searc
       <Retour href="/patrimoine/simulateur" libelle="Simulateur" />
       <Tete
         titre={titre}
-        contexte={<>Ce que la projection suppose : chaque hypothèse avec sa valeur et d’où elle vient. Pour en changer une, « Modifier » ouvre la bonne étape de la <Link href="/reglages/mise-en-route">mise en route</Link> ({faites} sur {total} faites).</>}
+        contexte={<>Chaque valeur que la projection suppose, et d’où elle vient. Pour en changer une, « Modifier » ouvre la bonne étape de la <Link href="/reglages/mise-en-route">mise en route</Link> ({faites} sur {total} faites).</>}
       />
       {sp.ok && <p className="ok-msg" role="status">{sp.ok}</p>}
       {sp.erreur && <p className="err-msg" role="alert">{sp.erreur}</p>}
@@ -42,7 +42,7 @@ export default async function CeQueLaProjectionSuppose({ searchParams }: { searc
           {lien ? (
             <ApercuLien lien={lien} brut={sp.import} />
           ) : (
-            <p className="err-msg" role="alert" style={{ margin: 0 }}>Le lien d’hypothèses est illisible : rien n’a été proposé.</p>
+            <p className="err-msg" role="alert" style={{ margin: 0 }}>Ce lien est illisible : rien n’a été proposé.</p>
           )}
         </div>
       )}
@@ -99,10 +99,10 @@ export default async function CeQueLaProjectionSuppose({ searchParams }: { searc
         </dl>
       </section>
       <section className="b-card">
-        <h2 className="titre-section">Garder ou reprendre ces hypothèses</h2>
-        <p className="note" style={{ marginTop: 0 }}><a href="/patrimoine/hypotheses/export" download>Télécharger le fichier des hypothèses</a>, à garder avec vos documents.</p>
+        <h2 className="titre-section">Garder ou reprendre ces valeurs</h2>
+        <p className="note" style={{ marginTop: 0 }}><a href="/patrimoine/hypotheses/export" download>Télécharger ces valeurs dans un fichier</a>, à garder avec vos documents.</p>
         <details>
-          <summary className="note">Reprendre un fichier d’hypothèses</summary>
+          <summary className="note">Reprendre un fichier téléchargé</summary>
           <form action={importerHypothesesAction} style={{ display: 'grid', gap: 8, marginTop: 8 }}>
             <label className="note">Collez le contenu du fichier téléchargé
               <textarea className="inp" name="json" rows={4} required style={{ fontFamily: 'var(--font-mono, monospace)' }} />
@@ -126,7 +126,7 @@ function ApercuLien({ lien, brut }: { lien: NonNullable<ReturnType<typeof lireLi
   const vises = comptesVises(t, lien.dettes)
   return (
     <>
-      <p className="corps" style={{ marginTop: 0 }}>Un lien propose {champs.length ? `${champs.length} changement${champs.length > 1 ? 's' : ''}` : 'aucun changement d’hypothèse'}. Rien n’est enregistré avant votre clic.</p>
+      <p className="corps" style={{ marginTop: 0 }}>Un lien propose {champs.length ? `${champs.length} changement${champs.length > 1 ? 's' : ''}` : 'aucun changement'}. Rien n’est enregistré avant votre clic.</p>
       {champs.length > 0 && (
         <ul className="corps mer-diff">
           {champs.map((c) => <li key={c.nom}><strong>{c.nom}</strong> : {c.apres} <span className="b-muted">(avant : {c.avant})</span></li>)}

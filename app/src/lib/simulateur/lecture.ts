@@ -86,7 +86,7 @@ export function pontBudget(b: BaseConstruite, p: Leviers): LignePont[] {
   const vieSansEtudes = Y.vie - Y.etudes + Y.chaletEco + Y.autresEco
   const tx = (q: string) => `/transactions?${q}`
   const lignes: LignePont[] = [
-    { cle: 'exceptionnels', libelle: 'Dépôts exceptionnels non répétés', montant: inc('rsu') - m.exceptionnels, lien: tx('categorie=paie'), detail: 'Unités d’actions et autres gros dépôts des 12 mois ; seuls ceux prévus dans les hypothèses reviennent.' },
+    { cle: 'exceptionnels', libelle: 'Dépôts exceptionnels non répétés', montant: inc('rsu') - m.exceptionnels, lien: tx('categorie=paie'), detail: 'Unités d’actions et autres gros dépôts des 12 mois ; seuls ceux que la projection suppose reviennent.' },
     { cle: 'paies', libelle: 'Paies au rythme d’aujourd’hui', montant: inc('bn') + inc('mcgill') + inc('hec') - m.paies, lien: tx('categorie=paie'), detail: 'La paie habituelle fois le nombre de jours de paie ordinaire, avec la croissance des salaires.' },
     { cle: 'boni', libelle: 'Boni', montant: inc('boni') - m.boni, lien: tx('categorie=paie') },
     { cle: 'dettes', libelle: 'Paiements de dettes aux conditions actuelles', montant: -(paiements - m.dettes), lien: tx('nature=capital'), detail: 'Paiements prévus (capital et intérêts) moins ceux des 12 mois ; un surplus versé aux dettes réduit les suivants.' },

@@ -25,7 +25,7 @@ export default function Reconciliation() {
     return (
       <>
         <Retour href="/analyses" libelle="Analyses" />
-        <Vide titre="Aucune opération encore" texte="La réconciliation se fait dès que vos relevés sont lus." action={<Link className="b-btn b-btn--pri" href="/deposer">Déposer un relevé</Link>} />
+        <Vide titre="Aucune opération encore" texte="La vérification se fait dès que vos relevés sont lus." action={<Link className="b-btn b-btn--pri" href="/deposer">Déposer un relevé</Link>} />
       </>
     )
   const { vn, verification: v } = r

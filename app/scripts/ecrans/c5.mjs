@@ -119,7 +119,7 @@ export default [
     ecrans: ['telephone'],
     async verifier(page, { base, ouvrir }) {
       await ouvrirOk(page, ouvrir, `${base}/patrimoine`)
-      const lien = page.locator(`a[href="${SIM}?question=rentes"]`)
+      const lien = page.locator(`main a[href="${SIM}?question=rentes"]`)
       if ((await lien.count()) !== 1) throw new Error('lien absent')
       if (!(await lien.innerText()).includes('Quand commencer nos rentes')) throw new Error('mauvais libellé')
       await ouvrirOk(page, ouvrir, `${base}${SIM}?question=rentes`)

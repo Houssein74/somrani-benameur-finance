@@ -232,7 +232,7 @@ export function tresorerie(t: BD, jours = 90, aujourdhui: string = aujourdhuiIso
 
   // Boni et unités d'actions de vos hypothèses (montants nets).
   const h = lireHypotheses(t)
-  for (const r of h.rsu) ajouter({ date: `${r.mois}-15`, nom: 'Unités d’actions (net)', cents: Math.round(r.net * 100), source: 'boni', note: 'vos hypothèses' })
+  for (const r of h.rsu) ajouter({ date: `${r.mois}-15`, nom: 'Unités d’actions (net)', cents: Math.round(r.net * 100), source: 'boni', note: 'ce que la projection suppose' })
   // Le boni : le plus gros dépôt de paie du mois du boni, s'il dépasse nettement une paie habituelle.
   const paies = operationsEntre(t, plusJours(depart, -400), depart).filter((o) => o.categorieId === 'paie' && o.montantCents > 0)
   const paieHabituelle = mediane(paies.map((o) => o.montantCents))
