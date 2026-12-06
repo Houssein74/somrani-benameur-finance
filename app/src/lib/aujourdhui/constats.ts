@@ -4,8 +4,7 @@
 import type { BD } from '../db'
 import { abonnements } from '../abonnements'
 import { operationsEntre } from '../analyses'
-import { periode, finDuMois } from '../ensemble'
-import { revenusDepenses } from '../ledger/definitions'
+import { periode, finDuMois, totalDepenses } from '../ensemble'
 import { FAMILLES_SERVICES } from './detecteurs'
 
 /** Catégories où un gros achat isolé est « ponctuel » (pas l'épicerie, les taxes ou les assurances). */
@@ -29,8 +28,9 @@ export type DepensesCourantes = {
  * Le total des dépenses d'une période, net des remboursements et intérêts inclus : celui de Vue d'ensemble.
  * Calcul local isolé en attendant `totalDepenses(t, periode)` de lib/ensemble.ts (C2 de la revue), qui le remplace.
  */
+/** Le total des dépenses d'Insights : le même calcul que Vue d'ensemble (lib/ensemble.ts, totalDepenses). */
 export function totalDepensesPeriode(bd: BD, p: { debut: string; fin: string }): number {
-  return revenusDepenses(operationsEntre(bd, `${p.debut}-01`, finDuMois(p.fin))).depenses
+  return totalDepenses(bd, p)
 }
 
 export function depensesCourantes(bd: BD, aujourdhui?: string): DepensesCourantes | null {
