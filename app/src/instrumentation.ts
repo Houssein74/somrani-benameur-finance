@@ -11,6 +11,13 @@ export async function register() {
       ` · identité : ${modeIdentite()}`,
   )
   const { demarrerFile } = await import('./lib/ingestion/file')
+  const { classerAuDemarrage } = await import('./lib/ia/categoriser')
+  const { bd } = await import('./lib/db')
+  try {
+    if (classerAuDemarrage(bd())) console.log('[boussole] des dépenses sans catégorie : classement par Claude mis dans la file')
+  } catch (e) {
+    console.error('[boussole] classement au démarrage :', e)
+  }
   demarrerFile()
   const { demarrerCours } = await import('./lib/documents/cours')
   demarrerCours() // lot 4 : cours de clôture et change, chaque soir à 18 h

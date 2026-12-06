@@ -232,6 +232,15 @@ export function demanderClassement(bd: BD, sansCle = false): boolean {
   return true
 }
 
+/**
+ * Au démarrage : si des dépenses attendent un marchand jamais demandé à Claude (après une reprise du rejeu, par exemple,
+ * qui ne passe pas par la publication d'un relevé), le classement est mis dans la file. Sans clé Claude, rien.
+ */
+export function classerAuDemarrage(bd: BD): boolean {
+  if (!lireCle()) return false
+  return marchandsAClasser(bd).some((m) => !m.classePar) && demanderClassement(bd)
+}
+
 /** Le dernier classement demandé : en attente, en cours ou fait (avec son bilan). */
 export function dernierClassement(bd: BD) {
   return bd.select().from(s.tache).where(eq(s.tache.type, TACHE_CLASSER)).orderBy(sql`${s.tache.id} desc`).limit(1).get() ?? null
