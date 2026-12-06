@@ -6,7 +6,8 @@ import { Barres, Kpi, Kpis, moisLong, periodeTexte, Rangees, Section } from '@/c
 import { compteDeResultat, depotsAClasser, objectifBien, paiementsProposes } from '@/lib/analyses'
 import { bd } from '@/lib/db'
 import { dateCourte, montant } from '@/lib/format'
-import { fraisAction, fraisLotAction, objectifAction, paiementsAction } from '@/app/analyses/actions'
+import { fraisAction, fraisLotAction, impotAction, objectifAction, paiementsAction, rapportAirbnbAction } from '@/app/analyses/actions'
+import { impotBien } from '@/lib/chalet-impot'
 import { lireLotFrais } from '@/lib/frais-lien'
 import type { LigneFrais, PaiementPropose } from '@/lib/analyses'
 
@@ -65,8 +66,8 @@ export function EcranBien({ bienId, question, sp }: { bienId: string; question: 
                 cle: x.cle,
                 nom: x.nom,
                 cents: x.cents,
-                note: x.origine === 'declare' ? 'déclaré par vous' : x.cle.startsWith('frais-') ? `${x.n} paiement${x.n > 1 ? 's' : ''} dans vos relevés` : 'dans vos relevés',
-                lien: x.cle.startsWith('frais-') ? '#frais' : `/transactions?bien=${bienId}`,
+                note: x.origine === 'declare' ? 'déclaré par vous' : x.origine === 'rapport' ? `d’après le rapport Airbnb (${x.n} réservations)` : x.cle.startsWith('frais-') ? `${x.n} paiement${x.n > 1 ? 's' : ''} dans vos relevés` : 'dans vos relevés',
+                lien: x.cle.startsWith('frais-') ? '#frais' : x.cle === 'airbnb-frais' ? '#impot' : `/transactions?bien=${bienId}`,
               }))}
               max={14}
               parMois
@@ -77,7 +78,7 @@ export function EcranBien({ bienId, question, sp }: { bienId: string; question: 
         </Section>
         <div>
           <Section titre="Revenus" sous="Par source, tels que déposés (une plateforme verse net de ses frais).">
-            {c.revenus.length ? <Barres lignes={c.revenus.map((x) => ({ cle: x.cle, nom: x.nom, cents: x.cents, note: `${x.n} dépôt${x.n > 1 ? 's' : ''}` }))} /> : <p className="note b-muted" style={{ margin: 0 }}>Aucun revenu rattaché.</p>}
+            {c.revenus.length ? <Barres lignes={c.revenus.map((x) => ({ cle: x.cle, nom: x.nom, cents: x.cents, note: x.cle === 'airbnb-frais' ? 'reconstitués du rapport Airbnb' : `${x.n} dépôt${x.n > 1 ? 's' : ''}` }))} /> : <p className="note b-muted" style={{ margin: 0 }}>Aucun revenu rattaché.</p>}
           </Section>
           {(bienId === 'chalet' || objectif != null) && <Section titre="Objectif net par an">
             {objectif != null && (
@@ -102,6 +103,7 @@ export function EcranBien({ bienId, question, sp }: { bienId: string; question: 
           </Section>}
         </div>
       </div>
+      {bienId === 'chalet' && <PanneauImpot c={c} />}
       <Section titre={`Frais du ${nomBien}`} id="frais" sous={`Ce que coûte le ${nomBien} en dehors du prêt. Pour chaque frais : son montant connu (au mois ou à l’an), le texte de ses paiements sur vos relevés, ou les deux. Trouvés sur 12 mois, les paiements comptent ; sinon, le montant déclaré. Une facture payée sans le nom du fournisseur (Hydro, déneigement) : ouvrez le frais et cochez ses paiements. Ces frais servent aussi au simulateur (garder ou vendre).`}>
         {lot && (
           <div className="b-card" style={{ marginBottom: 12, borderLeft: '3px solid var(--watch)' }}>
@@ -230,5 +232,60 @@ function LigneFraisForm({ f, bienId, ouvert, chercher }: { f: LigneFrais; bienId
         )}
       </div>
     </details>
+  )
+}
+
+const pctTexte = (v: number) => `${String(Math.round(v * 100) / 100).replace('.', ',')} %`
+
+/** Le chalet devant l'impôt : revenu net locatif et impôt estimé ; frais Airbnb reconstitués par son rapport. */
+function PanneauImpot({ c }: { c: NonNullable<ReturnType<typeof compteDeResultat>> }) {
+  const i = impotBien(bd(), c.bien.id, c)
+  const a = c.airbnb
+  return (
+    <Section titre={i.impot == null ? 'Impôt : il manque un réglage' : i.impot > 0 ? `Impôt estimé : ${montant(i.impot)} sur 12 mois` : `La perte réduirait votre impôt d’environ ${montant(-i.impot)}`} id="impot" sous="Revenu net locatif = revenus bruts moins les dépenses du chalet au prorata de son usage locatif (le capital n’y est pas). Une estimation au taux marginal, à valider avec votre fiscaliste : l’app ne remplit aucun formulaire.">
+      <Rangees
+        lignes={[
+          { cle: 'rev', gauche: <>Revenus{a && a.fraisCents > 0 ? ' bruts (frais Airbnb compris)' : ''}</>, droite: montant(i.revenus) },
+          { cle: 'dep', gauche: 'Dépenses du chalet', droite: montant(-i.depenses) },
+          { cle: 'usage', gauche: 'Usage locatif', droite: i.usagePct != null ? pctTexte(i.usagePct) : <span className="b-muted">à régler</span> },
+          ...(i.deductibles != null ? [{ cle: 'ded', gauche: 'Dépenses déductibles', droite: montant(-i.deductibles) }] : []),
+          ...(i.net != null ? [{ cle: 'net', gauche: <b>Revenu net locatif</b>, droite: <b>{montant(i.net, { signe: true })}</b> }] : []),
+          { cle: 'taux', gauche: 'Taux marginal (fédéral et Québec)', droite: i.taux != null ? pctTexte(i.taux) : <span className="b-muted">à entrer</span> },
+        ]}
+      />
+      {i.impot != null && i.net != null && (
+        <p className="note" style={{ marginTop: 8 }}>
+          {i.net > 0 ? `${montant(i.net)} de revenu net × ${pctTexte(i.taux!)} = ${montant(i.impot)} d’impôt, `
+            : `Une perte de ${montant(-i.net)} × ${pctTexte(i.taux!)} : environ ${montant(-i.impot)} d’impôt en moins sur vos autres revenus, si la perte est admise (location à profit attendu) ; `}
+          <Etiquette type="estime" />
+          {i.declares > 0 && <> Dont {montant(i.declares)} de frais déclarés sans pièce : gardez les factures.</>}
+        </p>
+      )}
+      <form action={impotAction} className="b-form-ligne" style={{ marginTop: 8 }}>
+        <input type="hidden" name="bien" value={c.bien.id} />
+        <label className="note">
+          Usage locatif (%)
+          <input className="inp" name="usage" inputMode="decimal" defaultValue={i.usagePct != null ? String(i.usagePct) : ''} placeholder="ex. 80" style={{ width: 90 }} />
+        </label>
+        <label className="note">
+          Taux marginal (%)
+          <input className="inp" name="taux" inputMode="decimal" defaultValue={i.taux != null ? String(i.taux).replace('.', ',') : ''} placeholder="ex. 45,71" style={{ width: 90 }} />
+        </label>
+        <button className="b-btn" type="submit">Enregistrer</button>
+      </form>
+      <p className="note b-muted" style={{ marginBottom: 4 }}>L’usage locatif est la part de l’année où le chalet est offert en location, à confirmer avec votre fiscaliste. Le taux marginal est celui de votre dernier dollar gagné (avis de cotisation ou votre fiscaliste).</p>
+      <h3 className="titre-carte" style={{ margin: '16px 0 4px' }}>Frais Airbnb</h3>
+      <p className="note" style={{ marginTop: 0 }}>
+        {a && a.fraisCents > 0
+          ? <>D’après le rapport Airbnb ({dateCourte(a.couvre.de)} au {dateCourte(a.couvre.a)}, ajouté le {dateCourte(a.importeLe)}) : {a.n} réservations sur ces 12 mois, {montant(a.fraisCents)} de frais de service. Ils sont ajoutés aux revenus (Airbnb verse net) et comptés en dépense ; le résultat ne change pas, le revenu brut à déclarer, oui.</>
+          : a
+            ? <>Le rapport ajouté le {dateCourte(a.importeLe)} couvre {dateCourte(a.couvre.de)} au {dateCourte(a.couvre.a)} : aucune réservation dans ces 12 mois. Ajoutez un rapport plus récent.</>
+            : <>Airbnb verse net de ses frais : vos revenus du chalet sont donc sous-estimés d’autant, et ses frais n’apparaissent nulle part. Dans Airbnb : Menu › Revenus › Rapport des transactions › Exporter en CSV (12 derniers mois), puis ajoutez le fichier ici. Seuls le code, la date et les montants sont gardés.</>}
+      </p>
+      <form action={rapportAirbnbAction} className="b-form-ligne">
+        <input className="inp" type="file" name="fichier" accept=".csv,text/csv" required />
+        <button className="b-btn" type="submit">{a ? 'Ajouter un rapport' : 'Ajouter le rapport'}</button>
+      </form>
+    </Section>
   )
 }

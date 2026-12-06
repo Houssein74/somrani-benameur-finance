@@ -6,6 +6,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { calendrier, pmt, nper, type Base } from '@/lib/simulateur/moteur'
 import type { Leviers } from '@/lib/simulateur/scenarios'
 import { K, Kpi, lancer, Levier, M, pct, quand, type Ctl } from '@/components/simulateur'
+import { Projection } from '@/components/projection'
 
 const lien = (p: Record<string, string | number | boolean>) => `/patrimoine/simulateur?${new URLSearchParams(Object.entries(p).map(([k, v]) => [k, String(v)]))}`
 
@@ -40,6 +41,7 @@ export function Retraite({ base, depart }: { base: Base; depart: Leviers }) {
   const { p, regler } = useLeviers(depart)
   const cal = calendrier(base)
   const { S, k } = useMemo(() => lancer(base, p), [base, p])
+  const refS = useMemo(() => lancer(base, depart).S, [base, depart])
   const Y = S.years.find((y) => y.an === k.anRetraite) ?? S.years[S.years.length - 1]
   const f = Math.pow(1 + p.infl / 100, cal.tOf(k.anRetraite, 7) / 12)
   const H = base.h.nom
@@ -91,6 +93,7 @@ export function Retraite({ base, depart }: { base: Base; depart: Leviers }) {
           </div>
           <p className="note b-muted" style={{ marginBottom: 0 }}>En dollars d’aujourd’hui (inflation {pct(p.infl)}). Les mêmes réglages que le simulateur.</p>
         </Panneau>
+        <Projection base={base} p={p} S={S} refS={refS} refNom="Vos mesures" />
       </div>
     </div>
   )

@@ -6,6 +6,7 @@ import * as s from './db/schema'
 import { creer, modifier, supprimer, type Qui } from './journal'
 import { dateCourte, montant } from './format'
 import { COMPTES_DU_FLUX, depensesParCategorieEtMois, estDepense, estRevenu, flux, mois, pont, revenusDepenses, type OpComptable } from './ledger/definitions'
+import { fraisAirbnb } from './chalet-impot'
 import { finDuMois, moisSuivant, periode, soldeAu, TYPES_AVOIR, TYPES_DETTE, variations, veille, type Variation } from './ensemble'
 
 /** Un revenu dont la catégorie dit à quel bien il appartient. */
@@ -283,6 +284,7 @@ export type LigneBudget = {
   enCours?: { mois: string; depense: number; au: string; partDuMois: number }
 }
 export type Fixe = { compteId: string; nom: string; parMois: number; frequence: string | null }
+export type PropositionBudget = { categorieId: string; nom: string; periode: 'mois' | 'an'; montant: number; base: string }
 export type SansBudget = { categorieId: string; nom: string; dernier: number; mediane: number; auDessus: boolean }
 export type Budgets = {
   periode: { debut: string; fin: string }
@@ -291,6 +293,8 @@ export type Budgets = {
   sansBudget: SansBudget[]
   /** Nombre de mois d'avant qui servent à la médiane. */
   moisHistorique: number
+  /** « Proposer des budgets » : un montant par catégorie sans budget, tiré de votre médiane (au mois) ou de vos 12 mois (sur 12 mois). */
+  propositions: PropositionBudget[]
   categories: { id: string; nom: string; groupe: string }[]
 }
 
@@ -347,7 +351,27 @@ export function budgets(t: BD = base(), aujourdhui?: string): Budgets | null {
     })
     .filter((x) => x.dernier > 0 || x.mediane > 0)
     .sort((a, b) => b.dernier - a.dernier)
-  return { periode: { debut: p.debut, fin: p.fin }, lignes, fixes, sansBudget, moisHistorique: precedents.length, categories: cats.filter((c) => c.nature === 'depense').map((c) => ({ id: c.id, nom: c.nom, groupe: c.groupe })) }
+  // Proposer des budgets : une dépense de presque chaque mois prend sa médiane, au mois ; une dépense d'occasion
+  // (moins de 6 mois sur 12) prend ses 12 mois, sur 12 mois. Arrondis à 10 $ (au mois) et 100 $ (sur 12 mois).
+  const fenetre = [p.fin, ...precedents]
+  const propositions: PropositionBudget[] =
+    fenetre.length < 3
+      ? []
+      : sansBudget
+          .flatMap((x): PropositionBudget[] => {
+            const parMoisVus = fenetre.map((m) => parCat.get(x.categorieId)?.get(m) ?? 0)
+            const actifs = parMoisVus.filter((v) => v > 0).length
+            const an = parMoisVus.reduce((a, v) => a + v, 0)
+            if (actifs >= Math.min(6, fenetre.length)) {
+              const med = mediane(parMoisVus)
+              const m = Math.round(med / 1_000) * 1_000
+              return m >= 5_000 ? [{ categorieId: x.categorieId, nom: x.nom, periode: 'mois' as const, montant: m, base: `médiane de ${fenetre.length} mois` }] : []
+            }
+            const a = Math.round((an * 12) / fenetre.length / 10_000) * 10_000
+            return a >= 30_000 ? [{ categorieId: x.categorieId, nom: x.nom, periode: 'an' as const, montant: a, base: fenetre.length >= 12 ? '12 derniers mois' : `${fenetre.length} mois ramenés à 12` }] : []
+          })
+          .sort((a, b) => (b.periode === 'an' ? b.montant / 12 : b.montant) - (a.periode === 'an' ? a.montant / 12 : a.montant))
+  return { periode: { debut: p.debut, fin: p.fin }, lignes, fixes, sansBudget, moisHistorique: precedents.length, propositions, categories: cats.filter((c) => c.nature === 'depense').map((c) => ({ id: c.id, nom: c.nom, groupe: c.groupe })) }
 }
 
 export function enregistrerBudget(t: BD, v: { categorieId: string; periode: 'mois' | 'an'; montantCents: number }, qui: Qui, aujourdhui = aujourdhuiIso()) {
@@ -370,7 +394,7 @@ export type CompteDeResultat = {
   bien: { id: string; nom: string; proRata: number; valeur: { cents: number; date: string; source: string } | null }
   periode: { debut: string; fin: string }
   revenus: Source[]
-  depenses: (Source & { origine: LigneFrais['origine'] })[]
+  depenses: (Source & { origine: LigneFrais['origine'] | 'rapport' })[]
   totalRevenus: number
   totalDepenses: number
   resultat: number
@@ -384,6 +408,8 @@ export type CompteDeResultat = {
   frais: LigneFrais[]
   /** La part des dépenses qui vient de montants déclarés (pas vus dans les relevés). */
   totalDeclare: number
+  /** Chalet : les frais Airbnb reconstitués d'après son rapport, et la période qu'il couvre. */
+  airbnb: ReturnType<typeof fraisAirbnb>
 }
 
 /** Un frais du bien : ses paiements trouvés dans les relevés, sinon son montant déclaré, sinon rien. */
@@ -602,10 +628,18 @@ export function compteDeResultat(t: BD, bienId: string, aujourdhui?: string): Co
   const revs = ops.filter((o) => estRevenu(o.nature))
   const deps = ops.filter((o) => estDepense(o.nature) || o.nature === 'remboursement')
   const revenusL = regrouper(revs, 1, 1, false)
-  const depensesL = [
+  const depensesL: CompteDeResultat['depenses'] = [
     ...regrouper(deps, -1, part, true).map((x) => ({ ...x, origine: 'releves' as const })),
     ...frais.lignes.filter((f) => f.cents !== 0).map((f) => ({ cle: `frais-${f.id}`, nom: f.nom, categorie: null, cents: f.cents, n: f.n, origine: f.origine })),
   ].sort((a, c) => c.cents - a.cents)
+  // Airbnb verse net de ses frais : avec son rapport, ses frais reviennent aux revenus (bruts) et deviennent une dépense.
+  const airbnb = bienId === 'chalet' ? fraisAirbnb(t, p.de, p.a) : null
+  if (airbnb && airbnb.fraisCents > 0) {
+    revenusL.push({ cle: 'airbnb-frais', nom: 'Frais Airbnb retenus avant le versement', categorie: null, cents: airbnb.fraisCents, n: airbnb.n })
+    revenusL.sort((a, c) => c.cents - a.cents)
+    depensesL.push({ cle: 'airbnb-frais', nom: 'Frais de service Airbnb', categorie: null, cents: airbnb.fraisCents, n: airbnb.n, origine: 'rapport' })
+    depensesL.sort((a, c) => c.cents - a.cents)
+  }
   const totalDeclare = frais.lignes.filter((f) => f.origine === 'declare').reduce((x, f) => x + f.cents, 0)
   const totalRevenus = revenusL.reduce((x, r) => x + r.cents, 0)
   const totalDepenses = depensesL.reduce((x, r) => x + r.cents, 0)
@@ -630,6 +664,7 @@ export function compteDeResultat(t: BD, bienId: string, aujourdhui?: string): Co
     proRataApplique: part < 1,
     frais: frais.lignes,
     totalDeclare,
+    airbnb,
   }
 }
 

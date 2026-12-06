@@ -3,7 +3,7 @@ import { Retour, Tete, Vide } from '@/components/ui'
 import { Barres, Jauge, moisLong, Section } from '@/components/analyse'
 import { budgets } from '@/lib/analyses'
 import { dateCourte, montant } from '@/lib/format'
-import { budgetAction } from '../actions'
+import { budgetAction, budgetsProposesAction } from '../actions'
 
 export const dynamic = 'force-dynamic'
 
@@ -81,6 +81,35 @@ export default async function Budget({ searchParams }: { searchParams: Promise<{
           ))}
         </div>
       </Section>
+      {b.propositions.length > 0 && (
+        <details className="b-card" id="proposer" style={{ marginTop: 16 }}>
+          <summary className="titre-section" style={{ cursor: 'pointer' }}>Proposer des budgets ({b.propositions.length})</summary>
+          <p className="note b-muted">Pour chaque catégorie sans budget : votre médiane, au mois, si elle revient presque chaque mois ; sinon ce qu’elle a coûté sur 12 mois. Cochez, changez un montant au besoin, puis enregistrez. Rien n’est enregistré sans votre clic.</p>
+          <form action={budgetsProposesAction}>
+            <div className="b-table">
+              <table>
+                <thead><tr><th /><th>Catégorie</th><th className="n">Montant ($)</th><th>Période</th></tr></thead>
+                <tbody>
+                  {b.propositions.map((x) => (
+                    <tr key={x.categorieId}>
+                      <td><input type="checkbox" name="cat" value={x.categorieId} aria-label={`Budget pour ${x.nom}`} /></td>
+                      <td style={{ whiteSpace: 'normal' }}>{x.nom}<span className="note b-muted" style={{ display: 'block' }}>d’après {x.base}</span></td>
+                      <td className="n"><input className="inp" name={`montant-${x.categorieId}`} inputMode="decimal" defaultValue={String(x.montant / 100)} style={{ width: 90, textAlign: 'right' }} aria-label={`Montant pour ${x.nom}`} /></td>
+                      <td>
+                        <select className="inp" name={`periode-${x.categorieId}`} defaultValue={x.periode} aria-label={`Période pour ${x.nom}`}>
+                          <option value="mois">par mois</option>
+                          <option value="an">sur 12 mois</option>
+                        </select>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <button className="b-btn b-btn--pri" type="submit" style={{ marginTop: 12 }}>Enregistrer les budgets cochés</button>
+          </form>
+        </details>
+      )}
     </>
   )
 }

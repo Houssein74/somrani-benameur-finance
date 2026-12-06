@@ -1,0 +1,13 @@
+/* « À faire une fois » : une carte par étape, l'état en mot et en icône. */
+.b-afaire{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px 14px;align-items:start;padding:16px}
+.b-afaire-etat{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--ink-muted);white-space:nowrap;padding-top:2px}
+.b-afaire-etat svg{width:16px;height:16px}
+.b-afaire[data-fait] .b-afaire-etat{color:var(--good)}
+.b-afaire-corps{display:grid;gap:4px;min-width:0}
+.b-afaire .b-btn{align-self:center;white-space:nowrap}
+.b-afaire-faites{margin-top:24px}
+.b-afaire-faites summary{cursor:pointer;margin-bottom:12px}
+@media (max-width:560px){
+  .b-afaire{grid-template-columns:minmax(0,1fr)}
+  .b-afaire .b-btn{justify-self:start}
+}

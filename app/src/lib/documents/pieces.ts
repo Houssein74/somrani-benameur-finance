@@ -256,15 +256,20 @@ export async function apresLecture(bd: BD, id: string, octets: Uint8Array, o: Op
   }
 }
 
-/** Relit, à la demande, les documents gardés qui n'ont pas encore donné leur pièce (ou leurs positions). */
-export async function relirePieces(bd: BD, quoi: 'pieces' | 'positions', o: OptionsPiece = {}): Promise<{ lus: number; restants: number; message: string | null }> {
+/** Les documents gardés qui n'ont pas encore donné leur pièce (ou leurs positions). */
+export function gardesALire(bd: BD, quoi: 'pieces' | 'positions') {
   const docs = bd
     .select()
     .from(s.document)
     .where(and(eq(s.document.lecteur, 'claude'), quoi === 'positions' ? eq(s.document.typeDocument, 'placement') : eq(s.document.statut, 'reference')))
     .all()
   const faits = new Set(bd.select().from(s.lecturePiece).where(inArray(s.lecturePiece.statut, ['lue', 'rien'])).all().map((x) => x.documentId))
-  const aLire = docs.filter((x) => !faits.has(x.id) && (quoi === 'positions' || x.typeDocument === 'reference'))
+  return docs.filter((x) => !faits.has(x.id) && (quoi === 'positions' || x.typeDocument === 'reference'))
+}
+
+/** Relit, à la demande, les documents gardés qui n'ont pas encore donné leur pièce (ou leurs positions). */
+export async function relirePieces(bd: BD, quoi: 'pieces' | 'positions', o: OptionsPiece = {}): Promise<{ lus: number; restants: number; message: string | null }> {
+  const aLire = gardesALire(bd, quoi)
   let lus = 0
   let message: string | null = null
   for (const d of aLire) {

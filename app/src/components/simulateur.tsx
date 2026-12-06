@@ -3,7 +3,7 @@
 // Les leviers sont groupés par thème ; un scénario se compare à un autre (courbe pointillée et tableau côte à côte).
 import { useMemo, useState, type ReactNode } from 'react'
 import { calendrier, lancer, pourMoteur, type Base, type Params, type Resultat } from '@/lib/simulateur/moteur'
-import { Courbes } from '@/components/graphes'
+import { Projection } from '@/components/projection'
 
 import type { Leviers, Scenario } from '@/lib/simulateur/scenarios'
 
@@ -223,8 +223,6 @@ export function Simulateur({ base, scenarios, initial, enregistrer }: { base: Ba
   const b = useMemo(() => lancer(base, ref.p), [base, ref])
   const gs = useMemo(() => groupes(base, initial), [base, initial])
   const { S, k } = a
-  const ans = [S.cal.anDebut - 1, ...S.years.map((y) => y.an)]
-  const serie = (x: Resultat, f: (y: Resultat['years'][number]) => number, f0: number) => [f0, ...x.years.map(f)]
   const avertissements = [
     p.rend > 7 && `Un rendement de ${pct(p.rend)} par an pendant des décennies est optimiste ; 5 % est une hypothèse prudente pour un portefeuille diversifié.`,
     p.frv > 7 && `Retirer ${pct(p.frv)} par an : le retrait maximal d’un FRV tourne autour de 6 à 7 % par an entre 60 et 65 ans (il dépend de l’âge et d’un taux publié chaque année). Au-delà, la projection est trop optimiste.`,
@@ -264,22 +262,7 @@ export function Simulateur({ base, scenarios, initial, enregistrer }: { base: Ba
             <Kpi titre={`Retraite, ${k.anRetraite} : revenus nets par mois`} valeur={M(k.revRetraite)} note={`contre ${M(k.depRetraite)} à payer : ${M(k.depVieRetraite)} de dépenses de vie (${p.retDep} % d’aujourd’hui) et ${M(k.depRetraite - k.depVieRetraite)} de dettes${k.revRetraite < k.depRetraite ? ` ; il manque ${M(k.depRetraite - k.revRetraite)}, pris dans les placements, puis la marge` : ''}`} ton={k.revRetraite >= k.depRetraite ? 'bon' : 'mauvais'} />
             {p.achatMontant > 0 && <Kpi titre={p.achatAn ? `Achat en ${p.achatAn}` : `Achat de ${K(p.achatMontant)} comptant`} valeur={p.achatAn ? (S.achat && S.achat.emprunt > 1 ? `emprunt ${K(S.achat.emprunt)}` : 'comptant') : k.cash ? `possible dès ${k.cash}` : 'pas avant la fin'} note="en dollars d’aujourd’hui" />}
           </div>
-          <section className="b-card" style={{ marginBottom: 16 }}>
-            <h2 className="titre-section">Dette totale : ce scénario contre « {ref.nom} »</h2>
-            <Courbes
-              etiquettes={ans.map(String)}
-              series={[
-                { nom: 'Ce scénario', couleur: 'var(--data)', valeurs: serie(S, (y) => y.totalDettes * 100, S.init.totalDettes * 100) },
-                { nom: ref.nom, couleur: 'var(--data-ref)', valeurs: serie(b.S, (y) => y.totalDettes * 100, b.S.init.totalDettes * 100), pointille: true },
-              ]}
-              libelle="Dette totale chaque année"
-            />
-            {S.vente && (
-              <p className="note b-muted">
-                Vente du chalet en juillet {S.vente.an} : prix {K(S.vente.prix)}, frais {K(S.vente.frais)}, hypothèque remboursée {K(S.vente.hyp)}, pénalité {K(S.vente.penal)}, impôt sur le gain {K(S.vente.impot)}. Reste {K(S.vente.net)}, {p.venteDest === 'dettes' ? 'envoyé sur les dettes' : 'placé'}.
-              </p>
-            )}
-          </section>
+          <Projection base={base} p={p} S={S} refS={b.S} refNom={ref.nom} />
           <section className="b-card" style={{ marginBottom: 16 }}>
             <h2 className="titre-section">Côte à côte</h2>
             <label className="note">
@@ -300,18 +283,6 @@ export function Simulateur({ base, scenarios, initial, enregistrer }: { base: Ba
                 </tbody>
               </table>
             </div>
-          </section>
-          <section className="b-card" style={{ marginBottom: 16 }}>
-            <h2 className="titre-section">Valeur nette et avoirs</h2>
-            <Courbes
-              etiquettes={ans.map(String)}
-              series={[
-                { nom: 'Valeur nette', couleur: 'var(--data)', valeurs: serie(S, (y) => y.valeurNette * 100, S.init.valeurNette * 100) },
-                { nom: 'Placements', couleur: 'var(--good)', valeurs: serie(S, (y) => (y.enreg + y.libres) * 100, (S.init.enreg + S.init.libres) * 100) },
-                { nom: 'Dettes', couleur: 'var(--problem)', valeurs: serie(S, (y) => y.totalDettes * 100, S.init.totalDettes * 100) },
-              ]}
-              libelle="Valeur nette, placements et dettes chaque année"
-            />
           </section>
           {enregistrer && (
             <form action={enregistrer} className="b-form-ligne b-card" style={{ marginBottom: 16 }}>
