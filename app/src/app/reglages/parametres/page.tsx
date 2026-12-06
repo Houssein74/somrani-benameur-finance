@@ -4,6 +4,7 @@ import { dateCourte } from '@/lib/format'
 import { aRevoir, parametresAnnuels } from '@/lib/parametres-annuels'
 import { Message } from '../Message'
 import { parametreAction } from './actions'
+import { ChampJour } from '../mise-en-route/champs'
 
 export const dynamic = 'force-dynamic'
 
@@ -25,8 +26,8 @@ export default async function Parametres({ searchParams }: { searchParams: Promi
             <div className="b-form-ligne">
               <label className="note">Valeur ({p.unite})<input className="inp" name="valeur" inputMode="decimal" defaultValue={String(p.valeur)} required style={{ width: 120 }} /></label>
               <label className="note">Année<input className="inp" name="an" inputMode="numeric" defaultValue={String(p.an)} required style={{ width: 80 }} /></label>
-              <label className="note">Vérifié le<input className="inp" type="date" name="verifieLe" defaultValue={p.verifieLe} required /></label>
-              <label className="note" style={{ flex: 1, minWidth: 200 }}>Source<input className="inp" name="source" defaultValue={p.source} /></label>
+              <div className="note mer-verifie">Vérifié le<ChampJour name="verifieLe" defaultValue={p.verifieLe} libelle={`Vérification de « ${p.libelle} »`} debut={new Date().getFullYear() - 10} fin={new Date().getFullYear()} /></div>
+              <label className="note" style={{ flex: 1, minWidth: 'min(200px, 100%)' }}>Source<input className="inp" name="source" defaultValue={p.source} /></label>
               <button className="b-btn" type="submit">Enregistrer</button>
             </div>
             <span className="note b-muted">Vérifié le {dateCourte(p.verifieLe)}.</span>

@@ -4,12 +4,13 @@
 // Rien n'est enregistré avant votre clic, et chaque écriture passe par le journal (donc annulable).
 import type { BD } from './db'
 import type { Qui } from './journal'
-import { lireHypotheses, ecrireHypotheses, ROLES, type Hypotheses, type Role } from './simulateur/base'
+import { lireHypotheses, ecrireHypotheses, ROLES, sourcesRevenus, type Hypotheses, type Role } from './simulateur/base'
+import { differences, libelleRole } from './mise-en-route'
 import { appliquerDettes, comptesVises, verifierDettes, verifierHypotheses, type ConditionsDette } from './simulateur/hypotheses-io'
 import { appliquerMesures, lireMesures, rapprocherMesures, type LienMesures } from './mesures'
 import { ajouterRappel, rappelsOuverts, valider, type RappelSaisi } from './rappels/rappels'
 
-type Partiel = Partial<Omit<Hypotheses, 'h' | 'd' | 'rentes'>> & { h?: Partial<Hypotheses['h']>; d?: Partial<Hypotheses['d']>; rentes?: Partial<Hypotheses['rentes']> }
+type Partiel = Partial<Omit<Hypotheses, 'h' | 'd' | 'rentes' | 'regimes' | 'fiscal' | 'horizon'>> & { h?: Partial<Hypotheses['h']>; d?: Partial<Hypotheses['d']>; rentes?: Partial<Hypotheses['rentes']>; regimes?: Partial<Hypotheses['regimes']>; fiscal?: Partial<Hypotheses['fiscal']>; horizon?: Partial<Hypotheses['horizon']> }
 
 export type LienPreRemplir = {
   hypotheses: Partiel | null
@@ -52,27 +53,26 @@ export function fusionner(avant: Hypotheses, p: Partiel | null): Hypotheses {
     h: { ...avant.h, ...p.h },
     d: { ...avant.d, ...p.d },
     rentes: { ...avant.rentes, ...p.rentes },
+    regimes: { ...avant.regimes, ...p.regimes },
+    fiscal: { ...avant.fiscal, ...p.fiscal },
+    horizon: { ...avant.horizon, ...p.horizon },
     roles: { ...avant.roles, ...p.roles },
     rolesDettes: { ...avant.rolesDettes, ...p.rolesDettes },
   })
 }
 
-/** Ce que le lien changerait, pour l'aperçu. */
+/** Ce que le lien changerait, pour l'aperçu : des libellés en clair et des valeurs mises en forme, jamais de nom interne. */
 export function apercu(bd: BD, l: LienPreRemplir) {
   const avant = lireHypotheses(bd)
   const apres = fusionner(avant, l.hypotheses)
   const champs: { nom: string; avant: string; apres: string }[] = []
-  const voir = (nom: string, a: unknown, b: unknown) => {
-    const x = JSON.stringify(a ?? null)
-    const y = JSON.stringify(b ?? null)
-    if (x !== y) champs.push({ nom, avant: a == null || a === '' ? '—' : typeof a === 'object' ? x : String(a), apres: typeof b === 'object' ? y : String(b) })
-  }
   if (l.hypotheses) {
-    for (const k of Object.keys(l.hypotheses.h ?? {})) voir(`${apres.h.nom} : ${k}`, (avant.h as Record<string, unknown>)[k], (apres.h as Record<string, unknown>)[k])
-    for (const k of Object.keys(l.hypotheses.d ?? {})) voir(`${apres.d.nom} : ${k}`, (avant.d as Record<string, unknown>)[k], (apres.d as Record<string, unknown>)[k])
-    for (const k of Object.keys(l.hypotheses.rentes ?? {})) voir(`Rentes : ${k}`, (avant.rentes as Record<string, unknown>)[k], (apres.rentes as Record<string, unknown>)[k])
-    for (const [k, r] of Object.entries(l.hypotheses.roles ?? {})) voir(`Rôle de « ${k} »`, avant.roles[k] ? ROLES[avant.roles[k]] : null, ROLES[r as Role])
-    for (const k of Object.keys(l.hypotheses).filter((x) => !['h', 'd', 'rentes', 'roles', 'rolesDettes'].includes(x))) voir(k, (avant as Record<string, unknown>)[k], (apres as Record<string, unknown>)[k])
+    champs.push(...differences(avant, apres, ['roles']))
+    const noms = new Map(sourcesRevenus(bd, apres).map((x) => [x.cle, x.nom]))
+    for (const [k, r] of Object.entries(l.hypotheses.roles ?? {})) {
+      if (avant.roles[k] === r) continue
+      champs.push({ nom: `À qui va « ${noms.get(k) ?? k} »`, avant: avant.roles[k] ? libelleRole(avant.roles[k], avant) : '—', apres: libelleRole(r as Role, apres) })
+    }
   }
   const ouverts = rappelsOuverts(bd)
   return {

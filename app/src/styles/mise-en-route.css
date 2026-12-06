@@ -1,1 +1,64 @@
 /* Revue Fable : feuille du chantier (mise-en-route). Jetons de tokens.css uniquement. */
+
+/* La liste des six étapes */
+.mer-liste{list-style:none;margin:0;padding:0;display:grid;gap:var(--s-3)}
+.mer-etape{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px 14px;align-items:start;padding:16px}
+.mer-etat{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--ink-muted);white-space:nowrap;padding-top:2px}
+.mer-etat svg{width:16px;height:16px}
+.mer-etape[data-fait] .mer-etat{color:var(--good)}
+.mer-corps{display:grid;gap:4px;min-width:0}
+.mer-etape .b-btn{align-self:center;white-space:nowrap}
+.mer-manque{color:var(--watch)}
+
+/* Une étape */
+.mer-pas{margin:0 0 var(--s-2)}
+.mer-form{gap:var(--s-4)}
+.mer-bloc{display:grid;gap:var(--s-3);padding:16px;min-width:0}
+.mer-duo{align-items:start}
+.mer-manques{border-left:3px solid var(--watch);display:grid;gap:var(--s-2);padding:12px 16px}
+.mer-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.mer-tete-source{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;justify-content:space-between;min-width:0}
+.mer-tete-source .titre-carte{overflow-wrap:anywhere}
+.mer-trouves{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:var(--s-3)}
+.mer-trouve{display:grid;gap:2px;min-width:0}
+.mer-trouve-valeur{font:600 17px/24px var(--font-sans);font-variant-numeric:tabular-nums}
+.mer-saisie{display:flex;align-items:center;gap:8px;width:100%}
+.mer-saisie .inp{flex:1;min-width:0}
+.mer-unite{font:400 14px/20px var(--font-sans);color:var(--ink-muted);white-space:nowrap}
+.mer-regles>summary{cursor:pointer;font:500 14px/20px var(--font-sans);color:var(--ink);padding:4px 0}
+.mer-regles[open]>summary{margin-bottom:var(--s-2)}
+details.b-card.mer-regles{padding:16px}
+
+/* Lignes à ajouter ou retirer */
+.mer-lignes{display:grid;gap:var(--s-3)}
+.mer-ligne{display:flex;flex-wrap:wrap;gap:var(--s-3);align-items:end;margin:0;padding:12px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface-sunk);min-width:0}
+.mer-ligne-titre{font:500 12px/16px var(--font-sans);color:var(--ink-muted);padding:0 4px}
+.mer-cellule{flex:1 1 160px;min-width:0}
+.mer-retirer{min-height:44px}
+
+/* Le terme d'une dette */
+.mer-terme{display:grid;gap:8px;margin:0;padding:0;border:0;min-width:0}
+.mer-radio{display:flex;gap:8px;align-items:center;min-height:36px;font:400 15px/20px var(--font-sans)}
+
+/* Ce que la projection suppose */
+.mer-suppose{margin-bottom:16px;min-width:0}
+.mer-suppose-tete{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.mer-suppose-tete .titre-section{margin:0}
+.mer-dl{margin:var(--s-3) 0 0;display:grid}
+.mer-dl-ligne{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:4px 16px;padding:10px 0;border-top:1px solid var(--line)}
+.mer-dl-ligne dt{font:400 14px/20px var(--font-sans);color:var(--ink);overflow-wrap:anywhere}
+.mer-dl-ligne dd{margin:0;display:grid;gap:2px;min-width:0}
+.mer-valeur{font:600 14px/20px var(--font-sans);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.mer-dl-ligne[data-confirmer] .mer-valeur{color:var(--watch)}
+.mer-import{border-left:3px solid var(--watch);margin-bottom:16px;padding:16px}
+.mer-diff{margin:0 0 12px;padding-left:20px;display:grid;gap:4px;overflow-wrap:anywhere}
+
+/* Paramètres annuels : la date de vérification en trois listes */
+.mer-verifie{display:grid;gap:4px}
+
+@media (max-width:560px){
+  .mer-etape{grid-template-columns:minmax(0,1fr)}
+  .mer-etape .b-btn{justify-self:start}
+  .mer-duo{grid-template-columns:minmax(0,1fr)}
+  .mer-dl-ligne{grid-template-columns:minmax(0,1fr)}
+}
