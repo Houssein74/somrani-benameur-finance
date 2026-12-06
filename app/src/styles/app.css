@@ -155,3 +155,10 @@ table.t td.n,table.t th.n{text-align:right;font-variant-numeric:tabular-nums;whi
 @media (min-width:960px){.b-voisins{display:none}}
 .msg-probleme{display:flex;gap:6px;align-items:flex-start;margin-bottom:0;color:var(--problem)}
 .msg-probleme svg{width:16px;height:16px;flex:none;margin-top:1px}
+/* Réponse du jour dans un sommaire (option A) : le chiffre, son étiquette, une icône si elle demande attention. */
+.reponse-jour{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.reponse-jour>svg{width:16px;height:16px;flex:none}
+.reponse-jour.is-attention{color:var(--problem)}
+.reponse-jour .b-tag{color:var(--ink-muted)}
+.reponse-jour .b-tag--provisoire{color:var(--watch)}
+.b-head-sur{margin:0 0 4px}

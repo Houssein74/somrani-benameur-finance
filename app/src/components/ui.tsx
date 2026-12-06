@@ -22,11 +22,13 @@ export function Etiquette({ type }: { type: keyof typeof TAGS }) {
   )
 }
 
-export function Tete({ titre, chiffre, contexte, enHaut }: { titre: ReactNode; chiffre?: ReactNode; contexte?: ReactNode; enHaut?: ReactNode }) {
+/** L'en-tête d'un écran : la conclusion en titre ; `sur` rappelle la question à laquelle elle répond. */
+export function Tete({ titre, chiffre, contexte, enHaut, sur }: { titre: ReactNode; chiffre?: ReactNode; contexte?: ReactNode; enHaut?: ReactNode; sur?: ReactNode }) {
   return (
     <>
       {enHaut}
       <header className="b-head" style={{ paddingTop: 6 }}>
+        {sur && <p className="note b-muted b-head-sur">{sur}</p>}
         <h1 className="titre-ecran">{titre}</h1>
         {chiffre && <div className="b-fig">{chiffre}</div>}
         {contexte && <p className="b-ctx note">{contexte}</p>}
@@ -71,5 +73,17 @@ export function Vide({ titre, texte, action, icone = 'vide' }: { titre: string; 
       <p className="corps b-muted">{texte}</p>
       {action}
     </div>
+  )
+}
+
+/** La réponse du jour d'une ligne de sommaire (option A) : courte, avec son étiquette et, s'il le faut, une icône d'alerte. */
+export function ReponseDuJour({ r }: { r: { courte: string; etiquette?: 'provisoire' | 'estime'; attention?: boolean } | null | undefined }) {
+  if (!r) return null
+  return (
+    <span className={`reponse-jour${r.attention ? ' is-attention' : ''}`}>
+      {r.attention && <Icone nom="alerte" titre="à regarder" />}
+      <span className="b-num">{r.courte}</span>
+      {r.etiquette && <Etiquette type={r.etiquette} />}
+    </span>
   )
 }

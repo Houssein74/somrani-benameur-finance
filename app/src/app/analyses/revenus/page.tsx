@@ -4,6 +4,8 @@ import { BarresParMois } from '@/components/graphes'
 import { Barres, Kpi, Kpis, periodeTexte, Section } from '@/components/analyse'
 import { revenus, type Attendu } from '@/lib/analyses'
 import { dateCourte, montant } from '@/lib/format'
+import { reponseRevenus } from '@/lib/reponses'
+import { bd } from '@/lib/db'
 
 export const dynamic = 'force-dynamic'
 
@@ -28,7 +30,8 @@ export default function Revenus() {
     <>
       <Retour href="/analyses" libelle="Analyses" />
       <Tete
-        titre="D’où vient l’argent, et est-il arrivé ?"
+        sur="D’où vient l’argent, et est-il arrivé ?"
+        titre={reponseRevenus(bd())?.titre ?? 'D’où vient l’argent, et est-il arrivé ?'}
         chiffre={<span className="chiffre b-num">{montant(r.total)}</span>}
         contexte={`${periodeTexte(r.periode)} · nets, tels que déposés.`}
       />

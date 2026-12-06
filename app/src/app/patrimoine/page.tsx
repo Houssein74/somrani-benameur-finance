@@ -1,4 +1,8 @@
-import { Ligne, Tete } from '@/components/ui'
+import { Ligne, ReponseDuJour, Tete } from '@/components/ui'
+import { bd } from '@/lib/db'
+import { reponsesPatrimoine, reponseValeurNette } from '@/lib/reponses'
+
+export const dynamic = 'force-dynamic'
 
 export const QUESTIONS_PATRIMOINE: [string, string, string | null][] = [
   ['Simulateur', 'Serons-nous sans dette à la retraite ?', '/patrimoine/simulateur'],
@@ -13,12 +17,15 @@ export const QUESTIONS_PATRIMOINE: [string, string, string | null][] = [
 ]
 
 export default function Patrimoine() {
+  const t = bd()
+  const rep = reponsesPatrimoine(t)
+  const titre = reponseValeurNette(t)?.titre ?? 'Neuf questions sur ce que vous possédez et devez'
   return (
     <>
       <div className="topline"><span className="note">Patrimoine</span></div>
-      <Tete titre="Neuf questions sur ce que vous possédez et devez" contexte="Valeur nette et dettes sont mesurées sur vos relevés ; le simulateur et ses questions projettent sur le même moteur." />
+      <Tete titre={titre} contexte="Neuf questions. Valeur nette et dettes sont mesurées sur vos relevés ; le simulateur et ses questions projettent sur le même moteur." />
       <div className="stack">
-        {QUESTIONS_PATRIMOINE.map(([ecran, q, href]) => <Ligne key={ecran} sur={ecran} titre={q} href={href ?? undefined} note={href ? undefined : 'À venir'} desactivee={!href} />)}
+        {QUESTIONS_PATRIMOINE.map(([ecran, q, href]) => <Ligne key={ecran} sur={ecran} titre={q} href={href ?? undefined} reponse={href ? <ReponseDuJour r={rep[href]} /> : undefined} note={href ? undefined : 'À venir'} desactivee={!href} />)}
       </div>
     </>
   )

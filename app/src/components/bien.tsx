@@ -9,6 +9,7 @@ import { dateCourte, montant } from '@/lib/format'
 import { fraisAction, fraisLotAction, objectifAction, paiementsAction } from '@/app/analyses/actions'
 import { lireLotFrais } from '@/lib/frais-lien'
 import type { LigneFrais, PaiementPropose } from '@/lib/analyses'
+import { reponseBien } from '@/lib/reponses'
 
 const SOURCE: Record<string, string> = { evaluation: 'évaluation', estimation: 'votre estimation', role_municipal: 'rôle municipal' }
 
@@ -31,7 +32,8 @@ export function EcranBien({ bienId, question, sp }: { bienId: string; question: 
     <>
       <Retour href="/analyses" libelle="Analyses" />
       <Tete
-        titre={question}
+        sur={question}
+        titre={(bienId === 'chalet' || bienId === 'duplex' ? reponseBien(bd(), bienId)?.titre : undefined) ?? question}
         chiffre={<span className="chiffre b-num">{montant(c.resultat, { signe: true })}</span>}
         contexte={`${periodeTexte(c.periode)} · résultat avant impôt${c.totalDeclare ? ` · dont ${montant(c.totalDeclare)} de frais que vous avez déclarés` : ''}${c.bien.valeur ? ` · valeur ${montant(c.bien.valeur.cents)} (${SOURCE[c.bien.valeur.source]}, ${dateCourte(c.bien.valeur.date)})` : ''}${part ? ` · logement loué : ${part} des frais communs` : ''}.`}
       />

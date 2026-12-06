@@ -4,6 +4,8 @@ import { Barres, Jauge, moisLong, Section } from '@/components/analyse'
 import { budgets } from '@/lib/analyses'
 import { dateCourte, montant } from '@/lib/format'
 import { budgetAction } from '../actions'
+import { reponseBudget } from '@/lib/reponses'
+import { bd } from '@/lib/db'
 
 export const dynamic = 'force-dynamic'
 
@@ -24,7 +26,7 @@ export default async function Budget({ searchParams }: { searchParams: Promise<{
   return (
     <>
       <Retour href="/analyses" libelle="Analyses" />
-      <Tete titre="Tenons-nous nos budgets ?" contexte={`${moisLong(b.periode.fin)} est le dernier mois clos. Budgets au mois (épicerie) et enveloppes sur 12 mois glissants (voyages, magasinage), côte à côte.`} />
+      <Tete sur="Tenons-nous nos budgets ?" titre={reponseBudget(bd())?.titre ?? 'Tenons-nous nos budgets ?'} contexte={`${moisLong(b.periode.fin)} est le dernier mois clos. Budgets au mois (épicerie) et enveloppes sur 12 mois glissants (voyages, magasinage), côte à côte.`} />
       {sp.ok && <p className="ok-msg" role="status">{sp.ok}</p>}
       {sp.erreur && <p className="err-msg" role="alert">{sp.erreur}</p>}
       <div className="cote" style={{ marginBottom: 16 }}>
