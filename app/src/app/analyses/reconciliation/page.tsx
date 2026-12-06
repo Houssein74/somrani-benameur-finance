@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { Retour, Tete, Vide } from '@/components/ui'
+import { Icone, Retour, Tete, Vide } from '@/components/ui'
 import { periodeTexte, Rangees, Section } from '@/components/analyse'
 import { reconciliation } from '@/lib/analyses'
 import { NOM_TYPE } from '@/lib/ensemble'
@@ -80,7 +80,8 @@ export default function Reconciliation() {
             libelleTotal="Écart inexpliqué"
           />
           {pctVn > SEUIL ? (
-            <p className="note" style={{ marginBottom: 0, color: 'var(--problem)' }}>
+            <p className="note msg-probleme">
+              <Icone nom="alerte" />
               Au-delà de 0,5 % : causes probables, dans l’ordre : un relevé manquant, un virement vers un prêt ou un placement pas encore classé, un mouvement <Link href="/classer">à classer</Link>, une évaluation non saisie.
             </p>
           ) : (

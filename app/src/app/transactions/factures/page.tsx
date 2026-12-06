@@ -298,7 +298,7 @@ export default async function Factures({ searchParams }: { searchParams: Promise
                       ))}
                     </div>
                     <div className="doc-leg">
-                      <span><i style={{ background: 'var(--line-strong,#b9bec4)' }} />l’an passé (ou moyenne)</span>
+                      <span><i style={{ background: 'var(--data-ref)' }} />l’an passé (ou moyenne)</span>
                       <span><i style={{ background: 'var(--data)' }} />cette période</span>
                       <span><i style={{ background: 'var(--problem)' }} />+20 % ou plus</span>
                     </div>

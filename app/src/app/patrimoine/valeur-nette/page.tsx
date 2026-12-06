@@ -49,7 +49,7 @@ export default function ValeurNette() {
           <p className="note" style={{ marginBottom: 0 }}><Link href="/reglages/comptes">Mettre à jour une évaluation</Link> (Réglages › Comptes › Biens)</p>
         </Section>
         <Section titre="Historique" sous="Reconstituée à la fin de chaque mois à partir des soldes des relevés, ajustés des opérations entre deux relevés ; l’immobilier à la dernière valeur connue à cette date.">
-          <Courbe points={h.points.map((p) => ({ date: p.date, cents: p.nette }))} libelle="Valeur nette à la fin de chaque mois" couleur="var(--good)" />
+          <Courbe points={h.points.map((p) => ({ date: p.date, cents: p.nette }))} libelle="Valeur nette à la fin de chaque mois" />
           {h.reconstitue && <p className="note b-muted" style={{ marginBottom: 0 }}>Certains comptes n’ont pas de relevé au début de la période : leur premier solde connu est reporté en arrière, sans rendement.</p>}
         </Section>
       </div>

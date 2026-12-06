@@ -1,6 +1,7 @@
 // La vue d'ensemble en tuiles : chaque bloc résume un écran et y mène (spec, Vue d'ensemble).
 import Link from 'next/link'
 import type { ReactNode } from 'react'
+import { Icone } from './ui'
 import { bd } from '@/lib/db'
 import { montant } from '@/lib/format'
 import { budgets, compteDeResultat, dettes, historiqueValeurNette, objectifBien, revenusAttendus } from '@/lib/analyses'
@@ -53,7 +54,7 @@ export function Tuiles({ e }: { e: Ensemble }) {
       </Tuile>
       {bu && bu.lignes.length > 0 && (
         <Tuile href="/analyses/budget" titre="Budgets">
-          {bu.lignes.slice(0, 3).map((l) => <R key={l.categorieId} g={l.nom} d={<span style={{ color: l.depense > l.montant ? 'var(--problem)' : undefined }}>{Math.round((l.depense / Math.max(1, l.montant)) * 100)} %</span>} />)}
+          {bu.lignes.slice(0, 3).map((l) => <R key={l.categorieId} g={l.nom} d={<span className={l.depense > l.montant ? 'b-status is-problem' : undefined}>{l.depense > l.montant && <Icone nom="alerte" titre="dépassé" />}{Math.round((l.depense / Math.max(1, l.montant)) * 100)} %</span>} />)}
           <span className="note b-muted">du budget ({bu.lignes[0].libelle})</span>
         </Tuile>
       )}

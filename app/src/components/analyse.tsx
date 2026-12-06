@@ -2,6 +2,7 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { montant } from '@/lib/format'
+import { Icone } from './ui'
 
 const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre']
 export const moisLong = (m: string) => `${MOIS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`
@@ -15,7 +16,11 @@ export function Kpi({ titre, valeur, note, ton }: { titre: string; valeur: React
   return (
     <div className="b-card kpi">
       <span className="note b-muted">{titre}</span>
-      <b className="b-num" style={ton ? { color: ton === 'bon' ? 'var(--good)' : 'var(--problem)' } : undefined}>{valeur}</b>
+      {/* Système de design : la couleur de sens vient toujours avec un signe ou une icône. */}
+      <b className={`b-num${ton ? (ton === 'bon' ? ' kpi-bon' : ' kpi-mauvais') : ''}`}>
+        {ton === 'mauvais' && <Icone nom="alerte" titre="à surveiller" />}
+        {valeur}
+      </b>
       {note && <span className="note b-muted">{note}</span>}
     </div>
   )
@@ -84,9 +89,15 @@ export function Jauge({ nom, depense, budget, note, rythme, depasse: force }: { 
       <span className="g-val">
         {montant(depense)}
         {budget > 0 && <span className="note b-muted"> / {montant(budget)} · {Math.round((depense / budget) * 100)} %</span>}
+        {budget > 0 && (depasse || enAvance) && (
+          <span className="b-status is-problem jauge-mot">
+            <Icone nom="alerte" />
+            {depasse ? `dépassé de ${montant(Math.max(0, depense - budget))}` : 'en avance sur le mois'}
+          </span>
+        )}
       </span>
       <span className="g-track" aria-hidden>
-        <span className="g-bar" style={{ width: `${(depense / echelle) * 100}%`, background: depasse || enAvance ? 'var(--problem)' : 'var(--good)' }} />
+        <span className={`g-bar${depasse || enAvance ? ' is-problem' : ''}`} style={{ width: `${(depense / echelle) * 100}%`, background: depasse || enAvance ? undefined : 'var(--data)' }} />
         {budget > 0 && <span className="b-jauge-cible" style={{ left: `${(budget / echelle) * 100}%` }} />}
         {rythme != null && <span className="b-jauge-rythme" style={{ left: `${((budget * rythme) / echelle) * 100}%` }} />}
       </span>

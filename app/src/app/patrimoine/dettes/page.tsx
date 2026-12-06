@@ -60,7 +60,7 @@ export default function Dettes() {
       <div className="cote" style={{ marginBottom: 16 }}>
         {d.marges.map((m) => (
           <Section key={m.compteId} titre={m.parMois != null && m.parMois > 0 ? `${m.nom} : + ${montant(m.parMois)} de dette par mois` : m.nom} sous="Dette à la fin de chaque mois, mesurée aux soldes des relevés.">
-            <Courbe points={m.points.map((x) => ({ date: x.date, cents: x.cents == null ? null : -x.cents }))} libelle={`Dette de ${m.nom} à la fin de chaque mois`} couleur="var(--problem)" />
+            <Courbe points={m.points.map((x) => ({ date: x.date, cents: x.cents == null ? null : -x.cents }))} libelle={`Dette de ${m.nom} à la fin de chaque mois`} />
           </Section>
         ))}
         <Section titre="Recommandations à règles" sous="Seulement des règles écrites : un taux au-dessus de 8 % remboursable par une source sous 5 %, un renouvellement dans les 60 jours.">

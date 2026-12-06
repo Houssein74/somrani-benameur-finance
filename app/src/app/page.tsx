@@ -47,15 +47,31 @@ export default async function Aujourdhui({ searchParams }: { searchParams: Promi
       </>
     )
 
+  const presse = j.affiches.length > 0 && premier.c.genre === 'echeance' && premier.c.date && joursEntre(date, premier.c.date) <= 14 ? joursEntre(date, premier.c.date!) : null
   return (
-    <>
+    <div className="auj-page">
+      <div className="auj-tete">
       <Tete
         enHaut={enHaut}
-        titre={j.affiches.length ? (premier.c.genre === 'echeance' && premier.c.date && joursEntre(date, premier.c.date) <= 14 ? `Une chose presse : ${premier.c.titre.charAt(0).toLowerCase()}${premier.c.titre.slice(1)}` : `${j.affiches.length} élément${j.affiches.length > 1 ? 's' : ''} à regarder aujourd’hui`) : 'Rien à signaler aujourd’hui'}
+        chiffre={presse != null && presse >= 0 ? (
+          <>
+            <span className="chiffre b-num">{presse === 0 ? 'Aujourd’hui' : `${presse} jour${presse > 1 ? 's' : ''}`}</span>
+            {!!premier.c.effetAnCents && <span className="note b-muted">pour {montant(Math.abs(premier.c.effetAnCents))}</span>}
+          </>
+        ) : undefined}
+        titre={j.affiches.length ? (presse != null ? `Une chose presse : ${premier.c.titre.charAt(0).toLowerCase()}${premier.c.titre.slice(1)}` : `${j.affiches.length} élément${j.affiches.length > 1 ? 's' : ''} à regarder aujourd’hui`) : 'Rien à signaler aujourd’hui'}
         contexte={j.affiches.length ? `Du plus important au moins important. Chacun dit pourquoi il est là ; « C’est fait » le retire.` : 'Aucune échéance dans les 30 jours et rien d’inhabituel dans vos relevés.'}
       />
       <Message ok={sp.ok} erreur={sp.erreur} />
+      </div>
 
+      {/* Sur ordinateur, cette colonne passe à droite (écrans hi-fi) ; sur téléphone, elle reste sous le titre. */}
+      <aside className="auj-cote" aria-label="En un coup d’œil">
+
+      <div className="duo">
+        <Ligne href="/ensemble" titre="Vue d’ensemble" note="12 mois, dettes, avoirs, valeur nette" />
+        <Ligne href="/insights" titre="Insights" note={enJeu ? `${montant(enJeu)} par an en jeu` : 'Tout ce qui est en cours'} />
+      </div>
       {e && (
         <Kpis>
           <Kpi titre="Flux, 12 mois" valeur={montant(e.total.flux, { signe: true })} note="ce qui entre moins ce qui sort" ton={e.total.flux >= 0 ? 'bon' : 'mauvais'} />
@@ -65,20 +81,18 @@ export default async function Aujourdhui({ searchParams }: { searchParams: Promi
           )}
         </Kpis>
       )}
+      </aside>
 
-      <div className="duo">
-        <Ligne href="/ensemble" titre="Vue d’ensemble" note="12 mois, dettes, avoirs, valeur nette" />
-        <Ligne href="/insights" titre="Insights" note={enJeu ? `${montant(enJeu)} par an en jeu` : 'Tout ce qui est en cours'} />
-      </div>
+      <div className="auj-corps">
 
       {j.affiches.length ? (
-        <div className="auj-items" style={{ marginTop: 16 }}>
+        <div className="auj-items">
           {j.affiches.map((x, i) => (
             <Carte key={x.id} e={x} rang={i + 1} aujourdhui={date} retour="/" />
           ))}
         </div>
       ) : (
-        <p className="note b-muted" style={{ marginTop: 16 }}>Les détecteurs repassent chaque matin à 6 h, et à chaque visite de cet écran.</p>
+        <p className="note b-muted">Les détecteurs repassent chaque matin à 6 h, et à chaque visite de cet écran.</p>
       )}
 
       {(j.horsDesCinq.length > 0 || j.sousLeSeuil.length > 0) && (
@@ -103,6 +117,7 @@ export default async function Aujourdhui({ searchParams }: { searchParams: Promi
           </div>
         </>
       )}
-    </>
+      </div>
+    </div>
   )
 }

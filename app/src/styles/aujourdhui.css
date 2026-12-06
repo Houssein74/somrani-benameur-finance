@@ -23,3 +23,14 @@
 .auj-semaine ol{margin:6px 0 0;padding-left:22px}
 .auj-semaine li{margin:2px 0}
 @media (max-width:640px){.auj-table .cache-n{display:none}}
+/* Mise en page d'Aujourd'hui : une colonne sur téléphone, deux sur ordinateur (repères à droite). */
+.auj-page{display:grid;gap:0 var(--s-5);grid-template-areas:"tete" "cote" "corps"}
+.auj-tete{grid-area:tete}
+.auj-cote{grid-area:cote;display:grid;gap:var(--s-3);align-content:start;margin-bottom:var(--s-4)}
+.auj-cote .kpis{margin-bottom:0}
+.auj-corps{grid-area:corps;min-width:0}
+@media (min-width:1200px){
+ .auj-page{grid-template-columns:minmax(0,1fr) 320px;grid-template-areas:"tete cote" "corps cote"}
+ .auj-cote{position:sticky;top:var(--s-5);margin-top:var(--s-5)}
+ .auj-cote .kpis,.auj-cote .duo{grid-template-columns:1fr}
+}

@@ -102,12 +102,13 @@ ${details(`Classées autrement (${cmp.natures.length})`, table(['Date', 'Descrip
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rejeu des 12 mois</title>
 <style>
-:root { color-scheme: light dark; --fond: #f6f6f3; --surface: #fff; --encre: #1b1d1c; --encre-2: #5d625f; --ligne: #e3e4df; --ok: #1d7a46; --ko: #b3261e; --att: #8a5a00; --neutre: #5d625f; --accent: #2e6b5a; }
-@media (prefers-color-scheme: dark) { :root { --fond: #121413; --surface: #1b1e1c; --encre: #eceeec; --encre-2: #a5aba7; --ligne: #2d322f; --ok: #5cc98a; --ko: #ff8a80; --att: #f0b860; --neutre: #a5aba7; --accent: #7cc4ad; } }
+/* Couleurs du système de design Boussole (tokens.css), recopiées : ce fichier s'ouvre seul, hors de l'app. */
+:root { color-scheme: light dark; --fond: #f4f6f5; --surface: #ffffff; --encre: #0d1410; --encre-2: #55615a; --ligne: #dde4e0; --ok: #00786c; --ko: #c0283d; --att: #8a5a00; --neutre: #55615a; --accent: #0d1410; }
+@media (prefers-color-scheme: dark) { :root { --fond: #0b100d; --surface: #141b17; --encre: #e9f1ec; --encre-2: #a3b4aa; --ligne: #28342e; --ok: #2fbfa5; --ko: #ff8a9a; --att: #f2b84b; --neutre: #a3b4aa; --accent: #e9f1ec; } }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--fond); color: var(--encre); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+body { margin: 0; background: var(--fond); color: var(--encre); font: 14px/1.5 "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; }
 main { max-width: 1200px; margin: 0 auto; padding: 24px 16px 64px; }
-h1 { font-size: 24px; margin: 0 0 4px; } h2 { font-size: 17px; margin: 32px 0 8px; }
+h1, h2 { font-family: "Bricolage Grotesque", "IBM Plex Sans", system-ui, sans-serif; letter-spacing: -0.01em; } h1 { font-size: 24px; margin: 0 0 4px; } h2 { font-size: 17px; margin: 32px 0 8px; }
 p { margin: 0 0 10px; max-width: 80ch; } .muted { color: var(--encre-2); }
 .bandeau { border-radius: 12px; padding: 14px 16px; margin: 16px 0; font-weight: 600; background: var(--surface); border: 2px solid var(--ok); }
 .bandeau.ko { border-color: var(--ko); }

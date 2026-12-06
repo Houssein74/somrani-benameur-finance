@@ -35,7 +35,7 @@ export default function Tresorerie() {
         <Kpi titre="Dans 90 jours" valeur={du(fin.marge)} note={fin.marge < t.margeDepart ? `+${montant(t.margeDepart - fin.marge)} de dette` : `−${montant(fin.marge - t.margeDepart)} de dette`} ton={fin.marge < t.margeDepart ? 'mauvais' : 'bon'} />
       </Kpis>
       <Section titre="Dû sur la marge, semaine par semaine">
-        <Courbes etiquettes={t.semaines.map((w) => dateCourte(w.debut).replace(/ \d{4}$/, ''))} series={[{ nom: 'Dû sur la marge', couleur: 'var(--problem)', valeurs: t.semaines.map((w) => Math.max(0, -w.marge)) }]} libelle="Dû sur la marge prévu chaque semaine" />
+        <Courbes etiquettes={t.semaines.map((w) => dateCourte(w.debut).replace(/ \d{4}$/, ''))} series={[{ nom: 'Dû sur la marge', couleur: 'var(--data)', valeurs: t.semaines.map((w) => Math.max(0, -w.marge)) }]} libelle="Dû sur la marge prévu chaque semaine" />
       </Section>
       <Section titre="Ce qui est prévu" sous="Chaque ligne dit sa source. Les montants d’une série sont la médiane de ses trois derniers.">
         <div className="b-table">
