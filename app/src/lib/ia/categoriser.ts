@@ -51,7 +51,15 @@ export function appliquerMarchands(bd: BD, marchandId?: string): number {
     .from(s.operation)
     .innerJoin(s.marchand, eq(s.marchand.id, s.operation.marchandId))
     .innerJoin(s.categorie, eq(s.categorie.id, s.marchand.categorieDefaut))
-    .where(and(aClasser(), inArray(s.categorie.nature, ['depense', 'interets', 'capital']), marchandId ? eq(s.marchand.id, marchandId) : undefined))
+    .where(
+      and(
+        // Une opération sans nature (un dépôt que la lecture n'a pas su nommer, comme un remboursement d'assurance)
+        // prend la catégorie d'un marchand que vous avez classé vous-même ; jamais celle que Claude a devinée.
+        or(aClasser(), and(eq(s.operation.statut, 'actif'), isNull(s.operation.categorieId), isNull(s.operation.groupeTransfert), isNull(s.operation.nature), eq(s.marchand.classePar, 'vous'))),
+        inArray(s.categorie.nature, ['depense', 'interets', 'capital']),
+        marchandId ? eq(s.marchand.id, marchandId) : undefined,
+      ),
+    )
     .all()
   bd.transaction((tx) => {
     for (const o of ops) tx.update(s.operation).set({ categorieId: o.cat, nature: natureDe(o.cents, o.nature), regleId: REGLE_MARCHAND }).where(eq(s.operation.id, o.id)).run()

@@ -31,7 +31,7 @@ export function lirePreRemplir(v: string): LienPreRemplir {
   if (!brut || typeof brut !== 'object') throw new Error('Ce lien est illisible.')
   const hypotheses = brut.hypotheses && typeof brut.hypotheses === 'object' ? (brut.hypotheses as Partiel) : null
   if (hypotheses?.roles) for (const r of Object.values(hypotheses.roles)) if (!(r in ROLES)) throw new Error(`Rôle de revenu inconnu : ${r}`)
-  const mesures = brut.budgets || brut.abonnements ? lireMesures(b64({ budgets: brut.budgets, abonnements: brut.abonnements })) : null
+  const mesures = brut.budgets || brut.abonnements || brut.marchands ? lireMesures(b64({ budgets: brut.budgets, abonnements: brut.abonnements, marchands: brut.marchands })) : null
   const rappels = Array.isArray(brut.rappels)
     ? (brut.rappels as { titre?: string; date?: string; montant?: number | null; note?: string | null }[]).map((r) => {
         const x: RappelSaisi = { titre: String(r.titre ?? ''), date: String(r.date ?? ''), montantCents: r.montant != null ? Math.round(Number(r.montant) * 100) : null, note: r.note ?? null }

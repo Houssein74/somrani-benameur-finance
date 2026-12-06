@@ -21,7 +21,7 @@ export default async function PreRemplir({ searchParams }: { searchParams: Promi
       erreur = e instanceof Error ? e.message : 'Ce lien est illisible.'
     }
   const a = lien ? apercu(bd(), lien) : null
-  const rien = a && !a.champs.length && !a.dettes.some((x) => x.comptes.length) && !(a.mesures?.budgets.length || a.mesures?.abonnements.some((x) => x.trouves.length)) && !a.rappels.some((x) => !x.deja)
+  const rien = a && !a.champs.length && !a.dettes.some((x) => x.comptes.length) && !(a.mesures?.budgets.length || a.mesures?.abonnements.some((x) => x.trouves.length) || a.mesures?.marchands.some((x) => x.trouves.length)) && !a.rappels.some((x) => !x.deja)
   return (
     <>
       <Retour href="/reglages" libelle="Réglages" />
@@ -73,6 +73,20 @@ export default async function PreRemplir({ searchParams }: { searchParams: Promi
                   </li>
                 ))}
               </ul>
+            </section>
+          )}
+          {a.mesures && a.mesures.marchands.length > 0 && (
+            <section className="b-card">
+              <h2 className="titre-section">Catégorie de marchands</h2>
+              <ul className="corps" style={{ margin: 0 }}>
+                {a.mesures.marchands.map((x) => (
+                  <li key={x.nom}>
+                    {x.trouves.length ? x.trouves.map((t) => `${t.nom} (${t.n} opération${t.n > 1 ? 's' : ''}, ${montant(t.cents, { signe: true })})`).join(', ') : <span className="b-muted">« {x.nom} » : introuvable dans vos relevés, ignoré</span>}
+                    {x.trouves.length > 0 && ` → ${x.categorie}`}
+                  </li>
+                ))}
+              </ul>
+              <p className="note b-muted">Un crédit dans une catégorie de dépense la réduit (remboursement) : il ne compte pas comme un revenu.</p>
             </section>
           )}
           {a.rappels.length > 0 && (

@@ -7,6 +7,8 @@ import * as s from './db/schema'
 import { apercu, appliquerPreRemplir, lirePreRemplir } from './pre-remplir'
 import { construireBase, lireHypotheses } from './simulateur/base'
 import { preReglages } from './simulateur/scenarios'
+import { appliquerMarchands } from './ia/categoriser'
+import { eq } from 'drizzle-orm'
 
 // Tout est fictif : une paie qui augmente en cours d'année, un service mensuel, de l'épicerie, un prêt.
 let bd: BD
@@ -82,5 +84,23 @@ describe('le lien « Ce que l’on sait déjà »', () => {
     expect(rien.p.cibles.epicerie).toBe(6000)
     // La paie au montant d'aujourd'hui : 2 200 $ × 24 dépôts, pas la moyenne de l'année.
     expect(b.base.revenus.bn).toBe(52_800)
+  })
+
+  it('un remboursement d’assurance sans nature réduit la catégorie choisie, et les suivants aussi', () => {
+    bd.insert(s.marchand).values({ id: 'ass', nom: 'Assureur Exemple', cleNormalisee: 'assureur exemple' }).run()
+    bd.insert(s.operation).values([
+      { id: 'sante-1', compteId: 'cheques', dateOperation: '2026-05-02', montantCents: -30_000, descriptionMasquee: 'PHARMACIE EXEMPLE', nature: 'depense', categorieId: 'sante' },
+      { id: 'ass-1', compteId: 'cheques', dateOperation: '2026-05-20', montantCents: 12_000, descriptionMasquee: 'ASSUREUR EXEMPLE', marchandId: 'ass' },
+    ]).run()
+    const l = lirePreRemplir(lien({ marchands: [{ nom: 'assureur', categorie: 'sante' }] }))
+    expect(apercu(bd, l).mesures?.marchands[0].trouves).toMatchObject([{ marchandId: 'ass', n: 1, cents: 12_000 }])
+    expect(appliquerPreRemplir(bd, l, 'houssein')).toBe(1)
+    expect(bd.select().from(s.operation).where(eq(s.operation.id, 'ass-1')).get()).toMatchObject({ categorieId: 'sante', nature: 'remboursement' })
+    const b = construireBase(bd, '2026-12-05')!
+    expect(b.base.depenses.find((d) => d.id === 'sante')?.base).toBe(180)
+    bd.insert(s.operation).values({ id: 'ass-2', compteId: 'cheques', dateOperation: '2026-11-20', montantCents: 5_000, descriptionMasquee: 'ASSUREUR EXEMPLE', marchandId: 'ass' }).run()
+    expect(appliquerMarchands(bd)).toBe(1)
+    expect(bd.select().from(s.operation).where(eq(s.operation.id, 'ass-2')).get()).toMatchObject({ categorieId: 'sante', nature: 'remboursement' })
+    expect(appliquerPreRemplir(bd, l, 'houssein')).toBe(0)
   })
 })
