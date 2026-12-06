@@ -2,6 +2,8 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { ICONES, type NomIcone } from './icones'
+import type { ResumeCouverture } from '@/lib/couverture'
+import { nomMoisAnnee } from '@/lib/format'
 
 export function Icone({ nom, titre }: { nom: NomIcone; titre?: string }) {
   return (
@@ -87,3 +89,117 @@ export function ReponseDuJour({ r }: { r: { courte: string; etiquette?: 'proviso
     </span>
   )
 }
+
+/**
+ * Mention de fiabilité sous un chiffre vedette : un mot et une icône, qui s'ouvrent sur ce qui manque et un lien vers Déposer.
+ * `resume` vient de `resumeCouverture` (lib/couverture.ts).
+ */
+export function Fiabilite({ resume }: { resume: ResumeCouverture }) {
+  const complet = resume.phrase === 'complet'
+  if (complet)
+    return (
+      <p className="b-fiab is-ok note">
+        <Icone nom="check" />
+        <span>Relevés complets sur {resume.total} mois</span>
+      </p>
+    )
+  return (
+    <details className="b-fiab is-manque note">
+      <summary>
+        <Icone nom="alerte" />
+        <span>Incomplet : {resume.phrase}</span>
+      </summary>
+      <div className="b-fiab-corps">
+        {resume.manquants.length > 0 && (
+          <ul>
+            {resume.manquants.map((m) => (
+              <li key={`${m.mois}-${m.compte}`}>
+                {m.compte}, {nomMoisAnnee(m.mois)}
+              </li>
+            ))}
+          </ul>
+        )}
+        {resume.mesures < resume.total && (
+          <p>
+            {resume.total - resume.mesures} mois sans aucun relevé : les moyennes portent sur {resume.mesures} mois.
+          </p>
+        )}
+        <Link href="/deposer">Déposer les relevés qui manquent</Link>
+      </div>
+    </details>
+  )
+}
+
+/** Une ligne d'un comparatif : un libellé, une valeur par colonne, et l'écart s'il y a lieu. */
+export type LigneComparatif = { libelle: ReactNode; valeurs: ReactNode[]; ecart?: ReactNode }
+
+/**
+ * Comparaison de deux (ou quelques) colonnes : un tableau au-dessus de 600 px, une pile de lignes en dessous
+ * (libellé, puis chaque colonne nommée et l'écart). Jamais de défilement horizontal.
+ */
+export function Comparatif({ colonnes, lignes, titre, ecart = 'Écart' }: { colonnes: ReactNode[]; lignes: LigneComparatif[]; titre?: ReactNode; ecart?: ReactNode }) {
+  const avecEcart = lignes.some((l) => l.ecart != null)
+  return (
+    <div className="b-comp">
+      <table className="b-comp-table">
+        {titre && <caption>{titre}</caption>}
+        <thead>
+          <tr>
+            <th scope="col">
+              <span className="b-sr">Ligne</span>
+            </th>
+            {colonnes.map((c, i) => (
+              <th scope="col" key={i}>{c}</th>
+            ))}
+            {avecEcart && <th scope="col">{ecart}</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {lignes.map((l, i) => (
+            <tr key={i}>
+              <th scope="row">{l.libelle}</th>
+              {l.valeurs.map((v, j) => (
+                <td key={j} className="b-num">{v}</td>
+              ))}
+              {avecEcart && <td className="b-num">{l.ecart ?? ''}</td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="b-comp-pile">
+        {titre && <p className="titre-carte">{titre}</p>}
+        {lignes.map((l, i) => (
+          <div className="b-comp-ligne" key={i}>
+            <p className="b-comp-lib">{l.libelle}</p>
+            <dl>
+              {l.valeurs.map((v, j) => (
+                <div key={j}>
+                  <dt>{colonnes[j]}</dt>
+                  <dd className="b-num">{v}</dd>
+                </div>
+              ))}
+              {l.ecart != null && (
+                <div className="is-ecart">
+                  <dt>{ecart}</dt>
+                  <dd className="b-num">{l.ecart}</dd>
+                </div>
+              )}
+            </dl>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Dépliable accessible pour le calcul d'un chiffre en quelques lignes, ou le lien vers ses opérations. */
+export function DouVient({ titre = 'D’où vient ce chiffre ?', children, ouvert }: { titre?: ReactNode; children: ReactNode; ouvert?: boolean }) {
+  return (
+    <details className="b-douvient" open={ouvert}>
+      <summary>{titre}</summary>
+      <div className="b-douvient-corps">{children}</div>
+    </details>
+  )
+}
+
+export { ChampMois } from './champ-mois'

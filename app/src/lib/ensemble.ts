@@ -3,6 +3,7 @@
 import { and, asc, desc, eq, gt, gte, inArray, lt, lte, sql } from 'drizzle-orm'
 import { bd as base, type BD } from './db'
 import * as s from './db/schema'
+import { couverture, type CouvertureMois } from './couverture'
 import { COMPTES_DU_FLUX, estDepense, estRevenu, flux, mois, pont, revenusDepenses, type LignePont, type OpComptable } from './ledger/definitions'
 
 export const TYPES_DETTE = ['hypotheque', 'pret', 'marge', 'carte'] as const
@@ -23,13 +24,25 @@ export const moisSuivant = (m: string, n = 1) => {
  * Les 12 mois montrés : ils finissent au dernier mois complet des relevés. Le mois en cours (aujourd'hui) n'est jamais
  * complet ; un mois plus ancien l'est dès qu'une opération est datée après lui.
  */
-export function periode(t: BD = base(), aujourdhui = new Date().toISOString().slice(0, 10)): { debut: string; fin: string; mois: string[] } | null {
+export type Periode = {
+  debut: string
+  fin: string
+  mois: string[]
+  /** Pour chaque mois : complet, incomplet (un relevé du flux manque) ou vide (aucun relevé). */
+  couverture: CouvertureMois[]
+  /** Nombre de mois qui ont au moins un relevé : c'est par lui qu'on divise une moyenne, jamais par 12. */
+  moisMesures: number
+}
+
+export function periode(t: BD = base(), aujourdhui = new Date().toISOString().slice(0, 10)): Periode | null {
   const r = t.select({ m: sql<string | null>`max(${s.operation.dateOperation})` }).from(s.operation).where(eq(s.operation.statut, 'actif')).get()
   if (!r?.m) return null
   let fin = r.m.slice(0, 7)
   if (fin >= aujourdhui.slice(0, 7)) fin = moisSuivant(aujourdhui.slice(0, 7), -1)
   const debut = moisSuivant(fin, -11)
-  return { debut, fin, mois: Array.from({ length: 12 }, (_, i) => moisSuivant(debut, i)) }
+  const mois = Array.from({ length: 12 }, (_, i) => moisSuivant(debut, i))
+  const c = couverture(t, mois, aujourdhui)
+  return { debut, fin, mois, couverture: c, moisMesures: c.filter((x) => x.etat !== 'vide').length }
 }
 
 type Op = OpComptable & { categorie: string | null; categorieNom: string | null }
@@ -181,7 +194,7 @@ export function variations(t: BD, debut: string, fin: string): Variation[] {
 }
 
 export type Ensemble = {
-  periode: { debut: string; fin: string; mois: string[] }
+  periode: Periode
   total: { revenus: number; depenses: number; resultat: number; flux: number; interets: number }
   parMois: Mois[]
   /** Du résultat au flux, ligne par ligne. */

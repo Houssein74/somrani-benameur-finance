@@ -23,3 +23,17 @@ export function dateHeure(iso: string): string {
   const d = new Date(iso)
   return `${dateCourte(d.toISOString())}, ${d.toLocaleTimeString('fr-CA', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Toronto' })}`
 }
+
+/** Les mois en toutes lettres, indépendants de la langue du navigateur. */
+export const MOIS_LONGS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre']
+
+/** « novembre 2026 », à partir de AAAA-MM. */
+export const nomMoisAnnee = (m: string) => `${MOIS_LONGS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`
+
+/** Une fourchette en dollars : « entre −400 $ et +150 $ ». Les bornes sont mises dans l'ordre ; égales, un seul montant. */
+export function fourchette(basCents: number, hautCents: number): string {
+  const [a, b] = basCents <= hautCents ? [basCents, hautCents] : [hautCents, basCents]
+  const signe = a < 0 || b > 0 ? { signe: true } : {}
+  if (Math.round(a / 100) === Math.round(b / 100)) return montant(a, signe)
+  return `entre ${montant(a, signe)} et ${montant(b, signe)}`
+}

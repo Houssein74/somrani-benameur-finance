@@ -174,19 +174,23 @@ function Hachures({ id }: { id: string }) {
 /**
  * Des montants qui passent sous zéro (le flux de chaque mois). Système de design : barres en gris de référence,
  * le dernier mois en bleu « données » ; le sens se lit au signe et à la position, jamais à la seule couleur.
- * `incomplet` : le mois en cours (AAAA-MM), hachuré et marqué « incomplet ».
+ * `incomplets` : mois dont un relevé manque (AAAA-MM), hachurés et marqués « incomplet ».
+ * `vides` : mois sans aucun relevé : pas de barre, mention « pas de relevé ».
  */
-export function PlusMoinsParMois({ donnees, libelle, positif = 'surplus', negatif = 'déficit', incomplet }: { donnees: MontantMois[]; libelle: string; positif?: string; negatif?: string; incomplet?: string }) {
+export function PlusMoinsParMois({ donnees, libelle, positif = 'surplus', negatif = 'déficit', incomplets = [], vides = [] }: { donnees: MontantMois[]; libelle: string; positif?: string; negatif?: string; incomplets?: string[]; vides?: string[] }) {
+  const estIncomplet = (m: string) => incomplets.includes(m)
+  const estVide = (m: string) => vides.includes(m)
   const [actif, setActif] = useState<number | null>(null)
   const [boite, L] = useLargeur()
   const H = 230
   const etroit = L < 520
   const g = 50
   const b = 24
-  const max = Math.max(100, ...donnees.map((d) => Math.abs(d.cents)))
+  const mesures = donnees.filter((d) => !estVide(d.mois))
+  const max = Math.max(100, ...mesures.map((d) => Math.abs(d.cents)))
   const unite = pas(max)
-  const haut = Math.ceil(Math.max(0, ...donnees.map((d) => d.cents)) / unite) * unite
-  const bas = Math.ceil(Math.max(0, ...donnees.map((d) => -d.cents)) / unite) * unite
+  const haut = Math.ceil(Math.max(0, ...mesures.map((d) => d.cents)) / unite) * unite
+  const bas = Math.ceil(Math.max(0, ...mesures.map((d) => -d.cents)) / unite) * unite
   const etendue = haut + bas || unite
   // Place en haut et en bas pour nommer les montants au bout des barres.
   const y = (v: number) => 22 + ((haut - v) / etendue) * (H - b - 22 - 18)
@@ -196,12 +200,12 @@ export function PlusMoinsParMois({ donnees, libelle, positif = 'surplus', negati
   const d = actif != null ? donnees[actif] : null
   const kOuDollars = (v: number) => (etendue >= 500_000 ? k(v) : dollars(v))
   // Le dernier mois complet est mis en avant ; le plus bas est nommé s'il est sous zéro.
-  const dernier = donnees.map((m) => m.mois !== incomplet).lastIndexOf(true)
-  const plusBas = donnees.reduce((b, m, i) => (m.cents < donnees[b].cents ? i : b), 0)
+  const dernier = donnees.map((m) => !estIncomplet(m.mois) && !estVide(m.mois)).lastIndexOf(true)
+  const plusBas = donnees.reduce((b, m, i) => (!estVide(m.mois) && (estVide(donnees[b].mois) || m.cents < donnees[b].cents) ? i : b), 0)
   return (
     <div className="g-fig" ref={boite} onMouseLeave={() => setActif(null)}>
       <svg viewBox={`0 0 ${L} ${H}`} style={{ height: H }} role="img" aria-label={libelle}>
-        {incomplet && <Hachures id="g-hachures-pm" />}
+        {incomplets.length > 0 && <Hachures id="g-hachures-pm" />}
         {lignes.map((v) => (
           <g key={v}>
             <line className={v === 0 ? 'g-base' : 'g-grid'} x1={g} x2={L} y1={y(v)} y2={y(v)} />
@@ -222,15 +226,21 @@ export function PlusMoinsParMois({ donnees, libelle, positif = 'surplus', negati
           return (
             <g key={m.mois}>
               {actif === i && <rect x={g + i * col + 2} y={4} width={col - 4} height={H - b - 4} rx={6} fill="var(--surface-sunk)" />}
-              {m.cents !== 0 && <path d={chemin} fill={m.mois === incomplet ? 'url(#g-hachures-pm)' : i === dernier ? 'var(--data)' : 'var(--data-ref)'} />}
-              {(i === dernier || m.mois === incomplet || (i === plusBas && m.cents < 0)) && m.cents !== 0 && (
-                <text className="g-strong" x={x0} y={m.cents >= 0 ? y1 - 6 : y1 + 15} textAnchor={i === donnees.length - 1 ? 'end' : 'middle'}>
-                  {m.cents > 0 ? '+' : ''}{dollars(m.cents)}{m.mois === incomplet ? ' (incomplet)' : ''}
-                </text>
+              {estVide(m.mois) ? (
+                <text className="g-vide" x={x0} y={y0 - 6} textAnchor="middle">{etroit ? '–' : 'pas de relevé'}</text>
+              ) : (
+                <>
+                  {m.cents !== 0 && <path d={chemin} fill={estIncomplet(m.mois) ? 'url(#g-hachures-pm)' : i === dernier ? 'var(--data)' : 'var(--data-ref)'} />}
+                  {(i === dernier || estIncomplet(m.mois) || (i === plusBas && m.cents < 0)) && m.cents !== 0 && (
+                    <text className="g-strong" x={x0} y={m.cents >= 0 ? y1 - 6 : y1 + 15} textAnchor={i === donnees.length - 1 ? 'end' : 'middle'}>
+                      {m.cents > 0 ? '+' : ''}{dollars(m.cents)}{estIncomplet(m.mois) && !etroit ? ' (incomplet)' : ''}
+                    </text>
+                  )}
+                </>
               )}
               {(!etroit || i % 2 === 0) && <text x={x0} y={H - 6} textAnchor="middle">{etroit ? nomMois(m.mois).slice(0, 3) : nomMois(m.mois)}</text>}
               <rect x={g + i * col} y={0} width={col} height={H} fill="transparent" onMouseEnter={() => setActif(i)} onClick={() => setActif(i)}>
-                <title>{`${nomMois(m.mois)} ${m.mois.slice(0, 4)} : ${m.cents > 0 ? '+' : ''}${dollars(m.cents)}`}</title>
+                <title>{estVide(m.mois) ? `${nomMois(m.mois)} ${m.mois.slice(0, 4)} : pas de relevé` : `${nomMois(m.mois)} ${m.mois.slice(0, 4)} : ${m.cents > 0 ? '+' : ''}${dollars(m.cents)}${estIncomplet(m.mois) ? ' (incomplet)' : ''}`}</title>
               </rect>
             </g>
           )
@@ -238,10 +248,10 @@ export function PlusMoinsParMois({ donnees, libelle, positif = 'surplus', negati
       </svg>
       {d && actif != null && (
         <div className="g-tip is-on" style={{ left: Math.min(L - 80, Math.max(80, g + actif * col + col / 2)), top: Math.max(30, Math.min(y(d.cents), y(0))) }}>
-          {nomMois(d.mois)} {d.mois.slice(0, 4)} · {d.cents > 0 ? '+' : ''}{dollars(d.cents)}
+          {nomMois(d.mois)} {d.mois.slice(0, 4)} · {estVide(d.mois) ? 'pas de relevé' : `${d.cents > 0 ? '+' : ''}${dollars(d.cents)}${estIncomplet(d.mois) ? ' (incomplet)' : ''}`}
         </div>
       )}
-      <p className="g-legend">Au-dessus de zéro : {positif}. En dessous : {negatif}.{incomplet ? ' Hachuré : mois en cours, incomplet.' : ''}</p>
+      <p className="g-legend">Au-dessus de zéro : {positif}. En dessous : {negatif}.{incomplets.length ? ' Hachuré : mois incomplet, un relevé manque.' : ''}{vides.length ? ' Sans barre : aucun relevé ce mois-là.' : ''}</p>
     </div>
   )
 }
