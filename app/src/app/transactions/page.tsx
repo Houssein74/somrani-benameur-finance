@@ -62,12 +62,13 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
     <>
       <div className="topline">
         <span className="note">Transactions</span>
-        <span className="tx-boutons">
-          <Link className="b-btn b-btn--quiet" href="/transactions/abonnements">Abonnements</Link>
-          <Link className="b-btn b-btn--quiet" href="/transactions/factures">Factures et contrats</Link>
-          <a className="b-btn b-btn--quiet" href={exporter} download>Exporter pour Excel</a>
-        </span>
+        <a className="b-btn b-btn--quiet" href={exporter} download>Exporter pour Excel</a>
       </div>
+      <nav className="b-voisins" aria-label="Écrans voisins">
+        <Link href="/transactions/abonnements">Abonnements</Link>
+        <Link href="/transactions/factures">Factures et contrats</Link>
+        <Link href="/transactions/amazon">Amazon</Link>
+      </nav>
       <Tete
         titre={tous ? `${n} opérations, les plus récentes d’abord` : `${n} opération${n > 1 ? 's' : ''} trouvée${n > 1 ? 's' : ''}`}
         contexte={`Entrées ${montant(entrees)}, sorties ${montant(-sorties)}. Touchez une ligne pour la corriger ; chaque correction est inscrite au journal et s’annule dans Réglages › Système.`}
