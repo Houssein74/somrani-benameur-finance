@@ -5,6 +5,7 @@
 import { useMemo, useState } from 'react'
 import { lancer, type Base, type Resultat } from '@/lib/simulateur/moteur'
 import type { Leviers } from '@/lib/simulateur/scenarios'
+import { variantesTaux } from '@/lib/simulateur/lecture'
 import { AiresEmpilees, SurplusParAn, kd, type BandeEmpilee, type Repere } from '@/components/graphes-projection'
 import { Comparatif, DouVient } from '@/components/ui'
 import { K, M, MOIS, pct, quand } from '@/components/simulateur-commun'
@@ -14,15 +15,6 @@ const nf = (d: number) => new Intl.NumberFormat('fr-CA', { minimumFractionDigits
 
 type Dollars = 'annee' | 'auj'
 type Onglet = 'annee' | 'dettes' | 'vn'
-
-/**
- * Les jeux de leviers à plus et moins 1 point pour la bande des dettes : taux après le terme, chalet et marge.
- * Même contrat que `variantesTaux` du moteur (chantier C1) : la bascule sera un changement d'import.
- */
-export function variantesTaux(p: Leviers): { bas: Leviers; haut: Leviers } {
-  const de = (d: number): Leviers => ({ ...p, tauxApres: Math.max(0, p.tauxApres + d), tauxChalet: Math.max(0, p.tauxChalet + d), tauxMarge: Math.max(0, p.tauxMarge + d) })
-  return { bas: de(-1), haut: de(1) }
-}
 
 /** Un instant du calendrier du moteur (t) en années : 2039,5 = début juillet 2039. */
 const enAns = (S: Resultat, t: number) => S.cal.yrOf(t) + (S.cal.moOf(t) - 1) / 12

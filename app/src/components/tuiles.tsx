@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { Icone } from './ui'
 import { bd } from '@/lib/db'
 import { montant } from '@/lib/format'
-import { budgets, compteDeResultat, dettes, historiqueValeurNette, objectifBien, revenusAttendus } from '@/lib/analyses'
+import { budgets, compteDeResultat, dettes, historiqueValeurNette, objectifBien, revenusAttendus, type LigneBudget } from '@/lib/analyses'
 import type { Ensemble } from '@/lib/ensemble'
 import { tresorerie } from '@/lib/tresorerie'
 import { construireBase } from '@/lib/simulateur/base'
@@ -24,6 +24,9 @@ const R = ({ g, d }: { g: ReactNode; d: ReactNode }) => (
   <span className="b-tuile-r"><span>{g}</span><b className="b-num">{d}</b></span>
 )
 
+/** Une ligne de budget : un budget annuel se compare depuis le début de sa période, à son enveloppe de la période. */
+const partBudget = (l: LigneBudget) => (l.periode === 'an' ? { depense: l.depenseDepuis ?? l.depense, enveloppe: l.enveloppePeriode ?? l.montant } : { depense: l.depense, enveloppe: l.montant })
+
 export function Tuiles({ e }: { e: Ensemble }) {
   const t = bd()
   const vn = historiqueValeurNette(t)
@@ -38,10 +41,11 @@ export function Tuiles({ e }: { e: Ensemble }) {
   const K = (c: number) => `${Math.round(c / 100_000)}${' '}k$`
   return (
     <div className="b-tuiles">
-      {vn && (
+      {(e.valeurNette.avoirs !== 0 || e.valeurNette.dettes !== 0 || vn) && (
         <Tuile href="/patrimoine/valeur-nette" titre="Valeur nette">
-          <b className="b-num b-tuile-g">{montant(vn.points.at(-1)!.nette)}</b>
-          <span className="note b-muted">{montant(vn.variation, { signe: true })} en 12 mois</span>
+          {/* Le même chiffre que le sommaire et l'écran Valeur nette : celui de l'ensemble. */}
+          <b className="b-num b-tuile-g">{montant(e.valeurNette.nette)}</b>
+          {vn && <span className="note b-muted">{montant(vn.variation, { signe: true })} en 12 mois</span>}
         </Tuile>
       )}
       <Tuile href="/analyses/flux" titre="Flux et résultat">
@@ -54,7 +58,11 @@ export function Tuiles({ e }: { e: Ensemble }) {
       </Tuile>
       {bu && bu.lignes.length > 0 && (
         <Tuile href="/analyses/budget" titre="Budgets">
-          {bu.lignes.slice(0, 3).map((l) => <R key={l.categorieId} g={l.nom} d={<span className={l.depense > l.montant ? 'b-status is-problem' : undefined}>{l.depense > l.montant && <Icone nom="alerte" titre="dépassé" />}{Math.round((l.depense / Math.max(1, l.montant)) * 100)} %</span>} />)}
+          {bu.lignes.slice(0, 3).map((l) => {
+            const { depense, enveloppe } = partBudget(l)
+            const trop = depense > enveloppe
+            return <R key={l.categorieId} g={l.nom} d={<span className={trop ? 'b-status is-problem' : undefined}>{trop && <Icone nom="alerte" titre="dépassé" />}{Math.round((depense / Math.max(1, enveloppe)) * 100)} %</span>} />
+          })}
           <span className="note b-muted">du budget ({bu.lignes[0].libelle})</span>
         </Tuile>
       )}

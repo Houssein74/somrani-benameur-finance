@@ -8,7 +8,7 @@ export type CleQuestion = 'retraite' | 'rentes' | 'chalet' | 'renouvellement' | 
 /** Les questions, dans l'ordre du sommaire « Et si… ». `leviers` : ceux qui montent en haut, cinq au plus. */
 export const QUESTIONS: Record<CleQuestion, { titre: string; sur: string; leviers: string[] }> = {
   retraite: { titre: 'Aurons-nous assez chaque mois à la retraite ?', sur: 'Retraite', leviers: ['hAge', 'dDep', 'retDep', 'depVie', 'chalet'] },
-  rentes: { titre: 'Quand commencer nos rentes ?', sur: 'Rentes', leviers: ['hRrqAge', 'dRrqAge', 'hAge', 'dDep'] },
+  rentes: { titre: 'Quand commencer nos rentes ?', sur: 'Rentes', leviers: ['hPsvAge', 'dPsvAge', 'hRrqAge', 'dRrqAge', 'hAge'] },
   chalet: { titre: 'Garder ou vendre le chalet ?', sur: 'Chalet', leviers: ['chalet', 'chaletPrix', 'venteDest', 'tauxChalet', 'depVie'] },
   renouvellement: { titre: 'Quelle offre choisir au renouvellement ?', sur: 'Renouvellement', leviers: ['tauxApres', 'depVie', 'hAge', 'chalet', 'sansBoni'] },
   etudes: { titre: 'Le REEE suffira-t-il pour les études ?', sur: 'Études', leviers: ['depVie', 'hAge', 'chalet', 'sansBoni', 'tauxApres'] },
@@ -33,10 +33,3 @@ export function pretsRenouvelables(base: Base, dettes: DetteSource[], aujourdhui
   for (const x of D.prets) l.push({ cle: x.id, nom: x.nom, solde: x.solde, paiement: x.paiement, taux: x.taux, fin: prochaine((d) => d.compteId === x.id) })
   return l
 }
-
-/** Le prochain vrai terme, toutes dettes confondues (même contrat que `prochainTerme` du moteur : mois AAAA-MM). */
-export function prochainTermeLocal(prets: PretRenouvelable[]): { nom: string; mois: string } | null {
-  const p = prets.filter((x) => x.fin).sort((a, b) => a.fin!.localeCompare(b.fin!))[0]
-  return p ? { nom: p.nom, mois: p.fin!.slice(0, 7) } : null
-}
-

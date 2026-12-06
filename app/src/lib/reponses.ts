@@ -217,8 +217,10 @@ export function reponseRetraite(sim: SimPatrimoine | null): Reponse | null {
 export function reponseRentes(sim: SimPatrimoine | null): Reponse | null {
   return sur(() => {
     if (!sim) return null
-    const rec = conseils(sim.b.base, sim.mesures).filter((c) => /psv|rrq/i.test(c.cle) && c.recommandee >= 0).map((c) => c.options[c.recommandee].libelle)
-    if (!rec.length) return null
+    const liste = conseils(sim.b.base, sim.mesures).filter((c) => /psv|rrq/i.test(c.cle))
+    const { h, d } = sim.b.base
+    const rec = liste.filter((c) => c.recommandee >= 0).map((c) => `${c.cle.startsWith('psv') ? 'Pension de vieillesse' : 'RRQ'} de ${c.cle.endsWith('-d') ? d.nom : h.nom} ${c.options[c.recommandee].libelle.replace(/^À/, 'à')}`)
+    if (!rec.length) return liste.length ? { titre: 'Peu de différence entre les âges de début de vos rentes', courte: 'Peu de différence entre les âges', etiquette: 'estime' } : null
     return { titre: `Le simulateur penche pour : ${rec.join(' ; ')}`, courte: rec.join(' ; '), etiquette: 'estime' }
   })
 }

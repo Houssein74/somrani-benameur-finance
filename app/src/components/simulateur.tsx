@@ -9,7 +9,7 @@ import { useDeferredValue, useMemo, useRef, useState, type ReactNode } from 'rea
 import { calendrier, lancer, type Base, type Resultat } from '@/lib/simulateur/moteur'
 import type { BaseConstruite } from '@/lib/simulateur/base'
 import type { Leviers, Scenario } from '@/lib/simulateur/scenarios'
-import { conseils as conseilsDuMoteur, effetsParLevier, fluxMesure, fourchetteBudget, pontBudget, type Conseil, type Effet } from '@/lib/simulateur/lecture'
+import { conseils as conseilsDuMoteur, effetsParLevier, fluxMesure, fourchetteBudget, pontBudget, prochainTerme, type Conseil, type Effet } from '@/lib/simulateur/lecture'
 import { Comparatif, DouVient, Tete } from '@/components/ui'
 import { Projection } from '@/components/projection'
 import { fourchette } from '@/lib/format'
@@ -18,9 +18,11 @@ import {
   calculEtudes, comparerChalet, ETUDES_DEPART, PanneauChalet, PanneauEtudes, PanneauRenouvellement, PanneauRetraite, phraseChalet, phraseEtudes,
   phraseRenouvellement, phraseRetraite, type Enfant, type ReglagesEtudes,
 } from '@/components/questions'
-import { estConseilRentes, prochainTermeLocal, QUESTIONS, type CleQuestion, type PretRenouvelable } from '@/components/questions-donnees'
+import { estConseilRentes, QUESTIONS, type CleQuestion, type PretRenouvelable } from '@/components/questions-donnees'
 
 type Cles = ReturnType<typeof lancer>['k']
+/** « RRQ de Houssein », « Pension de vieillesse de Ferdaous » : le sujet d'un conseil de rentes (clés psv-h, rrq-d…). */
+const nomRente = (cle: string, h: string, d: string) => `${cle.startsWith('psv') ? 'Pension de vieillesse' : 'RRQ'} de ${cle.endsWith('-d') ? d : h}`
 const somme = (o: Record<string, number>) => Object.values(o).reduce((a, x) => a + x, 0)
 const annee = (S: Resultat, t: number | null | undefined) => (t == null ? null : S.cal.yrOf(t))
 
@@ -73,6 +75,8 @@ function catalogue(base: Base, initial: Leviers): Record<string, Ctl> {
     tauxApres: { cle: 'tauxApres', type: 'range', label: 'Taux après le terme', min: 2, max: 8, pas: 0.05, f: (v) => pct(v, 2), note: 'Pour les dettes qui ont une vraie fin de terme.' },
     hRrqAge: { cle: 'hRrqAge', type: 'range', label: `RRQ de ${base.h.nom} à`, min: 60, max: 72, pas: 1, f: (v) => `${v} ans` },
     dRrqAge: { cle: 'dRrqAge', type: 'range', label: `RRQ de ${base.d.nom} à`, min: 60, max: 72, pas: 1, f: (v) => `${v} ans` },
+    hPsvAge: { cle: 'hPsvAge', type: 'range', label: `Pension de vieillesse de ${base.h.nom} à`, min: 65, max: 70, pas: 1, f: (v) => `${v} ans` },
+    dPsvAge: { cle: 'dPsvAge', type: 'range', label: `Pension de vieillesse de ${base.d.nom} à`, min: 65, max: 70, pas: 1, f: (v) => `${v} ans` },
   }
 }
 
@@ -124,7 +128,7 @@ function CarteConseil({ c, appliquer }: { c: Conseil; appliquer: (x: Partial<Lev
           <b>Le simulateur penche pour : {rec.libelle}.</b> {c.pourquoi}
         </p>
       ) : /^peu de différence/i.test(c.pourquoi) ? (
-        <p className="corps">{c.pourquoi} Choisissez selon votre confort.</p>
+        <p className="corps">{/confort/i.test(c.pourquoi) ? c.pourquoi : `${c.pourquoi} Choisissez selon votre confort.`}</p>
       ) : (
         <p className="corps">
           <b>Peu de différence : choisissez selon votre confort.</b> {c.pourquoi}
@@ -264,7 +268,7 @@ export function Simulateur({ bc, scenarios, initial, question, prets, enfants, r
   }, [base, pd])
   const cartes = useMemo(() => scenarios.map((s) => ({ s, ...lancer(base, s.p) })), [base, scenarios])
   const chalet = useMemo(() => (question === 'chalet' ? comparerChalet(base, p) : null), [question, base, p])
-  const terme = useMemo(() => prochainTermeLocal(prets), [prets])
+  const terme = useMemo(() => prochainTerme(base), [base])
   const calEtudes = useMemo(() => calculEtudes(enfants, reee, cal.anDebut, etudes), [enfants, reee, cal.anDebut, etudes])
 
   const appliquer = (x: Partial<Leviers>) => setP((v) => ({ ...v, ...x }))
@@ -276,8 +280,10 @@ export function Simulateur({ bc, scenarios, initial, question, prets, enfants, r
       case 'retraite':
         return phraseRetraite(k)
       case 'rentes': {
-        const rec = rentes.filter((c) => c.recommandee >= 0).map((c) => c.options[c.recommandee].libelle)
-        return rec.length ? `Le simulateur penche pour : ${rec.join(' ; ')}` : `RRQ à ${p.hRrqAge} ans pour ${H}, à ${p.dRrqAge} ans pour ${D} : ${M(k.revRetraite)} par mois à la retraite`
+        const rec = rentes.filter((c) => c.recommandee >= 0).map((c) => `${nomRente(c.cle, H, D)} ${c.options[c.recommandee].libelle.replace(/^À/, 'à')}`)
+        if (rec.length) return `Le simulateur penche pour : ${rec.join(' ; ')}`
+        if (rentes.length) return 'Peu de différence entre les âges de début : choisissez selon votre confort'
+        return `${M(k.revRetraite)} par mois à la retraite avec les âges de début choisis`
       }
       case 'chalet':
         return chalet ? phraseChalet(base, p, chalet) : ''
