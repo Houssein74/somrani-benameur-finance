@@ -116,16 +116,21 @@ export function reponseTresorerie(t: BD): Reponse | null {
   return sur(() => {
     const tr = tresorerie(t)
     if (!tr || !tr.semaines.length) return null
-    const duDebut = Math.max(0, -tr.margeDepart)
-    const duFin = Math.max(0, -tr.semaines.at(-1)!.marge)
-    const ecart = duFin - duDebut
+    // Une dette qui passerait sous zéro se dit comme un solde disponible.
+    const fin = tr.semaines.at(-1)!.marge
+    const le = dateCourte(tr.fin)
+    if (fin >= 0) {
+      const titre = tr.margeDepart < 0 ? `La marge devrait être remboursée d’ici le ${le}, avec ${montant(fin)} disponibles` : `La marge devrait rester libre : ${montant(fin)} disponibles le ${le}`
+      return { titre, courte: `${montant(fin)} disponibles le ${le}`, etiquette: 'estime', attention: false }
+    }
+    const ecart = -fin - Math.max(0, -tr.margeDepart)
     const titre =
       Math.abs(ecart) < 100_00
-        ? `La marge devrait rester stable : ${montant(duFin)} dus le ${dateCourte(tr.fin)}`
+        ? `La marge devrait rester stable : ${montant(-fin)} dus le ${le}`
         : ecart > 0
-          ? `La marge devrait monter de ${montant(ecart)} d’ici le ${dateCourte(tr.fin)}`
-          : `La marge devrait baisser de ${montant(-ecart)} d’ici le ${dateCourte(tr.fin)}`
-    return { titre, courte: `${montant(duFin)} dus le ${dateCourte(tr.fin)}`, etiquette: 'estime', attention: ecart >= 100_00 }
+          ? `La marge devrait monter de ${montant(ecart)} d’ici le ${le}`
+          : `La marge devrait baisser de ${montant(-ecart)} d’ici le ${le}`
+    return { titre, courte: `${montant(-fin)} dus le ${le}`, etiquette: 'estime', attention: ecart >= 100_00 }
   })
 }
 
