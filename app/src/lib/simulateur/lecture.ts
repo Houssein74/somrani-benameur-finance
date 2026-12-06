@@ -80,6 +80,21 @@ export function serieMensuelle(base: Base, p: Leviers, nbMois = 36): MoisProjete
   })
 }
 
+/**
+ * Les jeux de leviers de la bande d'incertitude : ±1 point sur toutes les dettes à taux variable (Tout-En-Un, chalet
+ * s'il est variable, marge comprise, par le levier « variation du taux directeur ») et sur les taux après un terme.
+ */
+export function variantesTaux(p: Leviers): { bas: Leviers; haut: Leviers } {
+  const de = (d: number): Leviers => ({ ...p, varEcart: (p.varEcart ?? 0) + d, tauxApres: Math.max(0, p.tauxApres + d), tauxChalet: Math.max(0, p.tauxChalet + d) })
+  return { bas: de(-1), haut: de(1) }
+}
+
+/** La prochaine vraie fin de terme, toutes dettes confondues (AAAA-MM) ; null s'il n'y en a aucune. */
+export function prochainTerme(base: Base): { nom: string; mois: string } | null {
+  const t = [...(base.dettes.termes ?? [])].filter((x) => x.mois >= base.debut).sort((a, b) => a.mois.localeCompare(b.mois))[0]
+  return t ? { nom: t.nom, mois: t.mois } : null
+}
+
 /** Une option d'une décision, chiffrée en dollars d'aujourd'hui. */
 export type OptionConseil = { libelle: string; leviers: Partial<Leviers>; detteRetraite: number; revenuRetraite: number; valeurNette85: number; valeurNette90: number; valeurNette95: number }
 

@@ -41,21 +41,40 @@ export function lireRsu(v: string): Hypotheses['rsu'] | null {
   }
   return r
 }
-/** « Prénom:2027:4; Prénom:2029:3 » → études (prénom, première année, nombre d'années). */
+/** « Prénom:2027:4; Prénom:2029:3:7000 » → études (prénom, première année, nombre d'années, coût par an facultatif). */
 export function lireEtudes(v: string): Hypotheses['etudes'] | null {
   const t = v.trim()
   if (!t) return []
   const r: Hypotheses['etudes'] = []
   for (const x of t.split(/[;\n]/).map((y) => y.trim()).filter(Boolean)) {
-    const [nom, d, a] = x.split(':').map((y) => y.trim())
+    const [nom, d, a, c] = x.split(':').map((y) => y.trim())
     const debut = nombre(d, 2000, 2100)
     const annees = nombre(a, 1, 10)
-    if (!nom || nom.length > 40 || debut == null || annees == null) return null
-    r.push({ nom, debut, annees })
+    const coutAn = c ? nombre(c, 0, 200_000) : undefined
+    if (!nom || nom.length > 40 || debut == null || annees == null || coutAn === null) return null
+    r.push(coutAn != null ? { nom, debut, annees, coutAn } : { nom, debut, annees })
   }
   return r
 }
-export const ecrireEtudes = (e: Hypotheses['etudes']) => e.map((x) => `${x.nom}:${x.debut}:${x.annees}`).join('; ')
+export const ecrireEtudes = (e: Hypotheses['etudes']) => e.map((x) => `${x.nom}:${x.debut}:${x.annees}${x.coutAn != null ? `:${x.coutAn}` : ''}`).join('; ')
+
+/**
+ * Les hypothèses de la projection sorties du code (revue A10), chacune avec son libellé, sa valeur par défaut et sa
+ * source. Les écrans (« Ce que la projection suppose », mise en route) les lisent d'ici.
+ */
+export const LIBELLES_HYPOTHESES = {
+  'regimes.bnIndex': { libelle: 'Indexation de la rente du régime de la Banque, une fois versée', unite: '% par an', defaut: 0, source: 'Brochure du régime de la Banque : aucune indexation pendant la retraite.' },
+  'regimes.bnReductionConjoint': { libelle: 'Réduction de la rente de la Banque pour la rente au conjoint (forme réversible à 60 %)', unite: '%', defaut: 0, source: 'Brochure du régime : réduction non chiffrée ; à lire sur le relevé (limite connue).' },
+  'rentes.hRed': { libelle: 'Réduction de la rente de la Banque par année avant 65 ans (comptée au mois)', unite: '% par an', defaut: 4, source: 'Brochure du régime de la Banque : 4 % par année, soit 1/3 % par mois complet, dès 55 ans.' },
+  'regimes.rrumAvant2025': { libelle: 'Indexation du RRUM, service d’avant 2025', unite: '% par an', defaut: 2, source: 'Houssein, 6 déc. 2026 (taux 2026), à confirmer sur le relevé de Doussa.' },
+  'regimes.rrumDepuis2025': { libelle: 'Indexation du RRUM, service depuis 2025', unite: '% par an', defaut: 1.5, source: 'Houssein, 6 déc. 2026 (taux 2026), à confirmer sur le relevé de Doussa.' },
+  'regimes.rrumPartAvant2025': { libelle: 'Part du service de Doussa d’avant 2025', unite: '%', defaut: null, source: 'Relevé du RRUM. Inconnue : un taux unique de 1,75 % est retenu, à confirmer.' },
+  'fiscal.gainPart': { libelle: 'Part imposable du gain en capital (vente du chalet)', unite: '%', defaut: 50, source: 'Loi de l’impôt, 2026.' },
+  'fiscal.gainTaux': { libelle: 'Taux marginal sur le gain en capital', unite: '%', defaut: 53.31, source: 'Taux marginal maximal combiné du Québec, 2026.' },
+  'fiscal.impotRetraite': { libelle: 'Impôt moyen sur les revenus de retraite', unite: '%', defaut: 28, source: 'Estimation simple, un taux pour tout ; à valider avec un planificateur.' },
+  'horizon.finAge': { libelle: 'Fin de la projection des conseils (âge du plus jeune)', unite: 'ans', defaut: 95, source: 'Choix de prudence : une décision de report se juge sur toute la vie.' },
+  'horizon.esperanceVie': { libelle: 'Âge auquel les conseils comparent les options', unite: 'ans', defaut: 90, source: 'Espérance de vie retenue ; à changer selon votre santé et votre famille.' },
+} as const
 
 export const ecrireRsu = (r: Hypotheses['rsu']) => r.map((x) => `${x.mois}:${x.net}`).join('; ')
 
@@ -75,6 +94,9 @@ export function verifierHypotheses(v: unknown): Hypotheses {
     rolesParMotif: [...(x.rolesParMotif ?? [])],
     rsu: [...(x.rsu ?? [])],
     etudes: [...(x.etudes ?? [])],
+    regimes: { ...HYPOTHESES_VIDES.regimes, ...x.regimes },
+    fiscal: { ...HYPOTHESES_VIDES.fiscal, ...x.fiscal },
+    horizon: { ...HYPOTHESES_VIDES.horizon, ...x.horizon },
   }
   if (h.h.naissance && !MOIS.test(h.h.naissance)) throw new Error('Naissance : au format AAAA-MM.')
   if (h.d.naissance && !MOIS.test(h.d.naissance)) throw new Error('Naissance : au format AAAA-MM.')
@@ -83,12 +105,19 @@ export function verifierHypotheses(v: unknown): Hypotheses {
   for (const r of Object.values(h.roles)) if (!(r in ROLES)) throw new Error(`Rôle inconnu : ${r}`)
   for (const r of Object.values(h.rolesDettes)) if (!(r in ROLES_DETTE)) throw new Error(`Rôle de dette inconnu : ${r}`)
   for (const m of h.rolesParMotif) if (!m.motif || !(m.role in ROLES)) throw new Error('Un motif de revenu est illisible.')
-  for (const e of h.etudes) if (!e.nom || !Number.isFinite(e.debut) || !Number.isFinite(e.annees) || e.annees < 1) throw new Error('Une ligne d’études est illisible.')
+  for (const e of h.etudes) if (!e.nom || !Number.isFinite(e.debut) || !Number.isFinite(e.annees) || e.annees < 1 || (e.coutAn != null && !(e.coutAn >= 0))) throw new Error('Une ligne d’études est illisible.')
   for (const r of h.rsu) if (!MOIS.test(r.mois) || !(r.net >= 0)) throw new Error('Une ligne d’unités d’actions est illisible.')
   for (const c of [h.rentes.hecPre, h.rentes.hecPost]) if (!Array.isArray(c) || c.some((p) => !Array.isArray(p) || p.length !== 2 || !p.every(Number.isFinite))) throw new Error('Une courbe de rente est illisible.')
-  const nums: [string, number][] = [['serviceA65', h.h.serviceA65], ['moisBoni', h.moisBoni], ['reeeFinAn', h.reeeFinAn], ['anFin', h.anFin], ['courtageTaux', h.courtageTaux], ...Object.entries(h.rentes).filter(([, y]) => typeof y === 'number') as [string, number][]]
+  const nums: [string, number][] = [
+    ['serviceA65', h.h.serviceA65], ['moisBoni', h.moisBoni], ['reeeFinAn', h.reeeFinAn], ['anFin', h.anFin], ['courtageTaux', h.courtageTaux],
+    ...(Object.entries(h.rentes).filter(([, y]) => typeof y === 'number') as [string, number][]),
+    ...(Object.entries({ ...h.regimes, ...h.fiscal, ...h.horizon }).filter(([, y]) => y !== null) as [string, number][]),
+  ]
   for (const [k, n] of nums) if (typeof n !== 'number' || !Number.isFinite(n) || n < 0) throw new Error(`Valeur illisible : ${k}`)
   if (h.moisBoni < 1 || h.moisBoni > 12) throw new Error('Mois du boni : de 1 à 12.')
+  if (h.regimes.rrumPartAvant2025 != null && h.regimes.rrumPartAvant2025 > 100) throw new Error('Part du service d’avant 2025 : de 0 à 100 %.')
+  for (const [k, v] of [['bnReductionConjoint', h.regimes.bnReductionConjoint], ['gainPart', h.fiscal.gainPart], ['gainTaux', h.fiscal.gainTaux], ['impotRetraite', h.fiscal.impotRetraite]] as const) if (v > 100) throw new Error(`Valeur illisible : ${k}`)
+  if (h.horizon.finAge < 70 || h.horizon.finAge > 110 || h.horizon.esperanceVie < 65 || h.horizon.esperanceVie > 110) throw new Error('Âges de la projection : de 65 à 110 ans.')
   return h
 }
 
