@@ -1,91 +1,204 @@
-// Plan de redressement : une seule base, la projection du simulateur pour la première année pleine, sans puis avec vos
-// mesures ; le flux mesuré n'y sert qu'à expliquer l'écart. Et l'ordre où rembourser les dettes.
+// Notre plan : une cible par mois, figée le jour où la famille fige le plan (scénario « Vos mesures » du simulateur,
+// saisons comprises), et chaque mois clos et complet comparé à sa cible. Un graphique : réel cumulé contre plan cumulé.
+// Puis le passage des 12 derniers mois au plan, ligne par ligne, et l'ordre où rembourser les dettes.
 import Link from 'next/link'
-import { Retour, Tete, Vide } from '@/components/ui'
-import { Barres, Kpi, Kpis, Rangees, Section } from '@/components/analyse'
+import { Comparatif, DouVient, Retour, Tete, Vide } from '@/components/ui'
+import { Rangees, Section } from '@/components/analyse'
+import { Courbes } from '@/components/graphes'
+import { Message } from '@/app/reglages/Message'
 import { bd } from '@/lib/db'
-import { montant } from '@/lib/format'
-import { ensemble } from '@/lib/ensemble'
-import { abonnements } from '@/lib/abonnements'
+import { dateCourte, montant, nomMoisAnnee } from '@/lib/format'
+import { lienOperations } from '@/lib/ensemble'
 import { construireBase } from '@/lib/simulateur/base'
-import { lancer } from '@/lib/simulateur/moteur'
+import { VERSION_MOTEUR } from '@/lib/simulateur/moteur'
 import { preReglages } from '@/lib/simulateur/scenarios'
-import { reponsePlan } from '@/lib/reponses'
+import { conclusionPlan, MOIS_DE_SUITE, passageEnCents, planPropose, SEUIL_RETARD_CENTS, suiviPlan, type MoisPlan, type PassagePlan } from '@/lib/aujourdhui/sources-plan'
+import { planAction } from '../actions'
 
 export const dynamic = 'force-dynamic'
-const c = (dollars: number) => Math.round(dollars * 100)
 
-export default function Plan() {
-  const b = construireBase(bd())
-  const e = ensemble(bd())
-  if (!b || !e)
+const MOIS_COURTS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juill.', 'août', 'sept.', 'oct.', 'nov.', 'déc.']
+const court = (m: string) => `${MOIS_COURTS[Number(m.slice(5, 7)) - 1]} ${m.slice(2, 4)}`
+
+/** Un lien de Transactions limité aux 12 mois mesurés du passage. */
+const surLaPeriode = (lien: string | undefined, p: PassagePlan) => (lien?.startsWith('/transactions') ? `${lien}${lien.includes('?') ? '&' : '?'}du=${p.debut}&au=${p.fin}` : lien)
+
+function Passage({ p, sous }: { p: PassagePlan; sous: string }) {
+  const c = passageEnCents(p)
+  return (
+    <Section titre={`Des 12 derniers mois au plan de ${p.an}`} sous={sous}>
+      <Rangees
+        lignes={[
+          { cle: 'flux', gauche: <><Link href="/analyses/flux">Flux des 12 mois mesurés</Link><span className="note b-muted"> · de {nomMoisAnnee(p.debut)} à {nomMoisAnnee(p.fin)}</span></>, droite: montant(c.flux, { signe: true }) },
+          ...c.lignes.map((l) => {
+            const lien = surLaPeriode(l.lien, p)
+            return {
+              cle: l.cle,
+              gauche: (
+                <>
+                  {lien ? <Link href={lien}>{l.libelle}</Link> : l.libelle}
+                  {l.detail && <span className="plan-detail note b-muted">{l.detail}</span>}
+                </>
+              ),
+              droite: montant(l.cents, { signe: true }),
+            }
+          }),
+        ]}
+        total={c.budgetAn}
+        signe
+        libelleTotal={`Première année du plan (${p.an})`}
+      />
+      <p className="note plan-ecart">
+        Écart entre les 12 mois mesurés et la première année du plan : <b className="b-num">{montant(c.ecart, { signe: true })}</b> par an, la somme des lignes ci-dessus.
+      </p>
+    </Section>
+  )
+}
+
+function etatMois(m: MoisPlan): string {
+  if (m.etat === 'incomplet') return `pas comparé : il manque ${m.manquants.join(', ')}`
+  if (m.etat === 'vide') return 'pas comparé : aucun relevé encore'
+  if (m.etat === 'en-cours') return 'en cours'
+  return ''
+}
+
+export default async function Plan({ searchParams }: { searchParams: Promise<{ ok?: string; erreur?: string }> }) {
+  const sp = await searchParams
+  const t = bd()
+  const b = construireBase(t)
+  if (!b)
     return (
       <>
         <Retour href="/analyses" libelle="Analyses" />
         <Vide titre="Aucune opération encore" texte="Le plan part de vos 12 derniers mois de relevés." action={<Link className="b-btn b-btn--pri" href="/deposer">Déposer un relevé</Link>} />
       </>
     )
-  const [mesures, rien] = preReglages(b)
-  const sans = lancer(b.base, rien.p).k
-  const avec = lancer(b.base, mesures.p).k
-  const an = sans.anPlein
-  const effet = avec.budgetAn1 - sans.budgetAn1
-  const reste = Math.max(0, -avec.budgetAn1)
-  // Ce que rapporte chaque mesure : l'écart entre ce qui a été mesuré et votre cible, par mois.
-  const parMesure = b.base.depenses
-    .map((d) => ({ cle: d.id, nom: d.label, cents: c((d.base - (mesures.p.cibles[d.id] ?? d.base)) / 12), note: d.note }))
-    .filter((x) => x.cents > 0)
-    .sort((x, y) => y.cents - x.cents)
-  if (mesures.p.autresEco > 0) parMesure.push({ cle: 'autres', nom: 'Autres économies', cents: c(mesures.p.autresEco), note: undefined })
-  const annules = abonnements(bd()).filter((a) => a.statut === 'annule' && !a.revient).reduce((x, a) => x + a.parMoisCents, 0)
-  const fluxMois = Math.round(e.total.flux / 12)
+  const sv = suiviPlan(t)
+  const r = conclusionPlan(sv)
+  const [mesures] = preReglages(b)
   // L'ordre de remboursement : la dette la plus chère d'abord ; une dette moins chère que la marge se paie à son rythme.
   const tauxMarge = mesures.p.tauxMarge
   const ordre = b.dettes.filter((d) => d.role !== 'ignorer' && d.taux != null).sort((x, y) => (y.taux ?? 0) - (x.taux ?? 0))
+  const rembourser = (
+    <Section titre="Dans quel ordre rembourser" sous={`Un surplus va d’abord à la dette la plus chère. Une dette moins chère que la marge (${String(tauxMarge).replace('.', ',')} %) se paie à son rythme : la rembourser plus vite avec la marge coûterait plus. Pour rembourser une dette liée à un bien loué, empruntez dans un sous-compte à part : ses intérêts restent déductibles.`}>
+      <Rangees
+        lignes={ordre.map((d, i) => ({
+          cle: d.compteId,
+          gauche: <>{i + 1}. {d.nom}<span className="note b-muted"> · {String(d.taux).replace('.', ',')} %{d.bienId ? ' · liée à un bien' : ''}{(d.taux ?? 0) < tauxMarge && d.role !== 'marge' ? ' · à son rythme' : ''}</span></>,
+          droite: montant(d.solde),
+        }))}
+      />
+    </Section>
+  )
+
+  // Sans plan figé : ce que serait le plan, et le bouton qui le fige.
+  if (!sv) {
+    const propose = planPropose(t)
+    const an1 = propose?.cibles.slice(0, 12) ?? []
+    return (
+      <>
+        <Retour href="/analyses" libelle="Analyses" />
+        <Tete
+          sur="Le plan avance-t-il ?"
+          titre={r.titre}
+          contexte="Figer le plan enregistre une cible par mois sur 36 mois, tirée du simulateur (scénario « Vos mesures », vos budgets), saisons comprises : le boni à son mois, les grosses dépenses au mois où elles reviennent. Chaque mois clos et complet est ensuite comparé à sa cible."
+        />
+        <Message ok={sp.ok} erreur={sp.erreur} />
+        {propose ? (
+          <>
+            <Section titre="Le plan, si vous le figez aujourd’hui" sous={`Surplus ou déficit visé chaque mois, de ${nomMoisAnnee(an1[0].mois)} à ${nomMoisAnnee(an1[an1.length - 1].mois)}. Les cibles ne bougent plus ensuite, même quand de nouveaux relevés arrivent.`}>
+              <Rangees lignes={an1.map((m) => ({ cle: m.mois, gauche: nomMoisAnnee(m.mois), droite: montant(Math.round(m.ecart * 100), { signe: true }) }))} />
+              <form action={planAction} className="plan-actions">
+                <input type="hidden" name="mode" value="figer" />
+                <button className="b-btn b-btn--pri" type="submit">Figer le plan</button>
+              </form>
+            </Section>
+            {propose.passage && <Passage p={propose.passage} sous="Ce qui sépare ce que vous avez vécu sur 12 mois de la première année du plan. Chaque ligne tirée des relevés mène à ses opérations." />}
+          </>
+        ) : (
+          <Vide titre="La projection attend la mise en route" texte="Naissances, rentes, rôle de chaque paie : sans elles, le simulateur ne projette pas, et le plan n’a pas de cible." action={<Link className="b-btn b-btn--pri" href="/reglages/mise-en-route">Terminer la mise en route</Link>} />
+        )}
+        {rembourser}
+      </>
+    )
+  }
+
+  const { plan } = sv
+  const n = sv.compares.length
+  const e = sv.ecartCumuleCents
+  // Le graphique : la première année du plan, prolongée jusqu'au dernier mois clos si le plan est plus ancien.
+  const apres = sv.mois.findIndex((m) => m.mois > sv.dernierClos)
+  const jusqua = Math.min(sv.mois.length, Math.max(12, (apres < 0 ? sv.mois.length : apres) + 1))
+  const fenetre = sv.mois.slice(0, jusqua)
+  const clos = sv.mois.filter((m) => m.etat !== 'a-venir')
+  const premier = plan.cibles[0].mois
   return (
     <>
       <Retour href="/analyses" libelle="Analyses" />
       <Tete
         sur="Le plan avance-t-il ?"
-        titre={reponsePlan(bd())?.titre ?? 'Le plan avance-t-il ?'}
-        chiffre={<span className="chiffre b-num">{montant(c(avec.budgetAn1), { signe: true })}<span className="note"> / mois en {an}</span></span>}
-        contexte={`Une seule base : la projection ${an} du simulateur, sans puis avec vos mesures (vos budgets). Cible : un flux à 0 $ par mois, une marge qui arrête de monter.`}
+        titre={r.titre}
+        chiffre={
+          n ? (
+            <span className="chiffre b-num">
+              {montant(e, { signe: true })}
+              <span className="note"> {e >= 0 ? 'd’avance' : 'de retard'} sur le plan</span>
+            </span>
+          ) : undefined
+        }
+        contexte={`Plan du ${dateCourte(plan.figeLe)}, scénario « ${plan.nom} » : une cible par mois de ${nomMoisAnnee(premier)} à ${nomMoisAnnee(plan.cibles[plan.cibles.length - 1].mois)}, saisons comprises. Seuls les mois clos dont tous les relevés sont arrivés sont comparés.`}
       />
-      <Kpis>
-        <Kpi titre={`${an} sans mesures`} valeur={`${montant(c(sans.budgetAn1), { signe: true })}/mois`} note="projection du simulateur" ton={sans.budgetAn1 < 0 ? 'mauvais' : 'bon'} />
-        <Kpi titre="Vos mesures" valeur={`${montant(c(effet), { signe: true })}/mois`} note={effet >= 0 ? 'si elles tiennent' : 'vos budgets dépassent ce qui a été dépensé'} ton={effet > 0 ? 'bon' : effet < 0 ? 'mauvais' : undefined} />
-        <Kpi titre={`${an} avec mesures`} valeur={`${montant(c(avec.budgetAn1), { signe: true })}/mois`} note={avec.budgetAn1 < 0 ? 'déficit restant' : 'surplus'} ton={avec.budgetAn1 < 0 ? 'mauvais' : 'bon'} />
-        <Kpi titre="Reste à trouver" valeur={reste ? `${montant(c(reste))}/mois` : 'cible atteinte'} note={reste ? 'dans le simulateur : « Autres économies »' : 'flux à 0 $ ou mieux'} ton={reste ? 'mauvais' : 'bon'} />
-      </Kpis>
-      <div className="cote" style={{ marginBottom: 16 }}>
-        <Section titre="Ce que rapportent vos mesures, par mois" sous="L’écart entre les 12 derniers mois et votre budget, catégorie par catégorie. Les budgets se changent dans Analyses › Budget.">
-          {parMesure.length ? <Barres lignes={parMesure} /> : <p className="note b-muted" style={{ margin: 0 }}>Aucune mesure encore : fixez des budgets sous les 12 derniers mois dans <Link href="/analyses/budget">Budget</Link>.</p>}
-          {annules > 0 && <p className="note b-muted">Abonnements annulés : {montant(annules)} par mois de plus, pas encore comptés dans la projection (ils restent dans les 12 derniers mois mesurés).</p>}
-        </Section>
-        <Section titre="Pourquoi pas le flux mesuré ?" sous="Le flux des 12 derniers mois est le passé ; la projection applique le présent (paiements au plein montant, revenus qui reviennent, allocations qui finissent, intérêts sur le solde actuel).">
-          <Rangees
-            lignes={[
-              { cle: 'f', gauche: 'Flux mesuré, par mois (12 mois)', droite: montant(fluxMois, { signe: true }) },
-              { cle: 'e', gauche: `Ce qui change en ${an} (revenus isolés, paiements, allocations, intérêts…)`, droite: montant(c(sans.budgetAn1) - fluxMois, { signe: true }) },
-            ]}
-            total={c(sans.budgetAn1)}
-            signe
-            libelleTotal={`Projection ${an} sans mesures`}
-          />
-          <p className="note b-muted">Le détail se lit dans le <Link href="/patrimoine/simulateur">simulateur</Link>, année par année.</p>
-        </Section>
-      </div>
-      <Section titre="Dans quel ordre rembourser" sous={`Un surplus va d’abord à la dette la plus chère. Une dette moins chère que la marge (${String(tauxMarge).replace('.', ',')} %) se paie à son rythme : la rembourser plus vite avec la marge coûterait plus. Pour rembourser une dette liée à un bien loué, empruntez dans un sous-compte à part : ses intérêts restent déductibles.`}>
-        <Rangees
-          lignes={ordre.map((d, i) => ({
-            cle: d.compteId,
-            gauche: <>{i + 1}. {d.nom}<span className="note b-muted"> · {String(d.taux).replace('.', ',')} %{d.bienId ? ' · liée à un bien' : ''}{(d.taux ?? 0) < tauxMarge && d.role !== 'marge' ? ' · à son rythme' : ''}</span></>,
-            droite: montant(d.solde),
-          }))}
+      <Message ok={sp.ok} erreur={sp.erreur} />
+      <Section titre="Réel cumulé contre plan cumulé" sous={n ? `Depuis ${nomMoisAnnee(premier)}, ${n} mois comparé${n > 1 ? 's' : ''}. Au-dessus du plan : de l’avance ; en dessous : du retard.` : `Le premier point du réel apparaît quand ${nomMoisAnnee(premier)} est clos et que ses relevés sont arrivés.`}>
+        <Courbes
+          etiquettes={fenetre.map((m) => court(m.mois))}
+          series={[
+            { nom: 'Plan cumulé', couleur: 'var(--data-ref)', valeurs: fenetre.map((m) => m.planCumuleCents), pointille: true },
+            // Une série sans aucun point ferait un tracé vide : le réel n'apparaît qu'avec un premier mois comparé.
+            ...(n ? [{ nom: 'Réel cumulé', couleur: 'var(--data)', valeurs: fenetre.map((m) => m.reelCumuleCents) }] : []),
+          ]}
+          libelle="Surplus cumulé depuis le début du plan : réel contre plan"
         />
+        {sv.enAttente.length > 0 && (
+          <p className="note plan-attente">
+            {sv.enAttente.map((m) => `${nomMoisAnnee(m.mois)} n’est pas comparé : ${m.etat === 'vide' ? 'aucun relevé encore' : `il manque ${m.manquants.join(', ')}`}.`).join(' ')} Il compte dès que le relevé arrive. <Link href="/deposer">Déposer</Link>
+          </p>
+        )}
+        <DouVient titre="Comment le suivi est calculé">
+          <p className="note">
+            Chaque mois, le réel est ce qui est entré moins ce qui est sorti des comptes chèques, cartes et marge (le flux de l’écran Flux). La cible est le surplus ou le déficit que le simulateur prévoyait pour ce mois le jour où le plan a été figé : un mois de boni vise plus haut, un mois de grosses dépenses plus bas.
+          </p>
+          <p className="note">
+            Un mois incomplet n’est pas comparé : réel et plan avancent ensemble jusqu’à l’arrivée du relevé. Aujourd’hui signale le plan quand le retard cumulé dépasse {montant(SEUIL_RETARD_CENTS)} à la fin de {MOIS_DE_SUITE} mois comparés de suite.
+          </p>
+        </DouVient>
       </Section>
-      <Section titre="Suivi mensuel contre la cible">
-        <p className="corps" style={{ margin: 0 }}>Chaque mois clos, le flux réel sera comparé à la projection « avec mesures » du même mois ; un mois sous la projection deviendra un élément d’Aujourd’hui.</p>
+      {clos.length > 0 && (
+        <Section titre="Mois par mois" sous="Chaque mois mène à ses opérations.">
+          <Comparatif
+            colonnes={['Cible', 'Réel']}
+            ecart="Écart"
+            lignes={clos.map((m) => ({
+              libelle: (
+                <>
+                  <Link href={lienOperations({ mois: m.mois })}>{nomMoisAnnee(m.mois)}</Link>
+                  {m.etat !== 'compare' && <span className="note b-muted"> · {etatMois(m)}</span>}
+                </>
+              ),
+              valeurs: [montant(m.cibleCents, { signe: true }), m.reelCents != null ? montant(m.reelCents, { signe: true }) : '—'],
+              ecart: m.reelCents != null ? montant(m.reelCents - m.cibleCents, { signe: true }) : '—',
+            }))}
+          />
+        </Section>
+      )}
+      {plan.passage && <Passage p={plan.passage} sous={`Comment le plan a été construit le ${dateCourte(plan.figeLe)} : ce qui sépare les 12 mois mesurés alors de la première année du plan. Chaque ligne tirée des relevés mène à ses opérations.`} />}
+      {rembourser}
+      <Section titre="Refaire le plan" sous="Refaire recalcule les 36 cibles à partir des relevés et des budgets d’aujourd’hui. L’ancien plan reste au journal des modifications (Réglages › Système) et se rétablit par « Annuler ».">
+        {plan.versionMoteur !== VERSION_MOTEUR && <p className="note b-muted">Ce plan a été figé avec une version précédente du simulateur ; le refaire applique ses corrections.</p>}
+        <form action={planAction} className="plan-actions">
+          <input type="hidden" name="mode" value="refaire" />
+          <button className="b-btn b-btn--sec" type="submit">Refaire le plan</button>
+        </form>
       </Section>
     </>
   )
