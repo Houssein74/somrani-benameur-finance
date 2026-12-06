@@ -77,6 +77,8 @@ export function verifierHypotheses(v: unknown): Hypotheses {
     etudes: [...(x.etudes ?? [])],
   }
   if (h.h.naissance && !MOIS.test(h.h.naissance)) throw new Error('Naissance : au format AAAA-MM.')
+  if (h.d.naissance && !MOIS.test(h.d.naissance)) throw new Error('Naissance : au format AAAA-MM.')
+  if (h.d.naissance) h.rentes.d65 = Number(h.d.naissance.slice(0, 4)) + 65
   if (h.allocFin && !MOIS.test(h.allocFin)) throw new Error('Fin des allocations : au format AAAA-MM.')
   for (const r of Object.values(h.roles)) if (!(r in ROLES)) throw new Error(`Rôle inconnu : ${r}`)
   for (const r of Object.values(h.rolesDettes)) if (!(r in ROLES_DETTE)) throw new Error(`Rôle de dette inconnu : ${r}`)
@@ -114,7 +116,7 @@ export function hypothesesDuFormulaire(f: FormData, avant: Hypotheses): Hypothes
   return verifierHypotheses({
     ...avant,
     h: { ...avant.h, nom: g('hNom') || avant.h.nom, naissance: g('hNaissance'), serviceA65: n('serviceA65', avant.h.serviceA65, 1, 50) },
-    d: { ...avant.d, nom: g('dNom') || avant.d.nom },
+    d: { ...avant.d, nom: g('dNom') || avant.d.nom, naissance: g('dNaissance') },
     roles,
     rolesDettes,
     moisBoni: n('moisBoni', avant.moisBoni, 1, 12),
@@ -130,7 +132,7 @@ export function hypothesesDuFormulaire(f: FormData, avant: Hypotheses): Hypothes
       dRrq: n('dRrq', 0),
       dPsv: n('dPsv', 0),
       dDep: n('dDep', 0, 0, 2100),
-      d65: n('d65', 0, 0, 2100),
+      d65: MOIS.test(g('dNaissance')) ? Number(g('dNaissance').slice(0, 4)) + 65 : g('d65') ? n('d65', 0, 0, 2100) : avant.rentes.d65,
       hecPre: pre,
       hecPost: post,
     },

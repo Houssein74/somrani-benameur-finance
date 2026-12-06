@@ -85,8 +85,8 @@ export default async function Hypotheses({ searchParams }: { searchParams: Promi
             </div>
             <div className="stack">
               <Champ nom="dNom" libelle="Prénom de votre conjoint ou conjointe" valeur={D} largeur={220} />
+              <Champ nom="dNaissance" libelle={`Mois de naissance de ${D}`} valeur={h.d.naissance ?? ''} type="month" placeholder="AAAA-MM" aide={`Fixe l’année de ses 65 ans${r.d65 ? ` (${r.d65})` : ''}.`} largeur={200} />
               <Champ nom="dDep" libelle={`Année où ${D} quitte son emploi`} valeur={r.dDep || ''} inputMode="numeric" aide="Ses rentes ci-dessous dépendent de cette année." />
-              <Champ nom="d65" libelle={`Année des 65 ans de ${D}`} valeur={r.d65 || ''} inputMode="numeric" />
             </div>
           </div>
         </Section>

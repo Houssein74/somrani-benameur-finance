@@ -29,7 +29,8 @@ export type RoleDette = keyof typeof ROLES_DETTE
 /** Ce que vous entrez une fois : rien de cela n'est dans vos relevés. Montants en dollars. */
 export type Hypotheses = {
   h: { nom: string; naissance: string; serviceA65: number; membre: string }
-  d: { nom: string; membre: string }
+  /** Naissance de la personne 2 (AAAA-MM) : fixe l'année de ses 65 ans (rentes.d65). */
+  d: { nom: string; membre: string; naissance?: string }
   /** Rôle de chaque source de revenu (clé de la source), et motifs qui proposent un rôle d'après le texte du dépôt. */
   roles: Record<string, Role>
   rolesParMotif: { motif: string; role: Role }[]
@@ -48,7 +49,7 @@ export type Hypotheses = {
 
 export const HYPOTHESES_VIDES: Hypotheses = {
   h: { nom: 'Personne 1', naissance: '', serviceA65: 25, membre: 'houssein' },
-  d: { nom: 'Personne 2', membre: 'ferdaous' },
+  d: { nom: 'Personne 2', membre: 'ferdaous', naissance: '' },
   roles: {},
   rolesParMotif: [],
   rolesDettes: {},
@@ -259,6 +260,7 @@ export function construireBase(t: BD, aujourdhui?: string): BaseConstruite | nul
   const evaluation = (bien: string) => t.select().from(s.evaluation).where(eq(s.evaluation.bienId, bien)).orderBy(desc(s.evaluation.date)).limit(1).get()?.valeurCents ?? 0
   const duplex = dollars(evaluation('duplex'))
   if (!duplex) manques.push({ champ: 'duplex', texte: 'La valeur du duplex manque (Réglages › Comptes › Biens).' })
+  if (!h.d.naissance && !h.rentes.d65) manques.push({ champ: 'naissance-d', texte: `La date de naissance de ${h.d.nom} manque : elle fixe l’année de ses 65 ans.` })
   if (!h.h.naissance) manques.push({ champ: 'naissance', texte: `La date de naissance de ${h.h.nom} manque : elle fixe l’année de ses 65 ans.` })
   if (!h.rentes.bn65 && !h.rentes.rrqH) manques.push({ champ: 'rentes', texte: 'Les rentes de retraite ne sont pas entrées : la retraite serait sans rente.' })
   const prets = ds.filter((d) => d.role === 'pret').map((d) => ({ id: d.compteId, nom: d.nom, solde: dollars(d.solde), paiement: dollars(d.paiement), taux: d.taux ?? 0 }))
