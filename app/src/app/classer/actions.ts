@@ -27,6 +27,24 @@ export async function demanderAClaudeAction() {
   retour({ ok: 'Claude classe les marchands en arrière-plan. Rafraîchissez la page dans une minute ou deux.' })
 }
 
+/** Les propositions d'un lien, revues à l'écran : chaque marchand coché prend la catégorie choisie. */
+export async function choisirPlusieursAction(f: FormData) {
+  const membre = await qui()
+  let marchands = 0
+  let ops = 0
+  try {
+    for (const id of f.getAll('marchand').map(String)) {
+      const cat = String(f.get(`categorie:${id}`) ?? '')
+      if (!cat) continue
+      ops += choisirCategorie(bd(), id, cat, membre)
+      marchands++
+    }
+  } catch (e) {
+    retour({ erreur: e instanceof Error ? e.message : 'Échec de l’enregistrement.' })
+  }
+  retour({ ok: `${marchands} marchand(s) classé(s) : ${ops} opération(s) suivent ces choix, et les prochaines aussi.` })
+}
+
 export async function choisirAction(f: FormData) {
   const membre = await qui()
   const id = String(f.get('marchand') ?? '')
