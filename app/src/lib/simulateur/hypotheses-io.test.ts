@@ -21,7 +21,7 @@ describe('hypothèses du simulateur', () => {
 
   it('prend un formulaire, garde les rôles choisis et refuse l’illisible', () => {
     const h = hypothesesDuFormulaire(
-      formulaire({ hNom: 'Alex', dNom: 'Sam', hNaissance: '1975-06', serviceA65: '30', moisBoni: '1', 'role:PAIE A': 'hec', 'roleDette:pret-1': 'pret', bn65: '40 000', rrqH: '15000,50', hecPre: '2030:10000', hecPost: '2030:12000', rsu: '', anFin: '2060', dDep: '2032', d65: '2035' }),
+      formulaire({ hNom: 'Alex', dNom: 'Sam', hNaissance: '1975-06', dNaissance: '1970-02', serviceA65: '30', moisBoni: '1', 'role:PAIE A': 'hec', 'roleDette:pret-1': 'pret', bn65: '40 000', rrqH: '15000,50', 'lignes:rrum': '1', 'rrum-an': '2030', 'rrum-avant': '10000', 'rrum-apres': '12000', anFin: '2060', dDep: '2032' }),
       HYPOTHESES_VIDES,
     )
     expect(h.h).toMatchObject({ nom: 'Alex', naissance: '1975-06', serviceA65: 30 })
@@ -29,9 +29,10 @@ describe('hypothèses du simulateur', () => {
     expect(h.rolesDettes['pret-1']).toBe('pret')
     expect(h.rentes).toMatchObject({ bn65: 40_000, rrqH: 15_000.5, dDep: 2032, d65: 2035, hecPre: [[2030, 10_000]] })
     expect(h.anFin).toBe(2060)
-    expect(() => hypothesesDuFormulaire(formulaire({ hNaissance: '1975' }), HYPOTHESES_VIDES)).toThrow(/AAAA-MM/)
-    expect(() => hypothesesDuFormulaire(formulaire({ bn65: 'beaucoup' }), HYPOTHESES_VIDES)).toThrow(/bn65/)
-    expect(() => hypothesesDuFormulaire(formulaire({ hecPre: '2030' }), HYPOTHESES_VIDES)).toThrow(/Rentes/)
+    expect(h.rentes.hecPost).toEqual([[2030, 12_000]])
+    expect(() => hypothesesDuFormulaire(formulaire({ hNaissance: '1975' }), HYPOTHESES_VIDES)).toThrow(/mois et l’année/)
+    expect(() => hypothesesDuFormulaire(formulaire({ bn65: 'beaucoup' }), HYPOTHESES_VIDES)).toThrow(/rente de Personne 1 à 65 ans/)
+    expect(() => hypothesesDuFormulaire(formulaire({ 'lignes:rrum': '1', 'rrum-an': '', 'rrum-avant': '2030' }), HYPOTHESES_VIDES)).toThrow(/Une ligne de rente/)
   })
 
   it('reprend un fichier ou un lien vérifiés', () => {
@@ -75,10 +76,10 @@ describe('conditions des dettes dans un lien', () => {
 
 describe('naissance de la personne 2', () => {
   it('fixe l’année de ses 65 ans', () => {
-    const h = hypothesesDuFormulaire(formulaire({ hecPre: '', hecPost: '', rsu: '', etudes: '', dNaissance: '1980-04' }), { ...HYPOTHESES_VIDES, rentes: { ...HYPOTHESES_VIDES.rentes, d65: 2040 } })
+    const h = hypothesesDuFormulaire(formulaire({ dNaissance: '1980-04' }), { ...HYPOTHESES_VIDES, rentes: { ...HYPOTHESES_VIDES.rentes, d65: 2040 } })
     expect(h.d.naissance).toBe('1980-04')
     expect(h.rentes.d65).toBe(2045)
-    const sans = hypothesesDuFormulaire(formulaire({ hecPre: '', hecPost: '', rsu: '', etudes: '' }), { ...HYPOTHESES_VIDES, rentes: { ...HYPOTHESES_VIDES.rentes, d65: 2040 } })
+    const sans = hypothesesDuFormulaire(formulaire({ dNaissance: '' }), { ...HYPOTHESES_VIDES, rentes: { ...HYPOTHESES_VIDES.rentes, d65: 2040 } })
     expect(sans.rentes.d65).toBe(2040)
     expect(() => verifierHypotheses({ d: { nom: 'X', naissance: '04/1980' } })).toThrow()
   })

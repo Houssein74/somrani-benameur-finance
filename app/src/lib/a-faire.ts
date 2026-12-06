@@ -9,6 +9,7 @@ import { gardesALire } from './documents/pieces'
 import { lieuxAAttribuer } from './documents/factures'
 import { rapportAirbnb, tauxMarginal } from './chalet-impot'
 import { construireBase } from './simulateur/base'
+import { etatMiseEnRoute } from './mise-en-route'
 import { aRevoir } from './parametres-annuels'
 import { lirePlan } from './aujourdhui/sources-plan'
 import { dateCourte } from './format'
@@ -26,7 +27,7 @@ export function etapesAFaire(t: BD): Etape[] {
   const airbnb = rapportAirbnb(t)
   const cours = lireCleCours() != null
   const b = construireBase(t)
-  const manques = b?.manques.length ?? 0
+  const mer = etatMiseEnRoute(t, b)
   const budgets = t.select({ n: sql<number>`count(*)` }).from(s.budget).get()?.n ?? 0
   const revoir = aRevoir(t).length
   const biens = t.select().from(s.bien).where(eq(s.bien.actif, true)).all()
@@ -41,7 +42,7 @@ export function etapesAFaire(t: BD): Etape[] {
     { cle: 'taux', titre: 'Entrer votre taux marginal d’impôt', fait: taux != null, etat: taux != null ? `${String(taux).replace('.', ',')} %.` : 'Pas encore entré.', pourquoi: 'Pour estimer l’impôt du chalet. Il figure sur votre avis de cotisation, ou demandez-le à votre fiscaliste.', lien: '/analyses/chalet#impot', action: 'Entrer' },
     { cle: 'airbnb', titre: 'Ajouter le rapport des transactions d’Airbnb', fait: airbnb != null, etat: airbnb ? `Ajouté le ${airbnb.importeLe}, ${pluriel(airbnb.lignes.length, 'réservation', 'réservations')}.` : 'Pas encore ajouté : les frais Airbnb manquent, et les revenus du chalet sont nets.', pourquoi: 'Airbnb verse net de ses frais. Son rapport CSV les reconstitue.', lien: '/analyses/chalet#impot', action: 'Ajouter le rapport' },
     { cle: 'cours', titre: 'Entrer la clé Twelve Data', fait: cours, etat: cours ? 'Clé enregistrée : cours chaque soir de semaine.' : 'Sans clé : les placements restent à la valeur du dernier relevé.', pourquoi: 'Les cours de clôture de vos titres, gratuits jusqu’à 800 appels par jour.', lien: '/patrimoine/placements', action: 'Entrer la clé' },
-    { cle: 'hypotheses', titre: 'Compléter les hypothèses du simulateur', fait: !!b && manques === 0, etat: !b ? 'Pas encore de relevés.' : manques === 0 ? 'Complètes.' : `${pluriel(manques, 'hypothèse manque', 'hypothèses manquent')}.`, pourquoi: 'Naissances, rentes, rôle de chaque paie : sans elles, la projection n’est pas honnête.', lien: '/patrimoine/hypotheses', action: 'Compléter' },
+    { cle: 'mise-en-route', titre: `Terminer la mise en route (${mer.faites} sur ${mer.total})`, fait: !!b && mer.faites === mer.total, etat: !b ? 'Pas encore de relevés.' : mer.faites === mer.total ? 'Les six étapes sont faites.' : `Prochaine étape : ${mer.etapes.find((e) => !e.fait)!.titre}.`, pourquoi: 'Naissances, paies, rentes, dettes, études, ce qui s’en vient : l’app propose ce qu’elle a trouvé, vous confirmez. Sans cela, la projection n’est pas juste.', lien: '/reglages/mise-en-route', action: 'Continuer' },
     { cle: 'budgets', titre: 'Fixer vos budgets', fait: budgets > 0, etat: budgets > 0 ? `${pluriel(budgets, 'budget', 'budgets')}.` : 'Aucun budget.', pourquoi: 'Le scénario « Vos mesures » du simulateur les prend.', lien: '/analyses/budget#proposer', action: 'Fixer' },
     { cle: 'valeurs', titre: 'Donner la valeur de chaque bien', fait: sansValeur.length === 0, etat: sansValeur.length === 0 ? 'Chaque bien a sa valeur.' : `Sans valeur : ${sansValeur.join(', ')}.`, pourquoi: 'La valeur nette et la vente du chalet dans le simulateur.', lien: '/patrimoine/valeur-nette', action: 'Entrer' },
     { cle: 'parametres', titre: 'Revoir les paramètres annuels', fait: revoir === 0, etat: revoir === 0 ? 'À jour.' : `${pluriel(revoir, 'paramètre', 'paramètres')} à revoir pour la nouvelle année.`, pourquoi: 'Plafonds CELI et REER, SCEE, seuil de la PSV.', lien: '/reglages/parametres', action: 'Revoir' },

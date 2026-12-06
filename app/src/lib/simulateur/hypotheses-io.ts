@@ -117,58 +117,160 @@ export function verifierHypotheses(v: unknown): Hypotheses {
   if (h.moisBoni < 1 || h.moisBoni > 12) throw new Error('Mois du boni : de 1 à 12.')
   if (h.regimes.rrumPartAvant2025 != null && h.regimes.rrumPartAvant2025 > 100) throw new Error('Part du service d’avant 2025 : de 0 à 100 %.')
   for (const [k, v] of [['bnReductionConjoint', h.regimes.bnReductionConjoint], ['gainPart', h.fiscal.gainPart], ['gainTaux', h.fiscal.gainTaux], ['impotRetraite', h.fiscal.impotRetraite]] as const) if (v > 100) throw new Error(`Valeur illisible : ${k}`)
+  if (h.h.retraiteAge != null && !(Number.isFinite(h.h.retraiteAge) && h.h.retraiteAge >= 50 && h.h.retraiteAge <= 75)) throw new Error('Âge de retraite visé : de 50 à 75 ans.')
+  if (h.achat != null && !(Number.isFinite(h.achat.an) && h.achat.an >= 2000 && h.achat.an <= 2100 && Number.isFinite(h.achat.montant) && h.achat.montant > 0)) throw new Error('Grand achat : une année et un montant.')
   if (h.horizon.finAge < 70 || h.horizon.finAge > 110 || h.horizon.esperanceVie < 65 || h.horizon.esperanceVie > 110) throw new Error('Âges de la projection : de 65 à 110 ans.')
   return h
 }
 
-/** Les hypothèses d'un formulaire de l'écran Hypothèses. */
+/**
+ * Les hypothèses d'une étape de la mise en route. Seuls les champs présents dans le formulaire changent : une étape
+ * s'enregistre seule, et l'enregistrer sans rien toucher laisse les hypothèses identiques. Aucun code à taper : les
+ * listes arrivent en lignes (`lignes:rrum`, `lignes:etude`, `lignes:rsu` marquent une liste présente, même vide ; chaque colonne est un champ répété).
+ * Une valeur proposée par l'app (`<champ>-propose`) qui n'a pas été changée n'est pas écrite : elle reste proposée.
+ * Exception : `roles-confirmer` (aucun rôle encore choisi) écrit tous les rôles du formulaire, proposés compris.
+ */
 export function hypothesesDuFormulaire(f: FormData, avant: Hypotheses): Hypotheses {
+  const a = (k: string) => f.has(k)
   const g = (k: string) => String(f.get(k) ?? '').trim()
-  const n = (k: string, defaut: number, min = 0, max = 10_000_000) => {
+  /** Un nombre du formulaire ; vide : `vide` (0 pour un montant ou une année inconnue), sinon la valeur d'avant. */
+  const n = (k: string, defaut: number, min = 0, max = 10_000_000, libelle = k, vide = defaut): number => {
+    if (!a(k)) return defaut
+    if (g(k) === '') return vide
     const v = nombre(g(k), min, max)
-    if (g(k) !== '' && v == null) throw new Error(`Valeur illisible : ${k}`)
-    return v ?? defaut
+    if (v == null) throw new Error(`Valeur illisible : ${libelle}.`)
+    return v
   }
-  const pre = lireCourbe(g('hecPre'))
-  const post = lireCourbe(g('hecPost'))
-  const rsu = lireRsu(g('rsu'))
-  const etudes = lireEtudes(g('etudes'))
-  if (!etudes) throw new Error('Études : écrivez « Prénom:première année:nombre d’années; … ».')
-  if (!pre || !post) throw new Error('Rentes de la personne 2 : écrivez « année:montant; année:montant ».')
-  if (!rsu) throw new Error('Unités d’actions : écrivez « AAAA-MM:montant; … ».')
+  const nOuNul = (k: string, defaut: number | null, min: number, max: number, libelle: string): number | null => {
+    if (!a(k)) return defaut
+    if (g(k) === '') return null
+    const v = nombre(g(k), min, max)
+    if (v == null) throw new Error(`Valeur illisible : ${libelle}.`)
+    return v
+  }
+  const mois = (k: string, defaut: string, libelle: string) => {
+    if (!a(k)) return defaut
+    if (g(k) && !MOIS.test(g(k))) throw new Error(`${libelle} : choisissez le mois et l’année.`)
+    return g(k)
+  }
+  const colonnes = (nom: string, cols: string[]) => {
+    const vals = cols.map((c) => f.getAll(`${nom}-${c}`).map((x) => String(x).trim()))
+    const nb = Math.max(0, ...vals.map((v) => v.length))
+    return Array.from({ length: nb }, (_, i) => Object.fromEntries(cols.map((c, j) => [c, vals[j][i] ?? '']))).filter((l) => cols.some((c) => !c.endsWith('propose') && l[c] !== ''))
+  }
+  // Rôles : un rôle choisi égal au rôle proposé reste proposé, sauf s'il était déjà choisi.
   const roles: Record<string, Role> = { ...avant.roles }
   const rolesDettes: Record<string, RoleDette> = { ...avant.rolesDettes }
   for (const [k, v] of f.entries()) {
-    if (k.startsWith('role:') && typeof v === 'string' && v in ROLES) roles[k.slice(5)] = v as Role
-    if (k.startsWith('roleDette:') && typeof v === 'string' && v in ROLES_DETTE) rolesDettes[k.slice(10)] = v as RoleDette
+    if (typeof v !== 'string') continue
+    if (k.startsWith('role:') && v in ROLES) {
+      const cle = k.slice(5)
+      if (cle in avant.roles || v !== g(`role-propose:${cle}`) || a('roles-confirmer')) roles[cle] = v as Role
+    }
+    if (k.startsWith('roleDette:') && v in ROLES_DETTE) {
+      const id = k.slice(10)
+      if (id in avant.rolesDettes || v !== g(`roleDette-propose:${id}`)) rolesDettes[id] = v as RoleDette
+    }
   }
-  return verifierHypotheses({
+  // Âge de retraite visé : 65 ans par défaut ; laissé à 65 sans réponse antérieure, il reste absent.
+  const h = { ...avant.h, nom: a('hNom') ? g('hNom') || avant.h.nom : avant.h.nom, naissance: mois('hNaissance', avant.h.naissance, 'Naissance'), serviceA65: n('serviceA65', avant.h.serviceA65, 1, 50, 'années de participation') }
+  if (a('hRetraiteAge')) {
+    const age = n('hRetraiteAge', 65, 50, 75, 'âge de retraite visé')
+    if (avant.h.retraiteAge != null || age !== 65) h.retraiteAge = age
+  }
+  const dNaissance = mois('dNaissance', avant.d.naissance ?? '', 'Naissance')
+  const d: Hypotheses['d'] = { ...avant.d, nom: a('dNom') ? g('dNom') || avant.d.nom : avant.d.nom }
+  if (dNaissance || avant.d.naissance != null) d.naissance = dNaissance
+  let { hecPre, hecPost } = avant.rentes
+  if (a('lignes:rrum')) {
+    const lignes = colonnes('rrum', ['an', 'avant', 'apres'])
+    const pts = (col: 'avant' | 'apres'): Courbe =>
+      lignes.filter((l) => l[col] !== '').map((l) => {
+        const an = nombre(l.an, 1990, 2100)
+        const m = nombre(l[col])
+        if (an == null || m == null) throw new Error('Une ligne de rente selon l’année de départ est incomplète : l’année et le montant.')
+        return [an, m] as [number, number]
+      }).sort((x, y) => x[0] - y[0])
+    hecPre = pts('avant')
+    hecPost = pts('apres')
+  }
+  let etudes = avant.etudes
+  if (a('lignes:etude'))
+    etudes = colonnes('etude', ['nom', 'debut', 'annees', 'cout', 'cout-propose']).map((l, i) => {
+      const debut = nombre(l.debut, 2000, 2100)
+      const annees = nombre(l.annees, 1, 10)
+      if (!l.nom || l.nom.length > 40 || debut == null || annees == null) throw new Error('Une ligne d’études est incomplète : le prénom, la première rentrée et le nombre d’années.')
+      const cout = l.cout === '' ? null : nombre(l.cout, 0, 200_000)
+      if (l.cout !== '' && cout == null) throw new Error(`Le coût par an des études de ${l.nom} est illisible.`)
+      const propose = nombre(l['cout-propose'])
+      const deja = avant.etudes[i]?.nom === l.nom ? avant.etudes[i]?.coutAn : avant.etudes.find((e) => e.nom === l.nom)?.coutAn
+      // Le coût proposé d'après les relevés, laissé tel quel, suit les relevés (pas de coût fixé).
+      const garde = cout == null || (deja == null && propose != null && cout === propose) ? undefined : cout
+      return garde != null ? { nom: l.nom, debut, annees, coutAn: garde } : { nom: l.nom, debut, annees }
+    })
+  let rsu = avant.rsu
+  if (a('lignes:rsu'))
+    rsu = colonnes('rsu', ['mois', 'montant']).map((l) => {
+      const net = nombre(l.montant)
+      if (!MOIS.test(l.mois) || net == null) throw new Error('Un dépôt exceptionnel est incomplet : le mois, l’année et le montant.')
+      return { mois: l.mois, net }
+    })
+  let achat = avant.achat
+  if (a('achatAn') || a('achatMontant')) {
+    const an = nombre(g('achatAn'), 2000, 2100)
+    const m = nombre(g('achatMontant'), 1)
+    if ((an == null) !== (m == null)) throw new Error('Grand achat : donnez l’année et le montant, ou laissez les deux vides.')
+    achat = an != null && m != null ? { an, montant: m } : avant.achat === undefined ? undefined : null
+  }
+  const x: Hypotheses = {
     ...avant,
-    h: { ...avant.h, nom: g('hNom') || avant.h.nom, naissance: g('hNaissance'), serviceA65: n('serviceA65', avant.h.serviceA65, 1, 50) },
-    d: { ...avant.d, nom: g('dNom') || avant.d.nom, naissance: g('dNaissance') },
+    h,
+    d,
     roles,
     rolesDettes,
-    moisBoni: n('moisBoni', avant.moisBoni, 1, 12),
-    allocFin: g('allocFin'),
-    reeeFinAn: n('reeeFinAn', avant.reeeFinAn, 0, 2100),
+    moisBoni: n('moisBoni', avant.moisBoni, 1, 12, 'mois du boni'),
+    allocFin: mois('allocFin', avant.allocFin, 'Fin des allocations familiales'),
+    reeeFinAn: n('reeeFinAn', avant.reeeFinAn, 0, 2100, 'dernière année de cotisation au REEE', 0),
     rsu,
     etudes,
     rentes: {
-      bn65: n('bn65', 0),
-      hRed: n('hRed', 0, 0, 20),
-      rrqH: n('rrqH', 0),
-      psvH: n('psvH', 0),
-      dRrq: n('dRrq', 0),
-      dPsv: n('dPsv', 0),
-      dDep: n('dDep', 0, 0, 2100),
-      d65: MOIS.test(g('dNaissance')) ? Number(g('dNaissance').slice(0, 4)) + 65 : g('d65') ? n('d65', 0, 0, 2100) : avant.rentes.d65,
-      hecPre: pre,
-      hecPost: post,
+      ...avant.rentes,
+      bn65: n('bn65', avant.rentes.bn65, 0, 10_000_000, `rente de ${avant.h.nom} à 65 ans`, 0),
+      hRed: n('hRed', avant.rentes.hRed, 0, 20, 'réduction par année avant 65 ans'),
+      rrqH: n('rrqH', avant.rentes.rrqH, 0, 10_000_000, `RRQ de ${avant.h.nom}`, 0),
+      psvH: n('psvH', avant.rentes.psvH, 0, 10_000_000, `PSV de ${avant.h.nom}`, 0),
+      dRrq: n('dRrq', avant.rentes.dRrq, 0, 10_000_000, `RRQ de ${avant.d.nom}`, 0),
+      dPsv: n('dPsv', avant.rentes.dPsv, 0, 10_000_000, `PSV de ${avant.d.nom}`, 0),
+      dDep: n('dDep', avant.rentes.dDep, 0, 2100, `année de retraite de ${avant.d.nom}`, 0),
+      hecPre,
+      hecPost,
     },
-    chaletCout: g('chaletCout') ? n('chaletCout', 0) : null,
-    courtageTaux: n('courtageTaux', 0, 0, 30),
-    anFin: n('anFin', 2055, 2030, 2100),
-  })
+    regimes: {
+      ...avant.regimes,
+      bnIndex: n('bnIndex', avant.regimes.bnIndex, 0, 10, 'indexation de la rente de la Banque'),
+      bnReductionConjoint: n('bnReductionConjoint', avant.regimes.bnReductionConjoint, 0, 100, 'réduction pour la rente au conjoint'),
+      rrumAvant2025: n('rrumAvant2025', avant.regimes.rrumAvant2025, 0, 10, 'indexation du RRUM avant 2025'),
+      rrumDepuis2025: n('rrumDepuis2025', avant.regimes.rrumDepuis2025, 0, 10, 'indexation du RRUM depuis 2025'),
+      rrumPartAvant2025: nOuNul('rrumPartAvant2025', avant.regimes.rrumPartAvant2025, 0, 100, 'part du service d’avant 2025'),
+    },
+    fiscal: {
+      ...avant.fiscal,
+      gainPart: n('gainPart', avant.fiscal.gainPart, 0, 100, 'part imposable du gain'),
+      gainTaux: n('gainTaux', avant.fiscal.gainTaux, 0, 100, 'taux sur le gain'),
+      impotRetraite: n('impotRetraite', avant.fiscal.impotRetraite, 0, 100, 'impôt moyen à la retraite'),
+    },
+    horizon: {
+      ...avant.horizon,
+      finAge: n('finAge', avant.horizon.finAge, 70, 110, 'fin de la projection des conseils'),
+      esperanceVie: n('esperanceVie', avant.horizon.esperanceVie, 65, 110, 'âge de jugement des conseils'),
+    },
+    chaletCout: a('chaletCout') ? nOuNul('chaletCout', avant.chaletCout, 0, 100_000_000, 'coût fiscal du chalet') : avant.chaletCout,
+    courtageTaux: n('courtageTaux', avant.courtageTaux, 0, 30, 'taux du compte de placement', 0),
+    anFin: n('anFin', avant.anFin, 2030, 2100, 'fin des graphiques'),
+  }
+  if (achat === undefined) delete x.achat
+  else x.achat = achat
+  return verifierHypotheses(x)
 }
 
 /**

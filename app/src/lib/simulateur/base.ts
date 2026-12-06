@@ -32,7 +32,8 @@ export type RoleDette = keyof typeof ROLES_DETTE
 
 /** Ce que vous entrez une fois : rien de cela n'est dans vos relevés. Montants en dollars. */
 export type Hypotheses = {
-  h: { nom: string; naissance: string; serviceA65: number; membre: string }
+  /** `retraiteAge` : l'âge de retraite visé (mise en route) ; absent, 65 ans. */
+  h: { nom: string; naissance: string; serviceA65: number; membre: string; retraiteAge?: number }
   /** Naissance de la personne 2 (AAAA-MM) : fixe l'année de ses 65 ans (rentes.d65). */
   d: { nom: string; membre: string; naissance?: string }
   /** Rôle de chaque source de revenu (clé de la source), et motifs qui proposent un rôle d'après le texte du dépôt. */
@@ -56,6 +57,8 @@ export type Hypotheses = {
   fiscal: { gainPart: number; gainTaux: number; impotRetraite: number }
   /** Jusqu'où projeter (âge du plus jeune des deux) et l'âge auquel les conseils jugent les options. */
   horizon: { finAge: number; esperanceVie: number }
+  /** Un grand achat prévu (mise en route) : l'année et le montant en dollars d'aujourd'hui ; absent, aucun. */
+  achat?: { an: number; montant: number } | null
 }
 
 export const HYPOTHESES_VIDES: Hypotheses = {
@@ -556,7 +559,7 @@ export function construireBase(t: BD, aujourdhui?: string): BaseConstruite | nul
     fusAm: 20,
     bncdVente: false,
     surplus: 'dettes',
-    hAge: 65,
+    hAge: h.h.retraiteAge || 65,
     hRed: h.rentes.hRed,
     hRrqAge: 65,
     dDep: h.rentes.dDep || a0 + 10,
@@ -575,8 +578,8 @@ export function construireBase(t: BD, aujourdhui?: string): BaseConstruite | nul
     renType: 'fixe',
     tauxApres: Math.round((base.dettes.teuTaux + 0.5) * 100) / 100,
     pretsParMarge: [],
-    achatAn: 0,
-    achatMontant: 0,
+    achatAn: h.achat?.an ?? 0,
+    achatMontant: h.achat?.montant ?? 0,
     impot: h.fiscal.impotRetraite,
     retDep: 80,
     frv: 4,
