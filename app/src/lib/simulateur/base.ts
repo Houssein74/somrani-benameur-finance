@@ -222,14 +222,18 @@ export function construireBase(t: BD, aujourdhui?: string): BaseConstruite | nul
   const cats = t.select().from(s.categorie).where(and(eq(s.categorie.actif, true), eq(s.categorie.nature, 'depense'))).all()
   const budgets = new Map(t.select().from(s.budget).all().map((b) => [b.categorieId, b]))
   const total = (id: string) => dollars([...(parCat.get(id)?.values() ?? [])].reduce((a, v) => a + v, 0))
-  const depenses = [...cats.map((c) => ({ id: c.id, nom: c.nom })), { id: 'sans-categorie', nom: 'À classer' }]
+  const depenses = [...cats.map((c) => ({ id: c.id, nom: c.nom })), { id: 'sans-categorie', nom: 'Dépenses pas encore classées' }]
     .map(({ id, nom }) => {
       const b = budgets.get(id)
       const mesure = Math.round(total(id))
       const cible = b ? Math.round(dollars(b.periode === 'mois' ? b.montantCents * 12 : b.montantCents)) : mesure
+      if (id === 'sans-categorie') return { id, label: nom, base: mesure, cible, note: `12 derniers mois : ${Math.round(mesure / 1000)} k$. Des achats réels sans catégorie (pas des virements) : Claude les classe par marchand dans Déposer › Classer, et ils rejoignent leurs catégories.` }
       return { id, label: nom, base: mesure, cible, note: b ? `Votre budget : ${b.periode === 'mois' ? `${Math.round(dollars(b.montantCents))} $/mois` : `${Math.round(dollars(b.montantCents))} $/an`}` : undefined }
     })
     .filter((d) => d.base > 0 || d.cible > 0)
+  const sansCat = depenses.find((d) => d.id === 'sans-categorie')
+  const totalDep = depenses.reduce((a, d) => a + d.base, 0)
+  if (sansCat && sansCat.base > 0.05 * totalDep) manques.push({ champ: 'sans-categorie', texte: `${Math.round(sansCat.base / 1000)} k$ de dépenses des 12 derniers mois n’ont pas encore de catégorie : le budget les garde en un seul poste. Claude les classe par marchand (Déposer › Classer).` })
   const reee = dollars(-ops.filter((o) => o.nature === 'epargne' && o.montantCents < 0).reduce((a, o) => a + o.montantCents, 0))
   // Dettes, selon leur rôle.
   const ds = dettesSources(t, h, aujourdhui)
