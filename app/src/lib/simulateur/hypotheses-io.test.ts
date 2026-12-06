@@ -72,3 +72,14 @@ describe('conditions des dettes dans un lien', () => {
     expect(lireLien(Buffer.from(JSON.stringify({ dettes: [{ compte: 'x', finTerme: '18/12/2026' }] })).toString('base64url'))).toBeNull()
   })
 })
+
+describe('naissance de la personne 2', () => {
+  it('fixe l’année de ses 65 ans', () => {
+    const h = hypothesesDuFormulaire(formulaire({ hecPre: '', hecPost: '', rsu: '', etudes: '', dNaissance: '1980-04' }), { ...HYPOTHESES_VIDES, rentes: { ...HYPOTHESES_VIDES.rentes, d65: 2040 } })
+    expect(h.d.naissance).toBe('1980-04')
+    expect(h.rentes.d65).toBe(2045)
+    const sans = hypothesesDuFormulaire(formulaire({ hecPre: '', hecPost: '', rsu: '', etudes: '' }), { ...HYPOTHESES_VIDES, rentes: { ...HYPOTHESES_VIDES.rentes, d65: 2040 } })
+    expect(sans.rentes.d65).toBe(2040)
+    expect(() => verifierHypotheses({ d: { nom: 'X', naissance: '04/1980' } })).toThrow()
+  })
+})
