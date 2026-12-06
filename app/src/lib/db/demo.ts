@@ -1,6 +1,7 @@
 // Mode démo : une famille fictive, pour essayer l'app et pour les tests de bout en bout.
 // Aucun chiffre ici ne vient de vos relevés.
 import type { BD } from './index'
+import { semerDemoAujourdhui } from '../aujourdhui/demo'
 import { budget, compte, dette, evaluation, fraisBien, marchand, operation, solde } from './schema'
 
 const COMPTES = [
@@ -116,4 +117,5 @@ export function semerDemo(bd: BD) {
       { compteId: 'demo-reee', date: '2026-11-30', soldeCents: 2_450_000 },
     ]).run()
   })
+  semerDemoAujourdhui(bd)
 }
