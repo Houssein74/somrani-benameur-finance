@@ -89,14 +89,6 @@ export function reponseBudget(t: BD): Reponse | null {
   })
 }
 
-/** Le simulateur avec vos mesures, la base des réponses de Plan, Simulateur et Retraite. */
-function simulation(t: BD) {
-  const b = construireBase(t)
-  if (!b) return null
-  const [mesures, rien] = preReglages(b)
-  return { avec: lancer(b.base, mesures.p).k, sans: lancer(b.base, rien.p).k }
-}
-
 export function reponsePlan(t: BD): Reponse | null {
   return sur(() => {
     if (!construireBase(t)) return null
