@@ -24,60 +24,47 @@ export default async function Detecteurs({ searchParams }: { searchParams: Promi
       <Message ok={sp.ok} erreur={sp.erreur} />
 
       <Section titre="Les 16 détecteurs" id="detecteurs" sous="Chacun est une règle ou une statistique testable ; Claude n’écrit que la phrase.">
-        <div className="b-card tw">
-          <table className="auj-table">
-            <thead>
-              <tr>
-                <th>Détecteur</th>
-                <th className="cache-n">Seuil par défaut</th>
-                <th className="n">Poids</th>
-                <th className="n">Seuil ×</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {DETECTEURS.map((d) => {
-                const x = regs.get(d.id)!
-                const change = x.poids !== 1 || x.multiplicateurSeuil !== 1 || !x.actif
-                return (
-                  <tr key={d.id}>
-                    <td>
-                      <span className="titre-carte" style={{ display: 'block' }}>{d.nom}{!x.actif && ' (arrêté)'}</span>
-                      <span className="note b-muted">Impact : {d.impact}{x.note ? ` · ${x.note}` : ''}</span>
-                    </td>
-                    <td className="cache-n note">{d.seuil}</td>
-                    <td className="n b-num">{v2(x.poids)}</td>
-                    <td className="n b-num">{v2(x.multiplicateurSeuil)}</td>
-                    <td>
-                      <details>
-                        <summary className="b-btn b-btn--sec">Régler</summary>
-                        <form action={reglerDetecteurAction} className="auj-form" style={{ marginTop: 8, minWidth: 220 }}>
-                          <input type="hidden" name="detecteur" value={d.id} />
-                          <label>
-                            Poids (0 à 2)
-                            <input className="inp" name="poids" defaultValue={v2(x.poids)} inputMode="decimal" />
-                          </label>
-                          <label>
-                            Seuil × (1 = par défaut)
-                            <input className="inp" name="seuil" defaultValue={v2(x.multiplicateurSeuil)} inputMode="decimal" />
-                          </label>
-                          <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                            <input type="checkbox" name="actif" defaultChecked={x.actif} /> Actif
-                          </label>
-                          <button className="b-btn b-btn--pri">Enregistrer</button>
-                          {change && (
-                            <button className="b-btn b-btn--quiet" name="defaut" value="1">
-                              Remettre par défaut
-                            </button>
-                          )}
-                        </form>
-                      </details>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+        <div className="b-card auj-dets">
+          {DETECTEURS.map((d) => {
+            const x = regs.get(d.id)!
+            const change = x.poids !== 1 || x.multiplicateurSeuil !== 1 || !x.actif
+            return (
+              <div className="auj-det" key={d.id}>
+                <div className="auj-det-corps">
+                  <span className="titre-carte">{d.nom}{!x.actif && ' (arrêté)'}</span>
+                  <span className="note b-muted">Quand : {d.seuil}</span>
+                  <span className="note b-muted">Impact : {d.impact}{x.note ? ` · ${x.note}` : ''}</span>
+                </div>
+                <div className="auj-det-reglages">
+                  <span className="b-chip">poids {v2(x.poids)}</span>
+                  <span className="b-chip">seuil × {v2(x.multiplicateurSeuil)}</span>
+                </div>
+                <details>
+                  <summary className="b-btn b-btn--sec">Régler</summary>
+                  <form action={reglerDetecteurAction} className="auj-form">
+                    <input type="hidden" name="detecteur" value={d.id} />
+                    <label>
+                      Poids (0 à 2)
+                      <input className="inp" name="poids" defaultValue={v2(x.poids)} inputMode="decimal" />
+                    </label>
+                    <label>
+                      Seuil × (1 = par défaut)
+                      <input className="inp" name="seuil" defaultValue={v2(x.multiplicateurSeuil)} inputMode="decimal" />
+                    </label>
+                    <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                      <input type="checkbox" name="actif" defaultChecked={x.actif} /> Actif
+                    </label>
+                    <button className="b-btn b-btn--pri">Enregistrer</button>
+                    {change && (
+                      <button className="b-btn b-btn--quiet" name="defaut" value="1">
+                        Remettre par défaut
+                      </button>
+                    )}
+                  </form>
+                </details>
+              </div>
+            )
+          })}
         </div>
       </Section>
 

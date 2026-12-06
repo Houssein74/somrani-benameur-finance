@@ -4,6 +4,5 @@ export const DEBORDEMENT_TOLERE = [
   '/analyses/tresorerie', // C3
   '/patrimoine/renouvellement', // C5
   '/patrimoine/hypotheses', // C7
-  '/reglages/detecteurs', // C4
   '/reglages/systeme', // C8
 ]
