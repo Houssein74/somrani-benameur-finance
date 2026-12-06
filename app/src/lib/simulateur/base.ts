@@ -196,7 +196,9 @@ export function analyserDepots(liste: { date: string; cents: number }[], debut: 
   // Une source qui commence en cours de période : annualisée sur la durée couverte (un intervalle de paie avant le premier dépôt).
   const premier = ops[0]?.date
   const partiel = premier && cadence ? ecartJours(debut, premier) > 1.5 * cadence : false
-  const couverts = partiel ? Math.min(365, ecartJours(premier!, fin) + 1 + cadence!) : 365
+  const dernier = ops.at(-1)?.date
+  const jusqua = dernier && cadence && ecartJours(dernier, fin) < cadence ? ecartJours(premier!, dernier) : ecartJours(premier ?? fin, fin)
+  const couverts = partiel ? Math.min(365, jusqua + cadence!) : 365
   const rythme = ops.length >= 12 && reguliers.length >= 6 ? Math.round((paieHabituelle * joursPaie * 365) / couverts) : null
   return { exceptionnels, reguliers, cadence, joursPaie, paieHabituelle, rythme, moisCouverts: partiel ? Math.round((couverts / 365) * 120) / 10 : null }
 }

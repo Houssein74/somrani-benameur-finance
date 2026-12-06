@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { lancer, type Base, type Params } from './moteur'
+import { lancer, REGLES_REVUE, type Base, type Params } from './moteur'
 import { conseils, effetsParLevier, fourchetteBudget, pontBudget, serieMensuelle } from './lecture'
 import type { BaseConstruite } from './base'
 import type { Leviers } from './scenarios'
 
-// Famille fictive, la même que moteur.test.ts. Ces tests couvrent les versions PROVISOIRES des contrats (socle S0) :
-// le chantier du moteur les remplace et resserre les tests.
+// Famille fictive, la même que moteur.test.ts, avec les règles revues (chantier C1).
 const base: Base = {
   debut: '2026-12',
   anFin: 2055,
@@ -44,39 +43,58 @@ const defaut: Params = {
   impot: 25, retDep: 80, frv: 4,
 }
 
-const bc = { base, params: defaut, manques: [], sources: [], dettes: [], hypotheses: {} } as unknown as BaseConstruite
+const mesure = { debut: '2025-12', fin: '2026-11', flux: -6000, paies: 128000, boni: 9000, exceptionnels: 5000, autresRevenus: 24900, depenses: 77000, dettes: 52000, interetsMarge: 4000, epargne: 2500, autres: 0, etudes: 0, margeCompteId: 'marge' }
+mesure.autres = mesure.flux - (mesure.paies + mesure.boni + mesure.exceptionnels + mesure.autresRevenus - mesure.depenses - mesure.dettes - mesure.interetsMarge - mesure.epargne)
+const revue: Base = {
+  ...base,
+  regles: REGLES_REVUE,
+  depenses: base.depenses.map((d, i) => ({ ...d, budget: i % 2 === 0, profil: Array.from({ length: 12 }, (_, m) => (m === 6 || m === 7 ? 2 : 1) / 14) })),
+  etudes: [{ nom: 'Cadette', debut: 2027, annees: 3, coutAn: 7000, mesureAn: 0 }],
+  avoirs: { ...base.avoirs, reee: 15000, courants: 2000 },
+}
+const bc = { base: revue, params: defaut, manques: [], sources: [], dettes: [], hypotheses: {}, mesure } as unknown as BaseConstruite
 
-describe('lecture du simulateur (contrats du socle)', () => {
+describe('lecture du simulateur (vraies versions, chantier C1)', () => {
   it('effetsParLevier : un effet par grand levier, nul quand la référence est la même', () => {
-    const e = effetsParLevier(base, defaut as Leviers, defaut as Leviers)
+    const e = effetsParLevier(revue, defaut as Leviers, defaut as Leviers)
     expect(e.map((x) => x.levier)).toEqual(['cibles', 'hAge', 'chaletVendu', 'sansBoni', 'tauxApres'])
     for (const x of e) expect([x.detteRetraite, x.budgetAn1]).toEqual([0, 0])
     const plus = { ...defaut, cibles: { ...defaut.cibles, epicerie: 30000 } } as Leviers
-    const vie = effetsParLevier(base, plus, defaut as Leviers).find((x) => x.levier === 'cibles')!
+    const vie = effetsParLevier(revue, plus, defaut as Leviers).find((x) => x.levier === 'cibles')!
     expect(vie.budgetAn1).toBeLessThan(0)
   })
-  it('fourchetteBudget : contient le chiffre central', () => {
-    const k = lancer(base, defaut).k
-    const f = fourchetteBudget(base, defaut as Leviers)
-    expect(f.bas).toBeLessThanOrEqual(k.budgetAn1)
-    expect(f.haut).toBeGreaterThanOrEqual(k.budgetAn1)
+  it('fourchetteBudget : contient le chiffre central, s’élargit, nomme ses trois causes', () => {
+    const k = lancer(revue, defaut).k
+    const f = fourchetteBudget(revue, defaut as Leviers)
+    expect(f.bas).toBeLessThan(k.budgetAn1)
+    expect(f.haut).toBeGreaterThan(k.budgetAn1)
+    expect(f.causes).toHaveLength(3)
+    expect(f.causes[0].effet).toBeGreaterThanOrEqual(f.causes[2].effet)
   })
-  it('pontBudget : la somme des lignes égale l’écart', () => {
+  it('pontBudget : la somme des lignes égale l’écart au dollar près, les lignes mesurées mènent aux opérations', () => {
+    for (const p of [defaut, { ...defaut, chaletVendu: true, venteAn: 2027 }, { ...defaut, surplus: 'placer' as const, infl: 3 }]) {
+      const lignes = pontBudget(bc, p as Leviers)
+      const k = lancer(revue, p).k
+      expect(lignes.reduce((x, l) => x + l.montant, 0)).toBeCloseTo(k.budgetAn1 * 12 - mesure.flux, 6)
+      expect(lignes.at(-1)!.cle).toBe('autres')
+    }
     const lignes = pontBudget(bc, defaut as Leviers)
-    const k = lancer(base, defaut).k
-    const r = base.revenus
-    const flux = r.bn + r.boni + r.mcgill + r.hec + r.chalet + r.loyer + r.alloc + r.impot + r.autres - base.depenses.reduce((x, d) => x + d.base, 0)
-    expect(lignes.reduce((x, l) => x + l.montant, 0)).toBeCloseTo(k.budgetAn1 * 12 - flux, 6)
+    expect(lignes.find((l) => l.cle === 'paies')?.lien).toBe('/transactions?categorie=paie')
+    expect(lignes.find((l) => l.cle === 'interets-marge')?.lien).toBe('/transactions?categorie=interets&compte=marge')
+    expect(lignes.find((l) => l.cle === 'inflation')!.montant).toBeLessThan(0)
   })
-  it('serieMensuelle : 36 mois à partir du début, 12 mois de la première année pleine = son écart', () => {
-    const serie = serieMensuelle(base, defaut as Leviers)
+  it('serieMensuelle : 36 mois avec les saisons, chaque année retombe sur l’écart du moteur', () => {
+    const serie = serieMensuelle(revue, defaut as Leviers)
     expect(serie).toHaveLength(36)
-    expect(serie[0].mois).toBe(base.debut)
-    const { S } = lancer(base, defaut)
-    const y = S.years.find((x) => x.an === 2027)!
-    expect(serie.filter((m) => m.mois.startsWith('2027')).reduce((x, m) => x + m.ecart, 0)).toBeCloseTo(y.ecart, 6)
+    expect(serie[0].mois).toBe(revue.debut)
+    const { S } = lancer(revue, defaut)
+    for (const an of [2027, 2028]) expect(serie.filter((m) => m.mois.startsWith(String(an))).reduce((x, m) => x + m.ecart, 0)).toBeCloseTo(S.years.find((x) => x.an === an)!.ecart, 6)
+    const jan = serie.find((m) => m.mois === '2027-01')!.ecart
+    const juil = serie.find((m) => m.mois === '2027-07')!.ecart
+    expect(juil).toBeLessThan(serie.find((m) => m.mois === '2027-06')!.ecart) // l'été coûte plus cher (profil mesuré)
+    expect(jan).toBeGreaterThan(serie.find((m) => m.mois === '2027-02')!.ecart) // le boni tombe en janvier
   })
-  it('conseils : la liste existe (vide en version provisoire)', () => {
-    expect(Array.isArray(conseils(base, defaut as Leviers))).toBe(true)
+  it('conseils : une liste de décisions chiffrées', () => {
+    expect(conseils(revue, defaut as Leviers).length).toBeGreaterThanOrEqual(7)
   })
 })
