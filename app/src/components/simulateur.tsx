@@ -9,7 +9,7 @@ import { useDeferredValue, useMemo, useRef, useState, type ReactNode } from 'rea
 import { calendrier, lancer, type Base, type Resultat } from '@/lib/simulateur/moteur'
 import type { BaseConstruite } from '@/lib/simulateur/base'
 import type { Leviers, Scenario } from '@/lib/simulateur/scenarios'
-import { conseils as conseilsDuMoteur, effetsParLevier, fourchetteBudget, pontBudget, type Conseil, type Effet } from '@/lib/simulateur/lecture'
+import { conseils as conseilsDuMoteur, effetsParLevier, fluxMesure, fourchetteBudget, pontBudget, type Conseil, type Effet } from '@/lib/simulateur/lecture'
 import { Comparatif, DouVient, Tete } from '@/components/ui'
 import { Projection } from '@/components/projection'
 import { fourchette } from '@/lib/format'
@@ -123,6 +123,8 @@ function CarteConseil({ c, appliquer }: { c: Conseil; appliquer: (x: Partial<Lev
         <p className="corps">
           <b>Le simulateur penche pour : {rec.libelle}.</b> {c.pourquoi}
         </p>
+      ) : /^peu de différence/i.test(c.pourquoi) ? (
+        <p className="corps">{c.pourquoi} Choisissez selon votre confort.</p>
       ) : (
         <p className="corps">
           <b>Peu de différence : choisissez selon votre confort.</b> {c.pourquoi}
@@ -158,13 +160,9 @@ function CarteConseil({ c, appliquer }: { c: Conseil; appliquer: (x: Partial<Lev
   )
 }
 
-const ecartVn = (c: Conseil) => {
-  const v = c.options.map((o) => o.valeurNette90)
-  return v.length ? Math.max(...v) - Math.min(...v) : 0
-}
-
 function BlocConseils({ liste, appliquer, titre, max }: { liste: Conseil[]; appliquer: (x: Partial<Leviers>) => void; titre: string; max: number }) {
-  const choisis = [...liste].sort((a, b) => ecartVn(b) - ecartVn(a)).slice(0, max)
+  // `conseils()` les rend déjà du plus grand effet au plus petit.
+  const choisis = liste.slice(0, max)
   return (
     <section className="sim-bloc" aria-labelledby="sim-conseils-t">
       <h2 id="sim-conseils-t" className="titre-section sim-titre">{titre}</h2>
@@ -471,6 +469,10 @@ export function Simulateur({ bc, scenarios, initial, question, prets, enfants, r
         <DouVient ouvert={pontOuvert}>
           <p className="note b-muted">Des 12 derniers mois mesurés à l’année {k.anPlein}, par an :</p>
           <div className="b-rows">
+            <div className="is-total">
+              <span>Ce qui est entré, moins ce qui est sorti, sur les 12 derniers mois</span>
+              <span className="b-num">{signe(fluxMesure(bc), K)}</span>
+            </div>
             {pont.map((l) => (
               <div key={l.cle}>
                 <span>
@@ -480,6 +482,10 @@ export function Simulateur({ bc, scenarios, initial, question, prets, enfants, r
                 <span className="b-num">{signe(l.montant, K)}</span>
               </div>
             ))}
+            <div className="is-total">
+              <span>Budget {k.anPlein}, sur l’année ({M(k.budgetAn1)} par mois)</span>
+              <span className="b-num">{signe(k.budgetAn1 * 12, K)}</span>
+            </div>
           </div>
           <BudgetLigneParLigne base={base} S={S} />
         </DouVient>
