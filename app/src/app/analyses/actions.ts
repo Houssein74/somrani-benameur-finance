@@ -6,6 +6,7 @@ import { bd } from '@/lib/db'
 import { idMembreCourant } from '@/lib/identite'
 import { choisirPaiements, enregistrerBudget, enregistrerFrais, enregistrerObjectif, retirerBudget, retirerFrais, type FraisSaisi } from '@/lib/analyses'
 import { lireLotFrais } from '@/lib/frais-lien'
+import { enregistrerImpotBien, enregistrerRapportAirbnb, lireRapportAirbnb } from '@/lib/chalet-impot'
 
 async function qui(): Promise<string> {
   const id = await idMembreCourant()
@@ -45,6 +46,27 @@ export async function budgetAction(f: FormData) {
     retour('/analyses/budget', { erreur: message(e) })
   }
   retour('/analyses/budget', { ok: retirer ? 'Budget retiré.' : 'Budget enregistré.' })
+}
+
+/** « Proposer des budgets » : chaque catégorie cochée est enregistrée avec son montant et sa période. */
+export async function budgetsProposesAction(f: FormData) {
+  const q = await qui()
+  const cats = f.getAll('cat').map(String)
+  let n = 0
+  try {
+    if (!cats.length) throw new Error('Cochez au moins un budget.')
+    bd().transaction((t) => {
+      for (const c of cats) {
+        const montantCents = dollars(f.get(`montant-${c}`))
+        if (montantCents == null || Number.isNaN(montantCents) || montantCents <= 0) throw new Error('Un montant est illisible.')
+        enregistrerBudget(t as unknown as ReturnType<typeof bd>, { categorieId: c, periode: f.get(`periode-${c}`) === 'an' ? 'an' : 'mois', montantCents }, q)
+        n++
+      }
+    })
+  } catch (e) {
+    retour('/analyses/budget', { erreur: message(e) })
+  }
+  retour('/analyses/budget', { ok: n > 1 ? `${n} budgets enregistrés.` : 'Budget enregistré.' })
 }
 
 export async function objectifAction(f: FormData) {
@@ -113,4 +135,36 @@ export async function paiementsAction(f: FormData) {
     retour(chemin, { erreur: message(e), pour: id }, `frais-${id}`)
   }
   retour(chemin, { ok: n ? `${n} choix de paiement enregistré${n > 1 ? 's' : ''}.` : 'Rien n’a changé.', pour: id }, `frais-${id}`)
+}
+
+/** Usage locatif et taux marginal, depuis le panneau Impôt d'un bien. */
+export async function impotAction(f: FormData) {
+  const q = await qui()
+  const bien = String(f.get('bien') ?? 'chalet')
+  const chemin = `/analyses/${bien === 'duplex' ? 'duplex' : 'chalet'}`
+  const pct = (v: FormDataEntryValue | null) => {
+    const t = String(v ?? '').replace(/[\s %]/g, '').replace(',', '.')
+    return t ? Number(t) : null
+  }
+  try {
+    enregistrerImpotBien(bd(), { bienId: bien, usagePct: pct(f.get('usage')), tauxMarginal: pct(f.get('taux')) }, q)
+  } catch (e) {
+    retour(chemin, { erreur: message(e) }, 'impot')
+  }
+  retour(chemin, { ok: 'Enregistré.' }, 'impot')
+}
+
+/** Le rapport des transactions d'Airbnb (CSV) : ses frais de service sont reconstitués. */
+export async function rapportAirbnbAction(f: FormData) {
+  const q = await qui()
+  const fichier = f.get('fichier')
+  let n = 0
+  try {
+    if (!(fichier instanceof File) || !fichier.size) throw new Error('Choisissez le fichier CSV du rapport.')
+    if (fichier.size > 5_000_000) throw new Error('Ce fichier est trop gros pour un rapport Airbnb.')
+    n = enregistrerRapportAirbnb(bd(), lireRapportAirbnb(await fichier.text()), q)
+  } catch (e) {
+    retour('/analyses/chalet', { erreur: message(e) }, 'impot')
+  }
+  retour('/analyses/chalet', { ok: `${n} réservation${n > 1 ? 's' : ''} lue${n > 1 ? 's' : ''} : les frais Airbnb sont reconstitués.` }, 'impot')
 }

@@ -8,6 +8,8 @@ import * as s from './db/schema'
 import { budgets, choisirPaiements, compteDeResultat, dettes, enregistrerBudget, enregistrerFrais, paiementsProposes, retirerFrais, historiqueValeurNette, joursOuvrables, reconciliation, revenus, revenusAttendus } from './analyses'
 import { attribuerBiens } from './ingestion/ventilation'
 import { lireLotFrais, lotEnLien } from './frais-lien'
+import { enregistrerImpotBien, enregistrerRapportAirbnb, impotBien } from './chalet-impot'
+import { etapesAFaire } from './a-faire'
 
 // Tout est fictif : une paie aux deux semaines, un loyer, une location de chalet, une épicerie, un prêt du chalet.
 let bd: BD
@@ -222,5 +224,71 @@ describe('analyses mesurées', () => {
     expect(x.recommandations[0].economieAn).toBe(Math.round((9_280_000 * 5) / 100))
     expect(x.recommandations[1].titre).toContain('renouvellement')
     expect(x.marges[0].parMois).toBe(0)
+  })
+  it('propose des budgets : la médiane au mois pour une dépense régulière, rien pour ce qui a déjà un budget', () => {
+    let b = budgets(bd, '2026-12-05')!
+    const epi = b.propositions.find((x) => x.categorieId === 'epicerie')
+    expect(epi).toMatchObject({ periode: 'mois', montant: 80_000 })
+    expect(b.propositions.every((x) => x.montant > 0)).toBe(true)
+    enregistrerBudget(bd, { categorieId: 'epicerie', periode: 'mois', montantCents: epi!.montant }, 'houssein', '2026-12-05')
+    b = budgets(bd, '2026-12-05')!
+    expect(b.propositions.find((x) => x.categorieId === 'epicerie')).toBeUndefined()
+  })
+
+  it('rend au chalet les frais Airbnb du rapport, des deux côtés, sans changer le résultat au comptant', () => {
+    attribuerBiens(bd)
+    const avant = compteDeResultat(bd, 'chalet', '2026-12-05')!
+    enregistrerRapportAirbnb(bd, [
+      { code: 'HMAAA', date: '2026-03-10', netCents: 150_000, fraisCents: 4_650, brutCents: 154_650 },
+      { code: 'HMBBB', date: '2026-04-10', netCents: 150_000, fraisCents: 4_650, brutCents: 154_650 },
+      { code: 'HMOLD', date: '2024-01-10', netCents: 100_000, fraisCents: 3_100, brutCents: 103_100 },
+    ], 'houssein', '2026-12-05')
+    const c = compteDeResultat(bd, 'chalet', '2026-12-05')!
+    expect(c.totalRevenus - avant.totalRevenus).toBe(9_300)
+    expect(c.depenses.find((d) => d.cle === 'airbnb-frais')).toMatchObject({ cents: 9_300, origine: 'rapport', n: 2 })
+    expect(c.auComptant).toBe(avant.auComptant)
+    // Un second rapport remplace les réservations déjà connues et garde les autres.
+    enregistrerRapportAirbnb(bd, [{ code: 'HMAAA', date: '2026-03-10', netCents: 150_000, fraisCents: 5_000, brutCents: 155_000 }], 'houssein', '2026-12-06')
+    expect(compteDeResultat(bd, 'chalet', '2026-12-05')!.depenses.find((d) => d.cle === 'airbnb-frais')!.cents).toBe(9_650)
+  })
+
+  it('estime l’impôt du chalet seulement quand l’usage locatif et le taux sont entrés', () => {
+    attribuerBiens(bd)
+    const c = compteDeResultat(bd, 'chalet', '2026-12-05')!
+    expect(impotBien(bd, 'chalet', c)).toMatchObject({ usagePct: null, impot: null })
+    expect(() => enregistrerImpotBien(bd, { bienId: 'chalet', usagePct: 120, tauxMarginal: null }, 'houssein')).toThrow()
+    enregistrerImpotBien(bd, { bienId: 'chalet', usagePct: 50, tauxMarginal: 40 }, 'houssein')
+    const i = impotBien(bd, 'chalet', c)
+    expect(i.deductibles).toBe(Math.round(c.totalDepenses / 2))
+    expect(i.net).toBe(c.totalRevenus - i.deductibles!)
+    expect(i.impot).toBe(Math.round((i.net! * 40) / 100))
+  })
+
+  it('liste les étapes à faire une fois, chacune cochée par la donnée elle-même', () => {
+    const avant = etapesAFaire(bd)
+    expect(avant.find((e) => e.cle === 'usage')!.fait).toBe(false)
+    expect(avant.find((e) => e.cle === 'budgets')!.fait).toBe(false)
+    expect(avant.find((e) => e.cle === 'valeurs')!.etat).toContain('Duplex')
+    enregistrerImpotBien(bd, { bienId: 'chalet', usagePct: 60, tauxMarginal: 45.7 }, 'houssein')
+    enregistrerBudget(bd, { categorieId: 'epicerie', periode: 'mois', montantCents: 80_000 }, 'houssein', '2026-12-05')
+    const apres = etapesAFaire(bd)
+    expect(apres.find((e) => e.cle === 'usage')).toMatchObject({ fait: true, etat: '60 % de l’année en location.' })
+    expect(apres.find((e) => e.cle === 'taux')).toMatchObject({ fait: true, etat: '45,7 %.' })
+    expect(apres.find((e) => e.cle === 'budgets')!.fait).toBe(true)
+    expect(apres.find((e) => e.cle === 'airbnb')!.fait).toBe(false)
+  })
+  it('propose en premier une facture payée en double ou en triple, même sous un autre texte', () => {
+    attribuerBiens(bd)
+    const op = (id: string, d: string, c: number, t = 'MOBILE PAIEM/FAC') => ({ id, compteId: 'cheques', dateOperation: d, montantCents: -c, descriptionMasquee: t, nature: 'depense' as const, categorieId: 'maison' })
+    bd.insert(s.operation).values([
+      op('m1', '2026-01-15', 15_000), op('m2', '2026-02-12', 15_000), op('m3', '2026-04-13', 30_120), op('m4', '2026-06-01', 15_090),
+      op('m5', '2026-11-05', 30_300, 'PMT FACT'), op('autre', '2026-04-13', 33_000),
+    ]).run()
+    const h = enregistrerFrais(bd, 'chalet', { nom: 'Électricité', montantCents: 15_500, periode: 'mois', motif: null }, 'h')
+    choisirPaiements(bd, h, ['m1', 'm2'], ['m1', 'm2'], 'h')
+    const props = paiementsProposes(bd, h, '2026-12-05').filter((p) => p.etat === 'propose')
+    expect(props.find((p) => p.id === 'm3')).toMatchObject({ fois: 2 })
+    expect(props.find((p) => p.id === 'm5')).toMatchObject({ fois: 2 })
+    expect(props.find((p) => p.id === 'autre')?.fois).toBeUndefined()
   })
 })

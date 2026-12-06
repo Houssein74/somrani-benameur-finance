@@ -1,0 +1,16 @@
+/* Graphiques de projection du simulateur : bulle de survol en bloc, pastilles de trait. */
+.g-tip--bloc{white-space:normal;min-width:200px;max-width:260px;transform:translate(-50%,calc(-100% - 10px));padding:8px 10px}
+.g-tip-t{font-weight:600;margin-bottom:4px}
+.g-tip-l{display:flex;justify-content:space-between;gap:12px;font-variant-numeric:tabular-nums}
+.g-tip-l span{display:inline-flex;align-items:center;gap:6px;opacity:.85}
+.g-tip-l.is-fort{font-weight:600}
+.g-tip-l.is-fort span{opacity:1}
+.g-tip-l .sw{display:inline-block;width:10px;height:10px;border-radius:3px;flex:none}
+.g-tip-l .tr,.g-legend i.tr{display:inline-block;width:16px;height:0;border-top:2px solid;border-radius:0;flex:none;background:none}
+.g-tip-l .tr--pointille,.g-legend i.tr--pointille{border-top-style:dashed}
+.g-tip-l .tr{border-color:var(--on-ink)}
+.b-proj-tete{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+/* La colonne des graphiques ne s'élargit jamais au-delà de l'écran (les tableaux défilent dans leur cadre). */
+.b-sim{grid-template-columns:minmax(0,1fr)}
+.b-sim>*{min-width:0}
+@media (min-width:980px){.b-sim{grid-template-columns:340px minmax(0,1fr)}}
