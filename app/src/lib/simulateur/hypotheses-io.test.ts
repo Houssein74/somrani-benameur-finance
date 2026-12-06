@@ -42,3 +42,33 @@ describe('hypothèses du simulateur', () => {
     expect(verifierHypotheses({}).anFin).toBe(HYPOTHESES_VIDES.anFin)
   })
 })
+
+describe('conditions des dettes dans un lien', () => {
+  it('les lit, les montre par compte et les pose au journal', async () => {
+    const path = await import('node:path')
+    const { migrate } = await import('drizzle-orm/better-sqlite3/migrator')
+    const { ouvrirBase } = await import('../db')
+    const { semerBase } = await import('../db/base')
+    const s = await import('../db/schema')
+    const { appliquerDettes, comptesVises, lireLien } = await import('./hypotheses-io')
+    const bd = ouvrirBase(':memory:').bd
+    migrate(bd, { migrationsFolder: path.resolve(__dirname, '../../../drizzle') })
+    semerBase(bd)
+    bd.insert(s.compte).values([
+      { id: 'h1', institution: 'Banque Exemple', nom: 'Prêt hypothécaire 1 - Maison', type: 'hypotheque' },
+      { id: 'h2', institution: 'Banque Exemple', nom: 'Prêt hypothécaire 2 - Maison', type: 'hypotheque' },
+      { id: 'h3', institution: 'Banque Exemple', nom: 'Prêt hypothécaire - Chalet', type: 'hypotheque' },
+    ]).run()
+    bd.insert(s.dette).values({ compteId: 'h3', taux: 4, motifPaiement: 'VERS. PRET' }).run()
+    const json = { h: { nom: 'Personne 1' }, dettes: [{ compte: 'maison', type: 'hypotheque', taux: 3.5, finTerme: '2027-01-15' }, { compte: 'CHALET', paiement: 1200.5, typeTaux: 'variable' }, { compte: 'bateau', taux: 9 }] }
+    const lien = lireLien(Buffer.from(JSON.stringify(json)).toString('base64url'))!
+    expect(lien.hypotheses.h.nom).toBe('Personne 1')
+    expect('dettes' in lien.hypotheses).toBe(false)
+    expect(comptesVises(bd, lien.dettes).map((x) => x.comptes.length)).toEqual([2, 1, 0])
+    expect(appliquerDettes(bd, lien.dettes, 'test')).toHaveLength(3)
+    const d = Object.fromEntries(bd.select().from(s.dette).all().map((x) => [x.compteId, x]))
+    expect(d.h1).toMatchObject({ taux: 3.5, finTerme: '2027-01-15' })
+    expect(d.h3).toMatchObject({ taux: 4, typeTaux: 'variable', paiementCents: 120_050, frequence: 'mensuel', motifPaiement: 'VERS. PRET' })
+    expect(lireLien(Buffer.from(JSON.stringify({ dettes: [{ compte: 'x', finTerme: '18/12/2026' }] })).toString('base64url'))).toBeNull()
+  })
+})

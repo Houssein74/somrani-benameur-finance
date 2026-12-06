@@ -1,4 +1,8 @@
 // Lire les hypothèses du simulateur : d'un formulaire, d'un fichier JSON ou d'un lien. Tout est vérifié avant d'écrire.
+import { eq } from 'drizzle-orm'
+import type { BD } from '../db'
+import * as s from '../db/schema'
+import { creer, modifier, type Qui } from '../journal'
 import { HYPOTHESES_VIDES, ROLES, ROLES_DETTE, type Hypotheses, type Role, type RoleDette } from './base'
 import type { Courbe } from './moteur'
 
@@ -58,7 +62,8 @@ export const ecrireRsu = (r: Hypotheses['rsu']) => r.map((x) => `${x.mois}:${x.n
 /** Vérifie un objet d'hypothèses (venu d'un fichier ou d'un lien) et le complète des valeurs vides ; lève une erreur lisible. */
 export function verifierHypotheses(v: unknown): Hypotheses {
   if (!v || typeof v !== 'object') throw new Error('Fichier d’hypothèses illisible.')
-  const x = v as Partial<Hypotheses>
+  const { dettes: _dettes, ...x } = v as Partial<Hypotheses> & { dettes?: unknown }
+  void _dettes
   const h: Hypotheses = {
     ...HYPOTHESES_VIDES,
     ...x,
@@ -135,11 +140,67 @@ export function hypothesesDuFormulaire(f: FormData, avant: Hypotheses): Hypothes
   })
 }
 
-/** Un lien d'import : le JSON des hypothèses en base64url. */
-export function lireLienHypotheses(v: string): Hypotheses | null {
+/**
+ * Les conditions d'une dette que le lien peut aussi poser (Réglages › Comptes) : taux, paiement en dollars, fin du terme.
+ * `compte` est un bout du nom du compte (sans accents ni casse) ; `type` le restreint. Plusieurs comptes peuvent répondre
+ * (les deux hypothèques d'un même bien) : chacun reçoit ces conditions.
+ */
+export type ConditionsDette = { compte: string; type?: 'hypotheque' | 'pret' | 'marge'; taux?: number; typeTaux?: 'fixe' | 'variable'; paiement?: number; frequence?: 'mensuel' | 'aux_deux_semaines' | 'hebdomadaire'; finTerme?: string }
+const JOUR = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/
+const simple = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+
+export function verifierDettes(v: unknown): ConditionsDette[] {
+  if (v == null) return []
+  if (!Array.isArray(v)) throw new Error('Conditions des dettes illisibles.')
+  return v.map((x: ConditionsDette) => {
+    if (!x || typeof x.compte !== 'string') throw new Error('Une condition de dette n’a pas de compte.')
+    if (x.type && !['hypotheque', 'pret', 'marge'].includes(x.type)) throw new Error(`Type de dette inconnu : ${x.type}`)
+    if (x.taux != null && !(x.taux >= 0 && x.taux < 30)) throw new Error('Un taux est illisible.')
+    if (x.paiement != null && !(x.paiement > 0 && x.paiement < 100_000)) throw new Error('Un paiement est illisible.')
+    if (x.finTerme != null && !JOUR.test(x.finTerme)) throw new Error('Une fin de terme est illisible (AAAA-MM-JJ).')
+    if (x.typeTaux && !['fixe', 'variable'].includes(x.typeTaux)) throw new Error('Type de taux : fixe ou variable.')
+    if (x.frequence && !['mensuel', 'aux_deux_semaines', 'hebdomadaire'].includes(x.frequence)) throw new Error('Fréquence de paiement inconnue.')
+    return x
+  })
+}
+
+/** Les comptes que chaque condition vise, pour l'aperçu et l'enregistrement. */
+export function comptesVises(t: BD, dettes: ConditionsDette[]) {
+  const comptes = t.select().from(s.compte).where(eq(s.compte.actif, true)).all().filter((c) => ['hypotheque', 'pret', 'marge'].includes(c.type))
+  return dettes.map((d) => ({ d, comptes: comptes.filter((c) => (!d.type || c.type === d.type) && simple(c.nom).includes(simple(d.compte))) }))
+}
+
+/** Pose les conditions sur chaque compte visé, au journal ; rend les noms des comptes touchés. */
+export function appliquerDettes(t: BD, dettes: ConditionsDette[], qui: Qui): string[] {
+  const touches: string[] = []
+  for (const { d, comptes } of comptesVises(t, dettes))
+    for (const c of comptes) {
+      const ch: Record<string, unknown> = {}
+      if (d.taux != null) ch.taux = d.taux
+      if (d.typeTaux) ch.typeTaux = d.typeTaux
+      if (d.paiement != null) {
+        ch.paiementCents = Math.round(d.paiement * 100)
+        ch.frequence = d.frequence ?? 'mensuel'
+      }
+      if (d.finTerme) ch.finTerme = d.finTerme
+      if (!Object.keys(ch).length) continue
+      const existe = t.select().from(s.dette).where(eq(s.dette.compteId, c.id)).get()
+      if (existe) modifier(t, 'dette', c.id, ch, qui, `Conditions de la dette reprises d’un lien : ${c.nom}`)
+      else creer(t, 'dette', { compteId: c.id, ...ch }, qui, `Conditions de la dette reprises d’un lien : ${c.nom}`)
+      touches.push(c.nom)
+    }
+  return touches
+}
+
+/** Un lien d'import : le JSON des hypothèses en base64url, avec au besoin les conditions des dettes. */
+export function lireLien(v: string): { hypotheses: Hypotheses; dettes: ConditionsDette[] } | null {
   try {
-    return verifierHypotheses(JSON.parse(Buffer.from(v, 'base64url').toString('utf8')))
+    const brut = JSON.parse(Buffer.from(v, 'base64url').toString('utf8'))
+    return { hypotheses: verifierHypotheses(brut), dettes: verifierDettes(brut?.dettes) }
   } catch {
     return null
   }
+}
+export function lireLienHypotheses(v: string): Hypotheses | null {
+  return lireLien(v)?.hypotheses ?? null
 }

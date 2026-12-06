@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation'
 import { bd } from '@/lib/db'
 import { idMembreCourant } from '@/lib/identite'
 import { construireBase, ecrireHypotheses, lireHypotheses } from '@/lib/simulateur/base'
-import { hypothesesDuFormulaire, lireLienHypotheses, verifierHypotheses } from '@/lib/simulateur/hypotheses-io'
+import { appliquerDettes, hypothesesDuFormulaire, lireLien, verifierDettes, verifierHypotheses } from '@/lib/simulateur/hypotheses-io'
 import { enregistrerScenario, retirerScenario, type Leviers } from '@/lib/simulateur/scenarios'
 
 async function qui(): Promise<string> {
@@ -57,9 +57,13 @@ export async function importerHypothesesAction(f: FormData) {
   const q = await qui()
   try {
     const lien = String(f.get('lien') ?? '')
-    const h = lien ? lireLienHypotheses(lien) : verifierHypotheses(JSON.parse(String(f.get('json') ?? '')))
-    if (!h) throw new Error('Le lien d’hypothèses est illisible.')
-    ecrireHypotheses(bd(), h, q, 'Hypothèses du simulateur reprises')
+    const brut = lien ? lireLien(lien) : (() => {
+      const j = JSON.parse(String(f.get('json') ?? ''))
+      return { hypotheses: verifierHypotheses(j), dettes: verifierDettes(j?.dettes) }
+    })()
+    if (!brut) throw new Error('Le lien d’hypothèses est illisible.')
+    ecrireHypotheses(bd(), brut.hypotheses, q, 'Hypothèses du simulateur reprises')
+    appliquerDettes(bd(), brut.dettes, q)
   } catch (e) {
     retour('/patrimoine/hypotheses', { erreur: e instanceof SyntaxError ? 'Fichier d’hypothèses illisible (JSON).' : message(e) })
   }

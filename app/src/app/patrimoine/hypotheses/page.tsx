@@ -5,7 +5,7 @@ import { Section } from '@/components/analyse'
 import { bd } from '@/lib/db'
 import { dateCourte, montant } from '@/lib/format'
 import { construireBase, ROLES, ROLES_DETTE } from '@/lib/simulateur/base'
-import { ecrireCourbe, ecrireEtudes, ecrireRsu, lireLienHypotheses } from '@/lib/simulateur/hypotheses-io'
+import { comptesVises, ecrireCourbe, ecrireEtudes, ecrireRsu, lireLien } from '@/lib/simulateur/hypotheses-io'
 import { hypothesesAction, importerHypothesesAction } from '../actions'
 
 export const dynamic = 'force-dynamic'
@@ -31,7 +31,9 @@ export default async function Hypotheses({ searchParams }: { searchParams: Promi
   const H = h.h.nom
   const D = h.d.nom
   const r = h.rentes
-  const proposees = sp.import ? lireLienHypotheses(sp.import) : null
+  const lien = sp.import ? lireLien(sp.import) : null
+  const proposees = lien?.hypotheses ?? null
+  const vises = lien ? comptesVises(bd(), lien.dettes) : []
   return (
     <>
       <Retour href="/patrimoine/simulateur" libelle="Simulateur" />
@@ -42,7 +44,20 @@ export default async function Hypotheses({ searchParams }: { searchParams: Promi
         <div className="b-card" style={{ marginBottom: 16, borderLeft: '3px solid var(--watch)' }}>
           {proposees ? (
             <>
-              <p className="corps" style={{ marginTop: 0 }}>Un lien propose des hypothèses : {proposees.h.nom} né en {proposees.h.naissance || '?'}, {proposees.d.nom} part en {proposees.rentes.dDep || '?'}, {Object.keys(proposees.roles).length} rôle{Object.keys(proposees.roles).length > 1 ? 's' : ''} de paie, {proposees.rsu.length} versement{proposees.rsu.length > 1 ? 's' : ''} d’unités d’actions. Rien n’est enregistré tant que vous ne cliquez pas ; vous pourrez tout revoir ci-dessous.</p>
+              <p className="corps" style={{ marginTop: 0 }}>Un lien propose des hypothèses : {proposees.h.nom} né en {proposees.h.naissance || '?'}, {proposees.d.nom} part en {proposees.rentes.dDep || '?'}, {Object.keys(proposees.roles).length + proposees.rolesParMotif.length} rôle{Object.keys(proposees.roles).length + proposees.rolesParMotif.length > 1 ? 's' : ''} de paie, {proposees.rsu.length} versement{proposees.rsu.length > 1 ? 's' : ''} d’unités d’actions. Rien n’est enregistré tant que vous ne cliquez pas ; vous pourrez tout revoir ci-dessous.</p>
+              {vises.length > 0 && (
+                <>
+                  <p className="corps">Il pose aussi les conditions de vos dettes (Réglages › Comptes) :</p>
+                  <ul className="corps">
+                    {vises.map(({ d, comptes }, i) => (
+                      <li key={i}>
+                        {comptes.length ? comptes.map((c) => c.nom).join(', ') : <span className="b-muted">« {d.compte} » : aucun compte trouvé, ignoré</span>}
+                        {comptes.length > 0 && ` : ${[d.taux != null && `taux ${String(d.taux).replace('.', ',')} %${d.typeTaux ? ` (${d.typeTaux})` : ''}`, d.paiement != null && `paiement ${montant(Math.round(d.paiement * 100), { decimales: true })}${d.frequence && d.frequence !== 'mensuel' ? ' aux deux semaines' : ' par mois'}`, d.finTerme && `fin du terme ${dateCourte(d.finTerme)}`].filter(Boolean).join(', ')}`}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
               <form action={importerHypothesesAction} style={{ display: 'flex', gap: 8 }}>
                 <input type="hidden" name="lien" value={sp.import} />
                 <button className="b-btn b-btn--pri" type="submit">Enregistrer ces hypothèses</button>

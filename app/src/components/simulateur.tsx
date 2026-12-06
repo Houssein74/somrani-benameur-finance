@@ -10,7 +10,7 @@ import type { Leviers, Scenario } from '@/lib/simulateur/scenarios'
 const NB = ' '
 const nf = (d: number) => new Intl.NumberFormat('fr-CA', { minimumFractionDigits: d, maximumFractionDigits: d })
 const esp = (s: string) => s.replace(/[   ]/g, NB)
-export const M = (v: number) => `${v < 0 ? '−' : ''}${esp(nf(0).format(Math.abs(Math.round(v))))}${NB}$`
+export const M = (v: number) => !Number.isFinite(v) ? '—' : `${v < 0 ? '−' : ''}${esp(nf(0).format(Math.abs(Math.round(v))))}${NB}$`
 export const K = (v: number) => {
   const a = Math.abs(v)
   const s = v < 0 ? '−' : ''
