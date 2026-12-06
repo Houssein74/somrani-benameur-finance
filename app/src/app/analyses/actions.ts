@@ -1,5 +1,5 @@
 'use server'
-// Analyses : fixer ou retirer un budget, fixer l'objectif net d'un bien. Tout passe par le journal.
+// Analyses : fixer ou retirer un budget, fixer l'objectif net d'un bien, figer le plan. Tout passe par le journal.
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { bd } from '@/lib/db'
@@ -7,6 +7,7 @@ import { idMembreCourant } from '@/lib/identite'
 import { choisirPaiements, enregistrerBudget, enregistrerFrais, enregistrerObjectif, retirerBudget, retirerFrais, type FraisSaisi } from '@/lib/analyses'
 import { lireLotFrais } from '@/lib/frais-lien'
 import { enregistrerImpotBien, enregistrerRapportAirbnb, lireRapportAirbnb } from '@/lib/chalet-impot'
+import { figerPlan } from '@/lib/aujourdhui/sources-plan'
 
 async function qui(): Promise<string> {
   const id = await idMembreCourant()
@@ -17,7 +18,7 @@ async function qui(): Promise<string> {
 function retour(chemin: string, o: { ok?: string; erreur?: string; pour?: string }, ancre?: string): never {
   const p = new URLSearchParams(Object.entries(o).filter(([, v]) => v) as [string, string][])
   revalidatePath('/', 'layout')
-  redirect(`${chemin}?${p}${ancre ? `#${ancre}` : ''}`)
+  redirect(`${chemin}${chemin.includes('?') ? '&' : '?'}${p}${ancre ? `#${ancre}` : ''}`)
 }
 
 /** « 2 200 », « 2200,50 », « 2 200 $ » → cents. */
@@ -72,7 +73,7 @@ export async function budgetsProposesAction(f: FormData) {
 export async function objectifAction(f: FormData) {
   const q = await qui()
   const bien = String(f.get('bien') ?? '')
-  const chemin = `/analyses/${bien === 'duplex' ? 'duplex' : 'chalet'}`
+  const chemin = cheminBien(bien)
   const cents = dollars(f.get('montant'))
   if (Number.isNaN(cents)) retour(chemin, { erreur: 'Montant illisible.' })
   try {
@@ -83,7 +84,8 @@ export async function objectifAction(f: FormData) {
   retour(chemin, { ok: cents ? 'Objectif enregistré.' : 'Objectif retiré.' })
 }
 
-const cheminBien = (bien: string) => `/analyses/${bien === 'duplex' ? 'duplex' : 'chalet'}`
+/** « Nos immeubles », ouvert sur le bien. */
+const cheminBien = (bien: string) => `/analyses/immeubles?bien=${bien === 'duplex' ? 'duplex' : 'chalet'}`
 
 /** Ajouter, modifier ou retirer un frais d'un bien. */
 export async function fraisAction(f: FormData) {
@@ -141,7 +143,7 @@ export async function paiementsAction(f: FormData) {
 export async function impotAction(f: FormData) {
   const q = await qui()
   const bien = String(f.get('bien') ?? 'chalet')
-  const chemin = `/analyses/${bien === 'duplex' ? 'duplex' : 'chalet'}`
+  const chemin = cheminBien(bien)
   const pct = (v: FormDataEntryValue | null) => {
     const t = String(v ?? '').replace(/[\s %]/g, '').replace(',', '.')
     return t ? Number(t) : null
@@ -164,7 +166,19 @@ export async function rapportAirbnbAction(f: FormData) {
     if (fichier.size > 5_000_000) throw new Error('Ce fichier est trop gros pour un rapport Airbnb.')
     n = enregistrerRapportAirbnb(bd(), lireRapportAirbnb(await fichier.text()), q)
   } catch (e) {
-    retour('/analyses/chalet', { erreur: message(e) }, 'impot')
+    retour(cheminBien('chalet'), { erreur: message(e) }, 'impot')
   }
-  retour('/analyses/chalet', { ok: `${n} réservation${n > 1 ? 's' : ''} lue${n > 1 ? 's' : ''} : les frais Airbnb sont reconstitués.` }, 'impot')
+  retour(cheminBien('chalet'), { ok: `${n} réservation${n > 1 ? 's' : ''} lue${n > 1 ? 's' : ''} : les frais Airbnb sont reconstitués.` }, 'impot')
+}
+
+/** Notre plan (C6) : « Figer le plan » ou « Refaire le plan », journalisés (annulables). */
+export async function planAction(f: FormData) {
+  const q = await qui()
+  const refaire = f.get('mode') === 'refaire'
+  try {
+    figerPlan(bd(), q)
+  } catch (e) {
+    retour('/analyses/plan', { erreur: message(e) })
+  }
+  retour('/analyses/plan', { ok: refaire ? 'Plan refait : les cibles partent des relevés d’aujourd’hui.' : 'Plan figé : chaque mois clos et complet est maintenant comparé à sa cible.' })
 }

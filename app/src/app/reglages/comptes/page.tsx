@@ -46,7 +46,7 @@ function FormCompte({ r, mbs, bs }: { r?: Ligne; mbs: ReturnType<typeof membres>
         </div>
         <div className="duo">
           <label className="champ"><span>Début du prêt</span><input className="inp" type="date" min="1950-01-01" max="2099-12-31" name="debut" defaultValue={d?.debut ?? ''} /></label>
-          <label className="champ"><span>Fin du terme</span><input className="inp" type="date" min="1950-01-01" max="2099-12-31" name="finTerme" defaultValue={d?.finTerme ?? ''} /></label>
+          <label className="champ"><span>Fin du terme</span><input className="inp" type="date" min="1950-01-01" max="2099-12-31" name="finTerme" defaultValue={d?.finTerme ?? ''} aria-describedby={`aide-terme-${c?.id ?? 'nouveau'}`} /><span className="note b-muted" id={`aide-terme-${c?.id ?? 'nouveau'}`}>Laissez vide pour un prêt à taux variable sans terme.</span></label>
         </div>
         <label className="champ">
           <span>Texte de ses paiements, sur le compte qui paie</span>

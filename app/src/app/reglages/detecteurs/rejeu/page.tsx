@@ -17,7 +17,7 @@ export default async function RejeuAujourdhui({ searchParams }: { searchParams: 
   const vides = r?.semaines.filter((s) => !s.affiches.length).length ?? 0
   return (
     <>
-      <Retour href="/reglages/detecteurs" libelle="Détecteurs" />
+      <Retour href="/reglages/detecteurs" libelle="Ce que l’app surveille" />
       <Tete
         titre="Rejeu d’Aujourd’hui"
         contexte="Les 16 détecteurs rejoués chaque lundi des 52 dernières semaines, sur une copie de vos données coupée à cette date. Rien n’est modifié dans l’app. Deux critères : chaque échéance apparaît dans les 5 au moins 14 jours avant, et chaque budget dépassé de plus de 150 % sur un mois clos apparaît au moins une fois."

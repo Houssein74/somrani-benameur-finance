@@ -4,22 +4,22 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Icone } from './ui'
 import type { NomIcone } from './icones'
+import { GROUPES_PATRIMOINE, GROUPES_REGLAGES, SOMMAIRE_ANALYSES } from './sommaires'
 
-export const ONGLETS: { id: NomIcone; nom: string; href: string; sous?: [string, string][] }[] = [
-  { id: 'aujourdhui', nom: 'Aujourd’hui', href: '/', sous: [['/ensemble', 'Vue d’ensemble'], ['/insights', 'Insights et recommandations']] },
-  { id: 'deposer', nom: 'Déposer', href: '/deposer', sous: [['/deposer/verifier', 'À vérifier'], ['/classer', 'Classer les dépenses']] },
-  { id: 'transactions', nom: 'Transactions', href: '/transactions', sous: [['/transactions/abonnements', 'Abonnements'], ['/transactions/factures', 'Factures et contrats'], ['/transactions/amazon', 'Amazon']] },
-  {
-    id: 'analyses', nom: 'Analyses', href: '/analyses',
-    sous: [['/analyses/flux', 'Flux et résultat'], ['/analyses/reconciliation', 'Réconciliation'], ['/analyses/budget', 'Budget'], ['/analyses/plan', 'Plan de redressement'], ['/analyses/revenus', 'Revenus'], ['/analyses/tresorerie', 'Trésorerie 90 jours'], ['/analyses/chalet', 'Chalet'], ['/analyses/duplex', 'Duplex'], ['/analyses/fiscalite', 'Fiscalité']],
-  },
-  {
-    id: 'patrimoine', nom: 'Patrimoine', href: '/patrimoine',
-    sous: [['/patrimoine/simulateur', 'Simulateur'], ['/patrimoine/retraite', 'Retraite'], ['/patrimoine/renouvellement', 'Renouvellement'], ['/patrimoine/chalet', 'Garder ou vendre le chalet'], ['/patrimoine/celi', 'CELI'], ['/patrimoine/etudes', 'Études des filles'], ['/patrimoine/valeur-nette', 'Valeur nette'], ['/patrimoine/placements', 'Placements'], ['/patrimoine/dettes', 'Dettes'], ['/patrimoine/hypotheses', 'Hypothèses']],
-  },
+const PATRIMOINE: [string, string][] = [
+  ...GROUPES_PATRIMOINE.flatMap(([, l]) => l.map(([nom, , href]): [string, string] => [href, nom])),
+  ['/patrimoine/hypotheses', 'Ce que la projection suppose'],
 ]
 
-const REGLAGES: [string, string][] = [['/reglages/comptes', 'Comptes et biens'], ['/reglages/regles', 'Règles comptables'], ['/reglages/claude', 'Claude'], ['/reglages/detecteurs', 'Détecteurs'], ['/reglages/acces', 'Accès et MCP'], ['/reglages/parametres', 'Paramètres annuels'], ['/reglages/systeme', 'Système']]
+export const ONGLETS: { id: NomIcone; nom: string; href: string; sous?: [string, string][] }[] = [
+  { id: 'aujourdhui', nom: 'Aujourd’hui', href: '/', sous: [['/ensemble', 'Vue d’ensemble'], ['/insights', 'Tout ce que l’app a remarqué']] },
+  { id: 'deposer', nom: 'Déposer', href: '/deposer', sous: [['/deposer/verifier', 'À vérifier'], ['/classer', 'Classer les dépenses']] },
+  { id: 'transactions', nom: 'Transactions', href: '/transactions', sous: [['/transactions/abonnements', 'Abonnements'], ['/transactions/factures', 'Factures et contrats'], ['/transactions/amazon', 'Amazon']] },
+  { id: 'analyses', nom: 'Analyses', href: '/analyses', sous: SOMMAIRE_ANALYSES.map(([nom, , href]) => [href, nom]) },
+  { id: 'patrimoine', nom: 'Patrimoine', href: '/patrimoine', sous: PATRIMOINE },
+]
+
+const REGLAGES: [string, string][] = GROUPES_REGLAGES.flatMap(([, l]) => l.map(([nom, href]): [string, string] => [href, nom]))
 
 /** Sur ordinateur, les écrans de l'onglet ouvert s'affichent juste dessous (option A). */
 function SousEcrans({ path, sous }: { path: string; sous: [string, string][] }) {

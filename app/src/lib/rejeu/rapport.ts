@@ -73,7 +73,7 @@ export function rapportHtml(r: ResultatRejeu, x: Extras): string {
   )
 
   const mois = table(
-    ['Mois', 'Revenus', 'Dépenses', 'Épargne et capital', 'Virements sans partenaire', 'Non classé', 'Flux de trésorerie', 'Opérations'],
+    ['Mois', 'Revenus', 'Dépenses', 'Épargne et capital', 'Virements sans partenaire', 'Non classé', 'Entré moins sorti', 'Opérations'],
     r.mois.map((m) => [nomMois(m.mois), $(m.revenus), $(m.depenses), $(m.epargneCapital), $(m.transfertsSeuls), $(m.nonClasse), $(m.flux), String(m.operations)]),
     ['', 'n', 'n', 'n', 'n', 'n', 'n', 'n'],
   )
@@ -156,7 +156,7 @@ ${
 }
 
 <h2>3. Mois par mois (chèques, cartes et marge)</h2>
-<p class="muted">Sur la période : revenus ${$(tot('revenus'))}, dépenses ${$(tot('depenses'))}, flux de trésorerie ${$(tot('flux'))}. Un paiement de prêt est coupé en capital (épargne et capital) et intérêts (dépense) quand le relevé du prêt donne sa ligne de capital ; sinon il compte encore comme une dépense entière, jusqu’à ce que le taux du prêt soit connu.</p>
+<p class="muted">Sur la période : revenus ${$(tot('revenus'))}, dépenses ${$(tot('depenses'))}, entré moins sorti ${$(tot('flux'))}. Un paiement de prêt est coupé en capital (épargne et capital) et intérêts (dépense) quand le relevé du prêt donne sa ligne de capital ; sinon il compte encore comme une dépense entière, jusqu’à ce que le taux du prêt soit connu.</p>
 ${mois}
 
 <h2>4. Virements entre vos comptes</h2>
@@ -177,7 +177,7 @@ ${details(`Les ${r.documents.length} fichiers`, table(['Fichier', 'Verdict', 'Le
 <h2>8. Contrôles</h2>
 <ul>
 <li>Numéros complets restés dans la base : ${r.numerosVisibles.length ? `<b class="ko">${r.numerosVisibles.length}</b>` : '<span class="ok">aucun</span>'}.</li>
-<li>Empreinte des résultats : ${esc(r.empreinte)}. ${esc(idem)}</li>
+<li>Empreinte du rejeu : ${esc(r.empreinte)}. ${esc(idem)}</li>
 <li>Claude : ${x.claude ? `${x.claude.appels} lecture(s) envoyée(s) pendant ce rejeu, ${x.claude.depuisCache} reprise(s) du cache (gratuites).` : 'pas de clé : les documents qu’aucun lecteur ne reconnaît restent non lus.'}</li>
 </ul>
 </main></body></html>`

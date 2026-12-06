@@ -2,7 +2,9 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { montant } from '@/lib/format'
-import { Icone } from './ui'
+import { lienOperations, type Ensemble, type Mesure } from '@/lib/ensemble'
+import { LIGNES_DU_PONT, type LignePont } from '@/lib/ledger/definitions'
+import { Comparatif, Etiquette, Fiabilite, Icone } from './ui'
 
 const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre']
 export const moisLong = (m: string) => `${MOIS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`
@@ -48,7 +50,8 @@ export function Rangees({ lignes, total, libelleTotal, signe }: { lignes: Rangee
 }
 
 /** Barres horizontales, de la plus grande à la plus petite ; au-delà de `max` lignes, le reste est regroupé. */
-export function Barres({ lignes, max = 10, parMois = false, couleur = 'var(--data)' }: { lignes: { cle: string; nom: ReactNode; cents: number; note?: ReactNode; lien?: string }[]; max?: number; parMois?: boolean; couleur?: string }) {
+/** `parMois` : la moyenne par mois à côté du total, divisée par `nbMois` (les mois mesurés, 12 par défaut). */
+export function Barres({ lignes, max = 10, parMois = false, nbMois = 12, couleur = 'var(--data)' }: { lignes: { cle: string; nom: ReactNode; cents: number; note?: ReactNode; lien?: string }[]; max?: number; parMois?: boolean; nbMois?: number; couleur?: string }) {
   const gardes = lignes.slice(0, max)
   const reste = lignes.slice(max)
   if (reste.length) gardes.push({ cle: 'autres', nom: `${reste.length} autres`, cents: reste.reduce((x, l) => x + l.cents, 0) })
@@ -63,7 +66,7 @@ export function Barres({ lignes, max = 10, parMois = false, couleur = 'var(--dat
           </span>
           <span className="g-val">
             {montant(l.cents)}
-            {parMois && <span className="note b-muted"> · {montant(Math.round(l.cents / 12))}/mois</span>}
+            {parMois && <span className="note b-muted"> · {montant(Math.round(l.cents / Math.max(1, nbMois)))}/mois</span>}
           </span>
           <span className="g-track" aria-hidden>
             <span className="g-bar" style={{ width: `${(Math.max(0, l.cents) / haut) * 100}%`, background: couleur }} />
@@ -113,4 +116,62 @@ export function Section({ titre, sous, children, id }: { titre: ReactNode; sous?
       {children}
     </section>
   )
+}
+
+// Chiffres mesurés (C2) : ce qui sépare les revenus moins les dépenses de ce qui est entré moins sorti, et les mois en chiffres.
+
+const LIEN_PONT: Partial<Record<LignePont, string>> = { capital: 'capital', epargne: 'epargne', transfert: 'transfert', 'non-classe': 'aucune' }
+
+/**
+ * « Comprendre l'écart » : revenus, dépenses, puis chaque ligne qui sépare « revenus moins dépenses » de « entré moins
+ * sorti », au cent près. Chaque ligne tirée des relevés mène à ses opérations.
+ */
+export function PontFlux({ e }: { e: Ensemble }) {
+  const { total } = e
+  const lien = (f: Parameters<typeof lienOperations>[0]) => lienOperations({ du: e.periode.debut, au: e.periode.fin, ...f })
+  return (
+    <>
+      <Rangees
+        lignes={[
+          { cle: 'rev', gauche: <Link href={lien({ nature: 'revenu' })}>Revenus</Link>, droite: montant(total.revenus) },
+          { cle: 'dep', gauche: <><Link href={lien({ nature: 'depenses' })}>Dépenses</Link>, intérêts compris{e.interetsEstimes && <> <Etiquette type="estime" /></>}</>, droite: montant(-total.depenses) },
+          { cle: 'res', gauche: <b>Revenus moins dépenses</b>, droite: <b>{montant(total.resultat, { signe: true })}</b> },
+          ...e.pont.map((l) => ({ cle: l.cle, gauche: LIEN_PONT[l.cle] ? <Link href={lien({ nature: LIEN_PONT[l.cle] })}>{LIGNES_DU_PONT[l.cle]}</Link> : LIGNES_DU_PONT[l.cle], droite: montant(l.cents, { signe: true }) })),
+        ]}
+        total={total.flux}
+        signe
+        libelleTotal="Entré moins sorti, comptes chèques, cartes et marge"
+      />
+      <p className="note b-muted" style={{ marginBottom: 0 }}>
+        Le capital remboursé et l’épargne ne sont pas des dépenses : ils enrichissent la famille. Mais cet argent sort quand même de vos comptes, c’est pourquoi le chiffre du haut les compte.
+        {e.pont.some((l) => l.cle === 'non-classe') && <> Les mouvements pas encore classés se règlent dans <Link href="/classer">À classer</Link>.</>}
+      </p>
+    </>
+  )
+}
+
+/** Les mois en chiffres, chacun menant à ses opérations ; un mois incomplet ou sans relevé le dit. */
+export function MoisEnChiffres({ e }: { e: Ensemble }) {
+  return (
+    <Comparatif
+      colonnes={['Revenus', 'Dépenses', 'Revenus moins dépenses', 'Entré moins sorti']}
+      lignes={e.parMois.map((m) => ({
+        libelle: (
+          <>
+            <Link href={lienOperations({ mois: m.mois })}>{moisLong(m.mois)}</Link>
+            {m.etat !== 'complet' && <span className="note b-muted mesure-etat"> · {m.etat === 'vide' ? 'pas de relevé' : 'incomplet'}</span>}
+          </>
+        ),
+        valeurs: m.etat === 'vide' ? ['—', '—', '—', '—'] : [montant(m.revenus), montant(m.depenses), montant(m.resultat, { signe: true }), montant(m.flux, { signe: true })],
+      }))}
+    />
+  )
+}
+
+/** Un total ramené au mois : divisé par les mois mesurés, jamais par 12 s'il en manque. */
+export const parMoisMesure = (cents: number, m: Pick<Mesure, 'moisMesures'>) => Math.round(cents / Math.max(1, m.moisMesures))
+
+/** La mention de fiabilité d'un chiffre vedette mesuré, quand la couverture des relevés est connue. */
+export function FiabiliteMesure({ m }: { m: Pick<Mesure, 'resume'> }) {
+  return m.resume ? <Fiabilite resume={m.resume} /> : null
 }

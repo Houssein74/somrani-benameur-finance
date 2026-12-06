@@ -162,3 +162,25 @@ table.t td.n,table.t th.n{text-align:right;font-variant-numeric:tabular-nums;whi
 .reponse-jour .b-tag{color:var(--ink-muted)}
 .reponse-jour .b-tag--provisoire{color:var(--watch)}
 .b-head-sur{margin:0 0 4px}
+/* Sommaire en groupes (Patrimoine, Réglages) : un titre court, puis ses lignes. */
+.groupe-sommaire{margin-bottom:var(--s-5)}
+.groupe-sommaire-titre{margin:0 0 var(--s-2)}
+/* Système : informations et listes (sauvegardes, journal) qui tiennent à 390 px. */
+.sys-infos{margin:0;display:grid;gap:8px}
+.sys-infos>div{display:grid;grid-template-columns:minmax(80px,auto) 1fr;gap:12px}
+.sys-infos dt{color:var(--ink-muted)}
+.sys-infos dd{margin:0;min-width:0}
+.sys-chemin{overflow-wrap:anywhere}
+.sys-liste{list-style:none;margin:0;padding:4px 16px}
+.sys-liste li{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.sys-liste li:last-child{border-bottom:0}
+.sys-liste li>span{display:grid;gap:2px;min-width:0}
+.sys-liste form{flex:none}
+.sys-quand{white-space:nowrap}
+/* Accessibilité (revue C8) : une cible d'au moins 24 px de haut pour les liens des barres et des rangées, et les sommaires de <details>. */
+.g-lab a,.b-rows a{display:inline-block;padding:3px 0}
+summary{min-height:24px}
+/* Lien « Aller au contenu » : invisible jusqu'à ce que le clavier l'atteigne (WCAG 2.4.1). */
+.b-sauter{position:absolute;left:8px;top:-100px;z-index:100;padding:10px 14px;border-radius:var(--r-sm);background:var(--ink);color:var(--on-ink);text-decoration:none;font:600 14px/1 var(--font-sans)}
+.b-sauter:focus{top:8px}
+main:focus{outline:none}

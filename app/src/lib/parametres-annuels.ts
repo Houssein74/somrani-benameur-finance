@@ -17,6 +17,12 @@ export const PARAMETRES_DEPART: ParametreAnnuel[] = [
   { cle: 'scee-base', libelle: 'SCEE : cotisation annuelle subventionnée', valeur: 2500, unite: '$', an: 2026, source: SOURCE, verifieLe: '2026-07-11' },
   { cle: 'scee-vie', libelle: 'SCEE : maximum à vie par enfant', valeur: 7200, unite: '$', an: 2026, source: SOURCE, verifieLe: '2026-07-11' },
   { cle: 'psv-seuil', libelle: 'PSV : seuil de récupération, par personne', valeur: 95323, unite: '$', an: 2026, source: SOURCE, verifieLe: '2026-07-11' },
+  // Facteurs des rentes publiques, lus par le simulateur (rentes()). Le RRQ réduit de 0,5 % à 0,6 % par mois selon le
+  // montant de la rente : 0,6 % est le cas d'une rente pleine.
+  { cle: 'rrq-reduction-mois', libelle: 'RRQ : réduction par mois avant 65 ans (dès 60 ans)', valeur: 0.6, unite: '%', an: 2026, source: 'Retraite Québec, « À quel âge demander votre rente de retraite » (rrq.gouv.qc.ca)', verifieLe: '2026-12-06' },
+  { cle: 'rrq-bonification-mois', libelle: 'RRQ : bonification par mois après 65 ans (jusqu’à 72 ans)', valeur: 0.7, unite: '%', an: 2026, source: 'Retraite Québec, « À quel âge demander votre rente de retraite » (rrq.gouv.qc.ca)', verifieLe: '2026-12-06' },
+  { cle: 'psv-bonification-mois', libelle: 'PSV : bonification par mois de report (jusqu’à 70 ans)', valeur: 0.6, unite: '%', an: 2026, source: 'Canada.ca, « Quand commencer votre pension de la Sécurité de la vieillesse »', verifieLe: '2026-12-06' },
+  { cle: 'psv-hausse-75', libelle: 'PSV : hausse permanente à 75 ans', valeur: 10, unite: '%', an: 2026, source: 'Canada.ca, « Montant que vous pourriez recevoir » (Sécurité de la vieillesse)', verifieLe: '2026-12-06' },
 ]
 
 const CLE = 'parametres-annuels'

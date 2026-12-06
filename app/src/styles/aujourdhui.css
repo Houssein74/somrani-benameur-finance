@@ -23,14 +23,32 @@
 .auj-semaine ol{margin:6px 0 0;padding-left:22px}
 .auj-semaine li{margin:2px 0}
 @media (max-width:640px){.auj-table .cache-n{display:none}}
-/* Mise en page d'Aujourd'hui : une colonne sur téléphone, deux sur ordinateur (repères à droite). */
-.auj-page{display:grid;gap:0 var(--s-5);grid-template-areas:"tete" "cote" "corps"}
-.auj-tete{grid-area:tete}
-.auj-cote{grid-area:cote;display:grid;gap:var(--s-3);align-content:start;margin-bottom:var(--s-4)}
-.auj-cote .kpis{margin-bottom:0}
-.auj-corps{grid-area:corps;min-width:0}
-@media (min-width:1200px){
- .auj-page{grid-template-columns:minmax(0,1fr) 320px;grid-template-areas:"tete cote" "corps cote"}
- .auj-cote{position:sticky;top:var(--s-5);margin-top:var(--s-5)}
- .auj-cote .kpis,.auj-cote .duo{grid-template-columns:1fr}
-}
+/* Accueil en trois réponses (revue, C4) : ce mois-ci, où on s'en va, à faire. Compact pour tenir sur un téléphone. */
+.auj-page{display:block}
+.auj-page .b-head{padding-bottom:var(--s-2)}
+.auj-reps{display:grid;gap:var(--s-3);margin:0 0 var(--s-5)}
+.auj-rep{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:var(--s-3) var(--s-4);display:grid;gap:6px;align-content:start;min-width:0}
+.auj-rep-sur{margin:0;color:var(--ink-muted);font-weight:600}
+.auj-rep-phrase{margin:0;font:500 17px/1.4 var(--font-sans);color:var(--ink)}
+.auj-rep-phrase b{font-weight:700}
+.auj-rep-sans{color:var(--ink-muted)}
+.auj-rep-tag{margin:0}
+.auj-rep .b-fiab{margin:0}
+.auj-rep-lien{font:500 14px/1.3 var(--font-sans);color:var(--ink);text-underline-offset:3px;min-height:32px;display:inline-flex;align-items:center}
+.auj-afaire{display:grid;gap:var(--s-3);min-width:0}
+.auj-afaire-tete{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px}
+.auj-afaire-tete h2{margin:0}
+.auj-groupe{display:grid;gap:var(--s-2)}
+.auj-groupe-titre{margin:0;font:600 14px/1.3 var(--font-sans);color:var(--ink-muted)}
+.auj-gestes{margin-top:var(--s-5)}
+@media (min-width:900px){.auj-reps{grid-template-columns:1fr 1fr}}
+/* Détecteurs (Réglages) : une liste, pas un tableau ; rien ne déborde à 390 px. */
+.auj-dets{display:grid;gap:0}
+.auj-det{display:grid;grid-template-columns:minmax(0,1fr);gap:8px 12px;align-items:start;padding:12px 0;border-bottom:1px solid var(--line)}
+.auj-det:last-child{border-bottom:0}
+.auj-det-corps{min-width:0;display:grid;gap:4px}
+.auj-det-reglages{display:flex;flex-wrap:wrap;gap:6px}
+.auj-det details{grid-column:1/-1}
+.auj-det details>summary{display:inline-flex;width:auto}
+@media (min-width:640px){.auj-det{grid-template-columns:minmax(0,1fr) auto}}
+.auj-det .auj-form{margin-top:8px;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr))}

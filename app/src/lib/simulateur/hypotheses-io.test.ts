@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { HYPOTHESES_VIDES } from './base'
-import { ecrireCourbe, ecrireRsu, hypothesesDuFormulaire, lireCourbe, lireLienHypotheses, lireRsu, verifierHypotheses } from './hypotheses-io'
+import { HYPOTHESES_VIDES, indexationRrum } from './base'
+import { ecrireCourbe, ecrireEtudes, ecrireRsu, LIBELLES_HYPOTHESES, lireEtudes, hypothesesDuFormulaire, lireCourbe, lireLienHypotheses, lireRsu, verifierHypotheses } from './hypotheses-io'
 
 // Valeurs fictives.
 const formulaire = (x: Record<string, string>) => {
@@ -21,7 +21,7 @@ describe('hypothèses du simulateur', () => {
 
   it('prend un formulaire, garde les rôles choisis et refuse l’illisible', () => {
     const h = hypothesesDuFormulaire(
-      formulaire({ hNom: 'Alex', dNom: 'Sam', hNaissance: '1975-06', serviceA65: '30', moisBoni: '1', 'role:PAIE A': 'hec', 'roleDette:pret-1': 'pret', bn65: '40 000', rrqH: '15000,50', hecPre: '2030:10000', hecPost: '2030:12000', rsu: '', anFin: '2060', dDep: '2032', d65: '2035' }),
+      formulaire({ hNom: 'Alex', dNom: 'Sam', hNaissance: '1975-06', dNaissance: '1970-02', serviceA65: '30', moisBoni: '1', 'role:PAIE A': 'hec', 'roleDette:pret-1': 'pret', bn65: '40 000', rrqH: '15000,50', 'lignes:rrum': '1', 'rrum-an': '2030', 'rrum-avant': '10000', 'rrum-apres': '12000', anFin: '2060', dDep: '2032' }),
       HYPOTHESES_VIDES,
     )
     expect(h.h).toMatchObject({ nom: 'Alex', naissance: '1975-06', serviceA65: 30 })
@@ -29,9 +29,10 @@ describe('hypothèses du simulateur', () => {
     expect(h.rolesDettes['pret-1']).toBe('pret')
     expect(h.rentes).toMatchObject({ bn65: 40_000, rrqH: 15_000.5, dDep: 2032, d65: 2035, hecPre: [[2030, 10_000]] })
     expect(h.anFin).toBe(2060)
-    expect(() => hypothesesDuFormulaire(formulaire({ hNaissance: '1975' }), HYPOTHESES_VIDES)).toThrow(/AAAA-MM/)
-    expect(() => hypothesesDuFormulaire(formulaire({ bn65: 'beaucoup' }), HYPOTHESES_VIDES)).toThrow(/bn65/)
-    expect(() => hypothesesDuFormulaire(formulaire({ hecPre: '2030' }), HYPOTHESES_VIDES)).toThrow(/Rentes/)
+    expect(h.rentes.hecPost).toEqual([[2030, 12_000]])
+    expect(() => hypothesesDuFormulaire(formulaire({ hNaissance: '1975' }), HYPOTHESES_VIDES)).toThrow(/mois et l’année/)
+    expect(() => hypothesesDuFormulaire(formulaire({ bn65: 'beaucoup' }), HYPOTHESES_VIDES)).toThrow(/rente de Personne 1 à 65 ans/)
+    expect(() => hypothesesDuFormulaire(formulaire({ 'lignes:rrum': '1', 'rrum-an': '', 'rrum-avant': '2030' }), HYPOTHESES_VIDES)).toThrow(/Une ligne de rente/)
   })
 
   it('reprend un fichier ou un lien vérifiés', () => {
@@ -75,11 +76,26 @@ describe('conditions des dettes dans un lien', () => {
 
 describe('naissance de la personne 2', () => {
   it('fixe l’année de ses 65 ans', () => {
-    const h = hypothesesDuFormulaire(formulaire({ hecPre: '', hecPost: '', rsu: '', etudes: '', dNaissance: '1980-04' }), { ...HYPOTHESES_VIDES, rentes: { ...HYPOTHESES_VIDES.rentes, d65: 2040 } })
+    const h = hypothesesDuFormulaire(formulaire({ dNaissance: '1980-04' }), { ...HYPOTHESES_VIDES, rentes: { ...HYPOTHESES_VIDES.rentes, d65: 2040 } })
     expect(h.d.naissance).toBe('1980-04')
     expect(h.rentes.d65).toBe(2045)
-    const sans = hypothesesDuFormulaire(formulaire({ hecPre: '', hecPost: '', rsu: '', etudes: '' }), { ...HYPOTHESES_VIDES, rentes: { ...HYPOTHESES_VIDES.rentes, d65: 2040 } })
+    const sans = hypothesesDuFormulaire(formulaire({ dNaissance: '' }), { ...HYPOTHESES_VIDES, rentes: { ...HYPOTHESES_VIDES.rentes, d65: 2040 } })
     expect(sans.rentes.d65).toBe(2040)
     expect(() => verifierHypotheses({ d: { nom: 'X', naissance: '04/1980' } })).toThrow()
+  })
+
+  it('garde les hypothèses sorties du code (revue A10) : régimes, fiscalité, horizon, coût des études', () => {
+    const v = verifierHypotheses({ regimes: { rrumPartAvant2025: 80 }, fiscal: { impotRetraite: 30 }, etudes: [{ nom: 'Aînée', debut: 2025, annees: 4, coutAn: 7000 }] })
+    expect(v.regimes).toEqual({ ...HYPOTHESES_VIDES.regimes, rrumPartAvant2025: 80 })
+    expect(v.fiscal).toEqual({ gainPart: 50, gainTaux: 53.31, impotRetraite: 30 })
+    expect(v.horizon).toEqual({ finAge: 95, esperanceVie: 90 })
+    expect(verifierHypotheses(JSON.parse(JSON.stringify(v)))).toEqual(v)
+    expect(indexationRrum(v.regimes)).toEqual({ taux: 1.9, aConfirmer: false })
+    expect(indexationRrum(HYPOTHESES_VIDES.regimes)).toEqual({ taux: 1.75, aConfirmer: true })
+    expect(() => verifierHypotheses({ regimes: { rrumPartAvant2025: 140 } })).toThrow()
+    expect(() => verifierHypotheses({ horizon: { finAge: 40 } })).toThrow()
+    expect(lireEtudes(ecrireEtudes(v.etudes))).toEqual(v.etudes)
+    expect(lireEtudes('Cadette:2027:4')).toEqual([{ nom: 'Cadette', debut: 2027, annees: 4 }])
+    for (const x of Object.values(LIBELLES_HYPOTHESES)) expect(x.source.length).toBeGreaterThan(5)
   })
 })

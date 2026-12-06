@@ -2,6 +2,10 @@ import type { Metadata, Viewport } from 'next'
 import '@/styles/tokens.css'
 import '@/styles/composants.css'
 import '@/styles/app.css'
+import '@/styles/mesure.css'
+import '@/styles/simulateur.css'
+import '@/styles/plan.css'
+import '@/styles/mise-en-route.css'
 import { Navigation } from '@/components/Navigation'
 import { Etiquette } from '@/components/ui'
 import { idMembreCourant } from '@/lib/identite'
@@ -46,9 +50,10 @@ export default async function Racine({ children }: { children: React.ReactNode }
   return (
     <html lang="fr" data-theme={theme}>
       <body>
+        <a className="b-sauter" href="#contenu">Aller au contenu</a>
         <div className="app">
           <Navigation aVerifier={nbAVerifier()} />
-          <main>
+          <main id="contenu" tabIndex={-1}>
             {modeDemo() && (
               <div className="banniere">
                 <Etiquette type="exemple" /> Mode démo : toutes les données sont fictives.

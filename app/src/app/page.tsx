@@ -1,38 +1,52 @@
+// Aujourd'hui : trois réponses, dans cet ordre (constat B6 de la revue) : ce mois-ci, où on s'en va, à faire.
 import Link from 'next/link'
-import { Icone, Ligne, Tete } from '@/components/ui'
-import { Kpi, Kpis } from '@/components/analyse'
+import { Etiquette, Fiabilite, Icone, Ligne, Tete } from '@/components/ui'
 import { Message } from '@/app/reglages/Message'
-import { Carte } from '@/components/aujourdhui'
-import { bd } from '@/lib/db'
-import { aujourdhui } from '@/lib/aujourdhui/moteur'
+import { Carte, Reponse } from '@/components/aujourdhui'
+import { bd, type BD } from '@/lib/db'
+import { aujourdhui, enJeu, ouverts, sensDe, type Element } from '@/lib/aujourdhui/moteur'
 import { rediger } from '@/lib/aujourdhui/redaction'
-import { aujourdhuiLocal, joursEntre } from '@/lib/aujourdhui/dates'
+import { aujourdhuiLocal } from '@/lib/aujourdhui/dates'
 import { ensemble } from '@/lib/ensemble'
-import { dettes } from '@/lib/analyses'
+import { resumeCouverture } from '@/lib/couverture'
+import { construireBase } from '@/lib/simulateur/base'
+import { preReglages } from '@/lib/simulateur/scenarios'
+import { lancer } from '@/lib/simulateur/moteur'
 import { compter, nbAVerifier } from '@/lib/requetes'
-import { montant } from '@/lib/format'
+import { montant, nomMoisAnnee } from '@/lib/format'
 
-const v2 = (x: number) => x.toFixed(2).replace('.', ',')
+/** Où finir de renseigner la projection. La mise en route guidée (C7 de la revue) prendra cette place. */
+const LIEN_MISE_EN_ROUTE = '/reglages/mise-en-route'
+
+/** Un montant de projection (en dollars) arrondi au millier : la projection n'est pas plus précise. */
+const auMillier = (dollars: number) => montant(Math.round(dollars / 1000) * 100_000)
+
+/** Vos mesures contre rien ne change : la dette à la retraite, comme le simulateur la calcule. */
+function trajectoire(t: BD, date: string) {
+  try {
+    const b = construireBase(t, date)
+    if (!b) return null
+    const [mesures, rien] = preReglages(b)
+    const avec = lancer(b.base, mesures.p)
+    // `libre` est un nombre de mois depuis le départ de la projection : on le rend en année.
+    const libreAn = avec.S.libre != null ? avec.S.cal.yrOf(avec.S.libre) : null
+    return { avec: avec.k, libreAn, sans: lancer(b.base, rien.p).k, manques: b.manques.length }
+  } catch (e) {
+    console.error('[aujourdhui] projection impossible :', e)
+    return 'erreur' as const
+  }
+}
 
 export default async function Aujourdhui({ searchParams }: { searchParams: Promise<{ ok?: string; erreur?: string }> }) {
   const sp = await searchParams
   const b = bd()
   const date = aujourdhuiLocal()
   const n = { ...compter(), aVerifier: nbAVerifier() }
-  const j = aujourdhui(b, date)
-  // Claude rédige en arrière-plan ; l'écran montre le gabarit en attendant (jamais bloqué par l'IA).
-  void rediger(b, j.affiches).catch(() => undefined)
-  const e = n.operations ? ensemble(b, date) : null
-  const marge = n.operations ? dettes(b, date).marges[0] : undefined
-  const margeFin = marge?.points.at(-1)?.cents
-  const margeDebut = marge?.points[0]?.cents
-  const enJeu = [...j.affiches, ...j.horsDesCinq].reduce((t, x) => t + Math.abs(x.c.effetAnCents ?? 0), 0)
   const jour = new Intl.DateTimeFormat('fr-CA', { weekday: 'long', day: 'numeric', month: 'long', timeZone: process.env.TZ || 'America/Toronto' }).format(new Date())
-  const premier = j.affiches[0]
-
+  const titreJour = jour.charAt(0).toUpperCase() + jour.slice(1)
   const enHaut = (
     <div className="topline">
-      <span className="note">{jour.charAt(0).toUpperCase() + jour.slice(1)}</span>
+      <span className="note">Aujourd’hui</span>
       <Link className="icon-btn" href="/reglages" aria-label="Réglages">
         <Icone nom="reglages" />
       </Link>
@@ -47,77 +61,139 @@ export default async function Aujourdhui({ searchParams }: { searchParams: Promi
       </>
     )
 
-  const presse = j.affiches.length > 0 && premier.c.genre === 'echeance' && premier.c.date && joursEntre(date, premier.c.date) <= 14 ? joursEntre(date, premier.c.date!) : null
-  return (
-    <div className="auj-page">
-      <div className="auj-tete">
-      <Tete
-        enHaut={enHaut}
-        chiffre={presse != null && presse >= 0 ? (
-          <>
-            <span className="chiffre b-num">{presse === 0 ? 'Aujourd’hui' : `${presse} jour${presse > 1 ? 's' : ''}`}</span>
-            {!!premier.c.effetAnCents && <span className="note b-muted">pour {montant(Math.abs(premier.c.effetAnCents))}</span>}
-          </>
-        ) : undefined}
-        titre={j.affiches.length ? (presse != null ? `Une chose presse : ${premier.c.titre.charAt(0).toLowerCase()}${premier.c.titre.slice(1)}` : `${j.affiches.length} élément${j.affiches.length > 1 ? 's' : ''} à regarder aujourd’hui`) : 'Rien à signaler aujourd’hui'}
-        contexte={j.affiches.length ? `Du plus important au moins important. Chacun dit pourquoi il est là ; « C’est fait » le retire.` : 'Aucune échéance dans les 30 jours et rien d’inhabituel dans vos relevés.'}
-      />
-      <Message ok={sp.ok} erreur={sp.erreur} />
-      </div>
+  const j = aujourdhui(b, date)
+  // Claude rédige en arrière-plan ; l'écran montre le gabarit en attendant (jamais bloqué par l'IA).
+  void rediger(b, j.affiches).catch(() => undefined)
+  const ej = enJeu(ouverts(j))
 
-      {/* Sur ordinateur, cette colonne passe à droite (écrans hi-fi) ; sur téléphone, elle reste sous le titre. */}
-      <aside className="auj-cote" aria-label="En un coup d’œil">
+  // 1. Ce mois-ci : le dernier mois clos.
+  const e = ensemble(b, date)
+  const dernier = e?.parMois.at(-1)
+  const cMois = e?.periode.couverture.find((x) => x.mois === e.periode.fin)
+  const resume = cMois ? resumeCouverture([cMois]) : null
 
-      <div className="duo">
-        <Ligne href="/ensemble" titre="Vue d’ensemble" note="12 mois, dettes, avoirs, valeur nette" />
-        <Ligne href="/insights" titre="Insights" note={enJeu ? `${montant(enJeu)} par an en jeu` : 'Tout ce qui est en cours'} />
-      </div>
-      {e && (
-        <Kpis>
-          <Kpi titre="Flux, 12 mois" valeur={montant(e.total.flux, { signe: true })} note="ce qui entre moins ce qui sort" ton={e.total.flux >= 0 ? 'bon' : 'mauvais'} />
-          <Kpi titre="Résultat, 12 mois" valeur={montant(e.total.resultat, { signe: true })} note="capital et épargne exclus" />
-          {margeFin != null && (
-            <Kpi titre={marge!.nom} valeur={montant(-margeFin)} note={margeDebut != null ? `${montant(margeDebut - margeFin, { signe: true })} en 12 mois` : undefined} ton={margeDebut != null && margeFin < margeDebut ? 'mauvais' : undefined} />
-          )}
-        </Kpis>
-      )}
-      </aside>
+  // 2. Où on s'en va.
+  const tr = trajectoire(b, date)
 
-      <div className="auj-corps">
-
-      {j.affiches.length ? (
+  // 3. À faire : les éléments du jour, en deux groupes.
+  const aPayer = j.affiches.filter((x) => sensDe(x.c) !== 'gagner')
+  const aGagner = j.affiches.filter((x) => sensDe(x.c) === 'gagner')
+  const autres = j.horsDesCinq.length + j.sousLeSeuil.length
+  const groupe = (titre: string, liste: Element[], depart: number) =>
+    liste.length > 0 && (
+      <div className="auj-groupe">
+        <h3 className="auj-groupe-titre">{titre}</h3>
         <div className="auj-items">
-          {j.affiches.map((x, i) => (
-            <Carte key={x.id} e={x} rang={i + 1} aujourdhui={date} retour="/" />
+          {liste.map((x, i) => (
+            <Carte key={x.id} e={x} rang={depart + i + 1} aujourdhui={date} retour="/" />
           ))}
         </div>
-      ) : (
-        <p className="note b-muted">Les détecteurs repassent chaque matin à 6 h, et à chaque visite de cet écran.</p>
-      )}
+      </div>
+    )
 
-      {(j.horsDesCinq.length > 0 || j.sousLeSeuil.length > 0) && (
-        <p className="note b-muted auj-hors">
-          {j.horsDesCinq.length > 0 && <>Au-dessus du seuil mais hors des {j.reglages.max} : {j.horsDesCinq.slice(0, 2).map((x) => `${x.c.titre} (${v2(x.note.score)})`).join(' ; ')}. </>}
-          {j.sousLeSeuil.length > 0 && <>{j.sousLeSeuil.length} autre{j.sousLeSeuil.length > 1 ? 's' : ''} sous le seuil. </>}
-          Tout est dans <Link href="/insights">Insights et recommandations</Link>.
-        </p>
-      )}
-      {j.erreurs.length > 0 && (
-        <p className="note b-muted">
-          {j.erreurs.length} détecteur{j.erreurs.length > 1 ? 's n’ont' : ' n’a'} pas pu tourner aujourd’hui ({j.erreurs.map((x) => x.detecteur).join(', ')}) ; les autres éléments sont justes.
-        </p>
-      )}
+  return (
+    <div className="auj-page">
+      <Tete enHaut={enHaut} titre={titreJour} />
+      <Message ok={sp.ok} erreur={sp.erreur} />
+
+      <div className="auj-reps">
+        <Reponse sur={e ? `Ce mois-ci · ${nomMoisAnnee(e.periode.fin)}` : 'Ce mois-ci'} id="rep-mois">
+          {!e || !dernier ? (
+            <p className="auj-rep-phrase">Pas encore de mois complet dans vos relevés.</p>
+          ) : cMois?.etat === 'vide' ? (
+            <p className="auj-rep-phrase">Pas encore de relevé pour {nomMoisAnnee(e.periode.fin)}.</p>
+          ) : (
+            // La même mesure que Vue d'ensemble et Entrées et sorties (phraseFlux) : le flux, ici celui du dernier mois clos.
+            <p className="auj-rep-phrase" data-flux={dernier.flux}>
+              {dernier.flux === 0 ? (
+                <>Vous avez dépensé exactement vos revenus.</>
+              ) : (
+                <>Vous avez dépensé <b className="b-num">{montant(Math.abs(dernier.flux))}</b> de {dernier.flux < 0 ? 'plus' : 'moins'} que vos revenus.</>
+              )}
+            </p>
+          )}
+          {resume && <Fiabilite resume={resume} />}
+          <Link className="auj-rep-lien" href="/ensemble">
+            Vue d’ensemble des 12 mois
+          </Link>
+        </Reponse>
+
+        <Reponse sur="Où on s’en va" id="rep-trajectoire">
+          {tr === 'erreur' || tr == null ? (
+            <p className="auj-rep-phrase">{tr === 'erreur' ? 'La projection n’a pas pu être calculée aujourd’hui.' : 'La projection attend vos premiers renseignements.'}</p>
+          ) : (
+            <>
+              <p className="auj-rep-phrase" data-dette-mesures={Math.round(tr.avec.detteRetraite)}>
+                Avec vos mesures,{' '}
+                {tr.avec.detteRetraite > 0 ? (
+                  <>
+                    <b className="b-num">{auMillier(tr.avec.detteRetraite)}</b> de dette à la retraite.
+                  </>
+                ) : (
+                  <>aucune dette à la retraite{tr.libreAn ? `, plus de dette dès ${tr.libreAn}` : ''}.</>
+                )}{' '}
+                <span className="auj-rep-sans">
+                  Si rien ne change : {tr.sans.detteRetraite > 0 ? <b className="b-num">{auMillier(tr.sans.detteRetraite)}</b> : 'aucune dette non plus'}.
+                </span>
+              </p>
+              <p className="auj-rep-tag">
+                <Etiquette type="estime" />
+              </p>
+            </>
+          )}
+          {tr != null && tr !== 'erreur' && tr.manques > 0 && (
+            <Link className="auj-rep-lien" href={LIEN_MISE_EN_ROUTE}>
+              Terminer la mise en route : {tr.manques} renseignement{tr.manques > 1 ? 's' : ''} {tr.manques > 1 ? 'manquent' : 'manque'}
+            </Link>
+          )}
+          <Link className="auj-rep-lien" href="/patrimoine/simulateur">
+            Ouvrir le simulateur
+          </Link>
+        </Reponse>
+      </div>
+
+      <section className="auj-afaire" aria-labelledby="rep-afaire">
+        <div className="auj-afaire-tete">
+          <h2 className="titre-section" id="rep-afaire">
+            À faire
+          </h2>
+          <span className="note b-muted">Mis à jour ce matin</span>
+        </div>
+        {j.affiches.length ? (
+          <>
+            {groupe('À payer ou à régler bientôt', aPayer, 0)}
+            {groupe('À gagner', aGagner, aPayer.length)}
+          </>
+        ) : (
+          <p className="note b-muted">Rien à faire aujourd’hui : aucune échéance dans les 30 jours et rien d’inhabituel dans vos relevés.</p>
+        )}
+        <Ligne
+          href="/insights"
+          titre="Tout ce qui est en cours"
+          note={
+            <span data-a-gagner={ej.aGagner}>
+              {ej.aGagner ? `${montant(ej.aGagner)} par an à gagner` : 'Rien à gagner pour l’instant'}
+              {ej.aPayer ? ` · ${montant(ej.aPayer)} à payer` : ''}
+              {autres ? ` · ${autres} autre${autres > 1 ? 's' : ''} élément${autres > 1 ? 's' : ''}` : ''}
+            </span>
+          }
+        />
+        {j.erreurs.length > 0 && (
+          <p className="note b-muted">
+            {j.erreurs.length} vérification{j.erreurs.length > 1 ? 's n’ont' : ' n’a'} pas pu se faire aujourd’hui ; les autres éléments sont justes.
+          </p>
+        )}
+      </section>
 
       {(n.aClasser > 0 || n.aVerifier > 0) && (
-        <>
+        <section className="auj-gestes">
           <h2 className="titre-section sec-h">Ce qui demande un geste</h2>
           <div className="stack">
             {n.aClasser > 0 && <Ligne href="/classer" titre="Classer les dépenses" note={`${n.aClasser} opération(s) sans catégorie`} />}
             {n.aVerifier > 0 && <Ligne href="/deposer/verifier" titre="À vérifier" note={`${n.aVerifier} cas que l’app n’a pas pu trancher seule`} />}
           </div>
-        </>
+        </section>
       )}
-      </div>
     </div>
   )
 }

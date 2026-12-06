@@ -9,7 +9,12 @@ import { choisirCategorie, natureDe } from './ia/categoriser'
 export const REGLE_VOUS = 'vous'
 export const REGLE_SEPARE = 'separe'
 
-export type Filtres = { q?: string; mois?: string; compte?: string; nature?: string; categorie?: string; bien?: string; marchand?: string }
+export type Filtres = { q?: string; mois?: string; du?: string; au?: string; compte?: string; nature?: string; categorie?: string; bien?: string; marchand?: string }
+
+/** Les natures de « Dépenses » au sens des règles comptables : achats et intérêts, remboursements d'achats déduits. */
+export const NATURES_DEPENSES: s.Nature[] = ['depense', 'interets', 'remboursement']
+/** Un revenu qui porte un bien par sa catégorie (même règle que les comptes de résultat des biens). */
+const BIEN_PAR_CATEGORIE: Record<string, string> = { 'location-chalet': 'chalet', loyer: 'duplex' }
 
 export const NATURES_LIBELLE: Record<s.Nature, string> = {
   depense: 'Dépense',
@@ -25,12 +30,26 @@ function conditions(f: Filtres): SQL[] {
   const c: SQL[] = [notInArray(s.operation.statut, ['ventile', 'remplace'])]
   if (f.mois && /^\d{4}-\d{2}$/.test(f.mois)) c.push(gte(s.operation.dateOperation, `${f.mois}-01`), lte(s.operation.dateOperation, `${f.mois}-31`))
   if (f.mois && /^\d{4}$/.test(f.mois)) c.push(gte(s.operation.dateOperation, `${f.mois}-01-01`), lte(s.operation.dateOperation, `${f.mois}-12-31`))
+  // Une période de mois (du AAAA-MM au AAAA-MM inclus) : celle d'un chiffre des analyses.
+  if (f.du && /^\d{4}-\d{2}$/.test(f.du)) c.push(gte(s.operation.dateOperation, `${f.du}-01`))
+  if (f.au && /^\d{4}-\d{2}$/.test(f.au)) c.push(lte(s.operation.dateOperation, `${f.au}-31`))
   if (f.compte) c.push(eq(s.operation.compteId, f.compte))
   if (f.nature === 'aucune') c.push(isNull(s.operation.nature))
+  else if (f.nature === 'depenses') c.push(inArray(s.operation.nature, NATURES_DEPENSES))
   else if (f.nature) c.push(eq(s.operation.nature, f.nature as s.Nature))
   if (f.categorie === 'aucune') c.push(isNull(s.operation.categorieId))
   else if (f.categorie) c.push(eq(s.operation.categorieId, f.categorie))
-  if (f.bien) c.push(eq(s.operation.bienId, f.bien))
+  // Le bien d'une opération : le sien, sinon celui de son compte (une hypothèque), sinon celui de sa catégorie (le loyer).
+  if (f.bien) {
+    const cats = Object.entries(BIEN_PAR_CATEGORIE).filter(([, b]) => b === f.bien).map(([c]) => c)
+    c.push(
+      or(
+        eq(s.operation.bienId, f.bien),
+        and(isNull(s.operation.bienId), eq(s.compte.bienId, f.bien)),
+        cats.length ? and(isNull(s.operation.bienId), isNull(s.compte.bienId), inArray(s.operation.categorieId, cats)) : undefined,
+      )!,
+    )
+  }
   if (f.marchand) c.push(eq(s.operation.marchandId, f.marchand))
   const q = f.q?.trim()
   if (q) {
@@ -74,17 +93,46 @@ export function chercher(bd: BD, f: Filtres, limite = 400) {
   const t = bd
     .select({ n: sql<number>`count(*)`, entrees: sql<number>`coalesce(sum(case when ${s.operation.montantCents} > 0 then ${s.operation.montantCents} end), 0)`, sorties: sql<number>`coalesce(sum(case when ${s.operation.montantCents} < 0 then ${s.operation.montantCents} end), 0)` })
     .from(s.operation)
+    .innerJoin(s.compte, eq(s.compte.id, s.operation.compteId))
     .leftJoin(s.marchand, eq(s.marchand.id, s.operation.marchandId))
     .where(where)
     .get()!
-  return { rows, n: t.n, entrees: t.entrees, sorties: t.sorties }
+  return { rows, n: t.n, entrees: t.entrees, sorties: t.sorties, totaux: totaux(bd, where) }
+}
+
+/**
+ * Les totaux de l'en-tête, selon les règles comptables (opérations actives seulement) : les revenus, les dépenses
+ * (intérêts compris, remboursements déduits), et à part ce qui n'est ni l'un ni l'autre : virements entre vos comptes,
+ * paiements de carte, capital remboursé, épargne, mouvements pas encore classés.
+ */
+export type Totaux = { revenus: number; depenses: number; autres: { entrees: number; sorties: number; n: number } }
+function totaux(bd: BD, where: SQL | undefined): Totaux {
+  const r = bd
+    .select({ nature: s.operation.nature, positif: sql<number>`${s.operation.montantCents} > 0`, cents: sql<number>`coalesce(sum(${s.operation.montantCents}), 0)`, n: sql<number>`count(*)` })
+    .from(s.operation)
+    .innerJoin(s.compte, eq(s.compte.id, s.operation.compteId))
+    .leftJoin(s.marchand, eq(s.marchand.id, s.operation.marchandId))
+    .where(and(where, eq(s.operation.statut, 'actif')))
+    .groupBy(s.operation.nature, sql`2`)
+    .all()
+  const res: Totaux = { revenus: 0, depenses: 0, autres: { entrees: 0, sorties: 0, n: 0 } }
+  for (const x of r) {
+    if (x.nature === 'revenu') res.revenus += x.cents
+    else if (x.nature && NATURES_DEPENSES.includes(x.nature)) res.depenses -= x.cents
+    else {
+      if (x.positif) res.autres.entrees += x.cents
+      else res.autres.sorties -= x.cents
+      res.autres.n += x.n
+    }
+  }
+  return res
 }
 
 /** D'où vient la ligne : relevé, export, capture, ou estimation de l'app. */
 export function source(genre: string | null | undefined, regleId: string | null): string {
   if (regleId === 'estimation') return 'estimé'
   if (regleId === REGLE_SEPARE) return 'séparé'
-  if (!genre) return 'app'
+  if (!genre) return 'fait par l’app'
   if (genre === 'image') return 'capture'
   if (genre === 'csv' || genre === 'xlsx' || genre === 'xls') return 'export'
   return 'relevé'

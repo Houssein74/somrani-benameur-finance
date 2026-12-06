@@ -97,12 +97,15 @@ describe('analyses mesurées', () => {
     expect(r.aClasser).toEqual({ n: 1, cents: 45_000 })
   })
 
-  it('suit un budget au mois et une enveloppe sur 12 mois', () => {
+  it('suit un budget au mois et une enveloppe annuelle, jamais jugée sur les dépenses d’avant sa date de départ', () => {
     enregistrerBudget(bd, { categorieId: 'epicerie', periode: 'mois', montantCents: 100_000 }, 'houssein', '2026-12-05')
     enregistrerBudget(bd, { categorieId: 'maison', periode: 'an', montantCents: 300_000 }, 'houssein', '2026-12-05')
     expect(() => enregistrerBudget(bd, { categorieId: 'paie', periode: 'mois', montantCents: 1 }, 'houssein')).toThrow()
     const b = budgets(bd, '2026-12-05')!
-    expect(b.lignes.map((l) => [l.categorieId, l.depense])).toEqual([['epicerie', 150_000], ['maison', 360_000]])
+    // Fixée le 5 décembre : rien n'est encore dépensé depuis ; les 12 derniers mois (360 $) ne sont qu'un repère.
+    expect(b.lignes.map((l) => [l.categorieId, l.depense])).toEqual([['epicerie', 150_000], ['maison', 0]])
+    expect(b.lignes[1]).toMatchObject({ debutPeriode: '2026-12-05', finPeriode: '2026-12-31', enveloppePeriode: Math.round((300_000 * 27) / 365), repere12Mois: 360_000, depasse: false })
+    expect(b.lignes[1].projeteAn).toBeUndefined()
     expect(b.fixes).toEqual([expect.objectContaining({ compteId: 'pret-chalet', parMois: 100_000 })])
     expect(b.sansBudget.find((x) => x.categorieId === 'interets')).toBeUndefined()
   })

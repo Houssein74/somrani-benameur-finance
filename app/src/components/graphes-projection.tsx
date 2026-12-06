@@ -50,8 +50,11 @@ function cadre(L: number, H: number, domaine: [number, number], min: number, max
   const unite = pas(max - Math.min(0, min))
   const haut = Math.max(unite, Math.ceil(max / unite) * unite)
   const bas = Math.min(0, Math.floor(min / unite) * unite)
-  const y = (v: number) => h + ((haut - v) / (haut - bas || 1)) * (H - b - h)
-  const x = (t: number) => g + ((t - domaine[0]) / (domaine[1] - domaine[0] || 1)) * (L - g - d)
+  // Arrondi au centième : le moteur tourne côté serveur et côté navigateur, et leurs derniers chiffres peuvent
+  // différer (Math.pow) ; sans arrondi, React signale une hydratation qui ne correspond pas.
+  const r2 = (v: number) => Math.round(v * 100) / 100
+  const y = (v: number) => r2(h + ((haut - v) / (haut - bas || 1)) * (H - b - h))
+  const x = (t: number) => r2(g + ((t - domaine[0]) / (domaine[1] - domaine[0] || 1)) * (L - g - d))
   const lignes = Array.from({ length: Math.round((haut - bas) / unite) + 1 }, (_, i) => bas + i * unite)
   return { L, H, g, d, h, b, x, y, lignes }
 }

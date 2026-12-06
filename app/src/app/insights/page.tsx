@@ -2,11 +2,11 @@ import Link from 'next/link'
 import { Retour, Tete } from '@/components/ui'
 import { Kpi, Kpis, Section, moisLong } from '@/components/analyse'
 import { Message } from '@/app/reglages/Message'
-import { GENRE, NOM_DETECTEUR, Repere } from '@/components/aujourdhui'
+import { GENRE, NOM_DETECTEUR, QUOI, Repere } from '@/components/aujourdhui'
 import { ajouterLotRappelsAction, ajouterRappelAction, faitAction, ignorerAction, retirerRappelAction, rouvrirAction } from './actions'
 import '@/styles/aujourdhui.css'
 import { bd } from '@/lib/db'
-import { aujourdhui, fermes, type Element } from '@/lib/aujourdhui/moteur'
+import { aujourdhui, enJeu, fermes, ouverts, sensDe, type Element } from '@/lib/aujourdhui/moteur'
 import { aujourdhuiLocal } from '@/lib/aujourdhui/dates'
 import { depensesCourantes, outilsIa } from '@/lib/aujourdhui/constats'
 import { lireLotRappels, rappelsOuverts } from '@/lib/rappels/rappels'
@@ -21,7 +21,6 @@ const ONGLETS: [Onglet, string][] = [
   ['faits', 'Faites'],
   ['ecartes', 'Écartées'],
 ]
-const v2 = (x: number) => x.toFixed(2).replace('.', ',')
 
 export default async function Insights({ searchParams }: { searchParams: Promise<{ onglet?: string; ok?: string; erreur?: string; rappels?: string }> }) {
   const sp = await searchParams
@@ -31,8 +30,9 @@ export default async function Insights({ searchParams }: { searchParams: Promise
   const j = aujourdhui(b, date)
   const affiches = new Set(j.affiches.map((x) => x.id))
   const horsDesCinq = new Set(j.horsDesCinq.map((x) => x.id))
-  const tous = [...j.affiches, ...j.horsDesCinq, ...j.sousLeSeuil].sort((a, b) => Math.abs(b.c.effetAnCents ?? 0) - Math.abs(a.c.effetAnCents ?? 0) || b.note.score - a.note.score)
-  const enJeu = tous.reduce((t, x) => t + Math.abs(x.c.effetAnCents ?? 0), 0)
+  const tous = ouverts(j).sort((a, b) => Math.abs(b.c.effetAnCents ?? 0) - Math.abs(a.c.effetAnCents ?? 0) || b.note.score - a.note.score)
+  // Le même calcul que l'accueil, sur les mêmes éléments ouverts (constat A9).
+  const ej = enJeu(tous)
   const faits = fermes(b, 'fait')
   const ecartes = fermes(b, 'ignore')
   const faitsCeMois = faits.filter((d) => (d.faitLe ?? '').slice(0, 7) === date.slice(0, 7)).length
@@ -48,11 +48,11 @@ export default async function Insights({ searchParams }: { searchParams: Promise
   return (
     <>
       <Retour href="/" libelle="Aujourd’hui" />
-      <Tete titre="Insights et recommandations" contexte="Tout ce qui est en cours, pas seulement les 5 du jour, trié par impact en dollars. Rien ne disparaît tant que ce n’est ni fait ni écarté." />
+      <Tete titre="Tout ce que l’app a remarqué" contexte="Ce qui est en cours, pas seulement les 5 du jour, trié par impact en dollars. Rien ne disparaît tant que ce n’est ni fait ni écarté." />
       <Message ok={sp.ok} erreur={sp.erreur} />
       <Kpis>
-        <Kpi titre="Impact en jeu" valeur={`${montant(enJeu)} / an`} note="somme des effets sur 12 mois" />
-        <Kpi titre="Recommandations" valeur={tous.filter((x) => x.c.genre === 'recommandation').length} note="issues de règles écrites" />
+        <Kpi titre="À gagner" valeur={<span data-a-gagner={ej.aGagner}>{montant(ej.aGagner)} / an</span>} note={`économies possibles, ${ej.nbGagner} élément${ej.nbGagner > 1 ? 's' : ''}`} />
+        <Kpi titre="À payer bientôt" valeur={montant(ej.aPayer)} note={ej.nbPayer ? `${ej.nbPayer} facture${ej.nbPayer > 1 ? 's' : ''} ou rappel${ej.nbPayer > 1 ? 's' : ''} : pas une économie` : 'rien à payer'} />
         <Kpi titre="Faites ce mois-ci" valeur={faitsCeMois} ton={faitsCeMois ? 'bon' : undefined} />
       </Kpis>
 
@@ -92,7 +92,7 @@ export default async function Insights({ searchParams }: { searchParams: Promise
                 <tr>
                   <th className="cache-n">Type</th>
                   <th>Élément</th>
-                  <th className="n">Impact / an</th>
+                  <th className="n">Montant</th>
                   <th className="cache-n">Statut</th>
                 </tr>
               </thead>
@@ -109,9 +109,14 @@ export default async function Insights({ searchParams }: { searchParams: Promise
                           </summary>
                           <p className="corps" style={{ margin: '0 0 8px' }}>{x.texte}</p>
                           <Repere e={x} aujourdhui={date} />
-                          <p className="note b-muted" style={{ margin: '0 0 8px' }}>
-                            <b>Pourquoi :</b> {x.c.pourquoi} Détecteur « {NOM_DETECTEUR[x.c.detecteur]} » · {x.calcul}.
-                          </p>
+                          <details className="b-why">
+                            <summary>Pourquoi ?</summary>
+                            <p style={{ margin: 0 }}>{x.c.pourquoi}</p>
+                            <details className="b-why calc">
+                              <summary>Voir le calcul</summary>
+                              <p style={{ margin: 0 }}>Détecteur « {NOM_DETECTEUR[x.c.detecteur]} » · {x.calcul}.</p>
+                            </details>
+                          </details>
                           <div className="b-actions">
                             {x.c.actions.map((a) => (
                               <Link key={a.href} className="b-btn b-btn--sec" href={a.href}>{a.libelle}</Link>
@@ -131,10 +136,12 @@ export default async function Insights({ searchParams }: { searchParams: Promise
                           </div>
                         </details>
                       </td>
-                      <td className="n b-num">{x.c.effetAnCents ? montant(Math.abs(x.c.effetAnCents)) : '—'}</td>
+                      <td className="n b-num">
+                        {x.c.effetAnCents ? montant(Math.abs(x.c.effetAnCents)) : '—'}
+                        {!!x.c.effetAnCents && <span className="note b-muted" style={{ display: 'block' }}>{QUOI[sensDe(x.c)]}</span>}
+                      </td>
                       <td className="cache-n">
                         <span className={`b-chip ${ton}`}>{st}</span>
-                        <span className="note b-muted" style={{ display: 'block' }}>score {v2(x.note.score)}</span>
                       </td>
                     </tr>
                   )
@@ -150,9 +157,11 @@ export default async function Insights({ searchParams }: { searchParams: Promise
           <div className="b-card">
             <div className="auj-ligne">
               <span>
-                <span className="titre-carte" style={{ display: 'block' }}>Dépenses courantes : {montant(dc.courantes)} sur 12 mois, {montant(dc.parMois)} par mois</span>
-                <span className="note b-muted">
-                  Toutes les dépenses ({montant(dc.total)}), moins les voyages ({montant(dc.voyages)}) et {dc.ponctuels.length} gros achat{dc.ponctuels.length > 1 ? 's' : ''} ponctuel{dc.ponctuels.length > 1 ? 's' : ''} de 1 000 $ et plus ({montant(dc.ponctuels.reduce((t, x) => t + x.cents, 0))}){dc.ponctuels.length ? ` : ${dc.ponctuels.slice(0, 4).map((x) => `${x.nom} ${montant(x.cents)}`).join(', ')}${dc.ponctuels.length > 4 ? '…' : ''}` : ''}. Intérêts exclus.
+                <span className="titre-carte" style={{ display: 'block' }}>
+                  Dépenses courantes : {montant(dc.courantes)} sur {dc.moisMesures} mois, {montant(dc.parMois)} par mois
+                </span>
+                <span className="note b-muted" data-total-depenses={dc.total}>
+                  Toutes les dépenses ({montant(dc.total)}, comme dans Vue d’ensemble), moins les intérêts ({montant(dc.interets)}), les voyages ({montant(dc.voyages)}) et {dc.ponctuels.length} gros achat{dc.ponctuels.length > 1 ? 's' : ''} ponctuel{dc.ponctuels.length > 1 ? 's' : ''} de 1 000 $ et plus ({montant(dc.ponctuels.reduce((t, x) => t + x.cents, 0))}){dc.ponctuels.length ? ` : ${dc.ponctuels.slice(0, 4).map((x) => `${x.nom} ${montant(x.cents)}`).join(', ')}${dc.ponctuels.length > 4 ? '…' : ''}` : ''}.
                 </span>
               </span>
             </div>

@@ -173,3 +173,52 @@
 .g-meter i.is-watch{background:var(--watch)}
 .g-meter b{position:absolute;top:-5px;bottom:-5px;width:2px;background:var(--ink);border-radius:1px}
 .g-hatch{fill:url(#g-hatch)}
+
+/* Revue, socle S0 : briques partagées (gelées après S0, sauf C8) */
+.g-fig text.g-vide{font-size:11px;font-style:italic}
+.b-fiab{margin:var(--s-1) 0 0;color:var(--ink-muted)}
+.b-fiab.is-ok{display:flex;align-items:center;gap:6px}
+.b-fiab svg{width:15px;height:15px;flex:none}
+.b-fiab.is-ok svg{color:var(--good)}
+.b-fiab.is-manque summary{display:inline-flex;align-items:center;gap:6px;cursor:pointer;min-height:32px;list-style:none;color:var(--watch);font-weight:500}
+.b-fiab.is-manque summary::-webkit-details-marker{display:none}
+.b-fiab.is-manque summary::after{content:"";width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin:-3px 0 0 4px}
+.b-fiab.is-manque[open] summary::after{transform:rotate(-135deg);margin-top:3px}
+.b-fiab-corps{padding:var(--s-2) 0 0 21px;display:grid;gap:var(--s-2)}
+.b-fiab-corps ul{margin:0;padding-left:18px}
+.b-fiab-corps p{margin:0}
+.b-comp{width:100%}
+.b-comp-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.b-comp-table caption{text-align:left;font-weight:600;padding-bottom:var(--s-2)}
+.b-comp-table th,.b-comp-table td{padding:8px 10px;border-top:1px solid var(--line);text-align:right;vertical-align:baseline}
+.b-comp-table thead th{border-top:0;color:var(--ink-muted);font-weight:500;font-size:13px}
+.b-comp-table th[scope="row"],.b-comp-table thead th:first-child{text-align:left;font-weight:400;color:var(--ink)}
+.b-comp-pile{display:none}
+.b-comp-ligne{padding:var(--s-3) 0;border-top:1px solid var(--line)}
+.b-comp-ligne:first-of-type{border-top:0}
+.b-comp-lib{margin:0 0 4px;font-weight:600}
+.b-comp-ligne dl{margin:0;display:grid;gap:2px}
+.b-comp-ligne dl>div{display:flex;justify-content:space-between;gap:var(--s-3)}
+.b-comp-ligne dt{color:var(--ink-muted);min-width:0}
+.b-comp-ligne dd{margin:0;white-space:nowrap;text-align:right}
+.b-comp-ligne .is-ecart dd{font-weight:600}
+@media (max-width:600px){.b-comp-table{display:none}.b-comp-pile{display:block}}
+.b-douvient{margin-top:var(--s-2)}
+.b-douvient>summary{cursor:pointer;min-height:36px;display:inline-flex;align-items:center;font:500 14px/20px var(--font-sans);color:var(--ink-muted);list-style:none}
+.b-douvient>summary::-webkit-details-marker{display:none}
+.b-douvient>summary::after{content:"";width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin:-3px 0 0 8px}
+.b-douvient[open]>summary::after{transform:rotate(-135deg);margin-top:3px}
+.b-douvient-corps{padding-top:var(--s-2)}
+.b-champ-mois{display:inline-flex;flex-wrap:wrap;gap:var(--s-2)}
+.b-champ-mois select{min-height:40px}
+/* Sélecteur fait de liens (Nos immeubles) : même allure que .b-seg, l'écran choisi porte aria-current. */
+.b-seg--liens{margin:0 0 var(--s-3)}
+.b-seg--liens a{display:inline-flex;align-items:center;min-height:38px;padding:0 14px;border-radius:var(--r-pill);color:var(--ink-muted);font:500 14px/1 var(--font-sans);text-decoration:none}
+.b-seg--liens a[aria-current="page"]{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+/* Étiquette qui s'explique au toucher : un bouton qui ouvre une bulle (popover). */
+.b-tag-aide{display:inline}
+button.b-tag{border:0;cursor:help;font:600 12.5px/1 var(--font-sans)}
+button.b-tag--exemple{border:1px dashed var(--line-strong)}
+button.b-tag:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.b-tag-bulle{max-width:min(320px,calc(100vw - 32px));margin:auto;padding:12px 14px;border:1px solid var(--line-strong);border-radius:var(--r-md,10px);background:var(--surface);color:var(--ink);font:400 14px/1.4 var(--font-sans);box-shadow:0 8px 24px rgba(0,0,0,.16)}
+.b-tag-bulle::backdrop{background:transparent}

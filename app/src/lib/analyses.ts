@@ -7,7 +7,7 @@ import { creer, modifier, supprimer, type Qui } from './journal'
 import { dateCourte, montant } from './format'
 import { COMPTES_DU_FLUX, depensesParCategorieEtMois, estDepense, estRevenu, flux, mois, pont, revenusDepenses, type OpComptable } from './ledger/definitions'
 import { fraisAirbnb } from './chalet-impot'
-import { finDuMois, moisSuivant, periode, soldeAu, TYPES_AVOIR, TYPES_DETTE, variations, veille, type Variation } from './ensemble'
+import { finDuMois, lienOperations, mesure, moisSuivant, periode, soldeAu, totalDepenses, TYPES_AVOIR, TYPES_DETTE, variations, veille, type Mesure, type Variation } from './ensemble'
 
 /** Un revenu dont la catégorie dit à quel bien il appartient. */
 export const BIEN_DE_CATEGORIE: Record<string, string> = { 'location-chalet': 'chalet', loyer: 'duplex' }
@@ -115,8 +115,28 @@ export function valeurAu(t: BD, date: string): ValeurAu {
   return { date, comptes, placements, dettes, immobilier, nette: comptes + placements + dettes + immobilier, sansSolde, immobilierEstime }
 }
 
+/**
+ * Seuil de la vérification des chiffres : le plus grand de 500 $ et de 0,2 % des sorties des 12 mois (dépenses,
+ * capital remboursé et épargne). Rapporté à ce qui sort vraiment, pas à la valeur nette, il ne laisse pas passer
+ * quelques milliers de dollars d'écart.
+ */
+export const SEUIL_VERIFICATION = { minimumCents: 50_000, partDesSorties: 0.002 }
+export const seuilVerification = (sortiesCents: number) => Math.max(SEUIL_VERIFICATION.minimumCents, Math.round(Math.abs(sortiesCents) * SEUIL_VERIFICATION.partDesSorties))
+
+export type Verification = {
+  seuil: number
+  sorties: number
+  /** Le flux retrouvé dans les soldes ; null tant qu'un solde manque. */
+  flux: { ecart: number | null; tient: boolean | null }
+  vn: { ecart: number; tient: boolean }
+  /** Les deux contrôles tiennent ; null tant qu'un solde manque. */
+  tient: boolean | null
+}
+
 export type Reconciliation = {
   periode: { debut: string; fin: string; de: string; a: string; veille: string }
+  mesure: Mesure
+  verification: Verification
   flux: number
   termes: Terme[]
   /** Flux moins la somme des variations ; null tant qu'un terme manque. */
@@ -154,23 +174,32 @@ export function reconciliation(t: BD = base(), aujourdhui?: string): Reconciliat
   const rendement = apres.placements - avant.placements - apports - revenusPlacements
   const reevaluation = apres.immobilier - avant.immobilier
   const attendue = avant.nette + resultat + rendement + reevaluation
+  const lignesPont = pont(ops)
+  const sortiDuFlux = (cle: string) => Math.max(0, -(lignesPont.find((l) => l.cle === cle)?.cents ?? 0))
+  const sorties = totalDepenses(t, p) + sortiDuFlux('capital') + sortiDuFlux('epargne')
+  const seuil = seuilVerification(sorties)
+  const ecartVn = apres.nette - attendue
+  const fluxTient = ecartFlux == null ? null : Math.abs(ecartFlux) <= seuil
+  const vnTient = Math.abs(ecartVn) <= seuil
   return {
     periode: { debut: p.debut, fin: p.fin, de: p.de, a: p.a, veille: p.veille },
+    mesure: mesure(p, ops.map((o) => mois(o.dateOperation))),
+    verification: { seuil, sorties, flux: { ecart: ecartFlux, tient: fluxTient }, vn: { ecart: ecartVn, tient: vnTient }, tient: fluxTient == null ? null : fluxTient && vnTient },
     flux: f,
     termes,
     ecartFlux,
-    vn: { avant, apres, resultat, rendement, apports, reevaluation, attendue, ecart: apres.nette - attendue },
+    vn: { avant, apres, resultat, rendement, apports, reevaluation, attendue, ecart: ecartVn },
   }
 }
 
 // Revenus ---------------------------------------------------------------------------------------------------
 
-export type Source = { cle: string; nom: string; categorie: string | null; cents: number; n: number }
+export type Source = { cle: string; nom: string; categorie: string | null; cents: number; n: number; /** Transactions filtré sur ce qui compose la ligne. */ lien?: string }
 export type Attendu = {
   cle: string
   nom: string
   compte: string
-  frequence: 'aux deux semaines' | 'mensuel' | 'annuel'
+  frequence: 'aux deux semaines' | 'deux fois par mois' | 'mensuel' | 'annuel'
   dernier: string
   prochain: string
   montant: number
@@ -180,7 +209,10 @@ export type Attendu = {
 }
 export type Revenus = {
   periode: { debut: string; fin: string }
+  mesure: Mesure
   total: number
+  /** Total divisé par les mois mesurés, jamais par 12 s'il en manque. */
+  parMoisMoyen: number
   locatif: number
   parMois: { mois: string; cents: number }[]
   sources: Source[]
@@ -218,13 +250,15 @@ export function revenusAttendus(t: BD, aujourdhui = aujourdhuiIso()): Attendu[] 
     if (dates.length < 3) continue
     const ecarts = dates.slice(1).map((d, i) => jours(dates[i], d))
     const m = mediane(ecarts.slice(-6))
-    const frequence = m >= 12 && m <= 17 ? 'aux deux semaines' : m >= 26 && m <= 35 ? 'mensuel' : m >= 350 && m <= 380 ? 'annuel' : null
+    // Une paie à dates fixes, le 1er et le 15 (avancée au jour ouvrable d'avant) : ce n'est pas une paie aux deux semaines.
+    const fixe = m >= 12 && m <= 17 ? quinzaine(dates) : null
+    const frequence = fixe ? 'deux fois par mois' : m >= 12 && m <= 17 ? 'aux deux semaines' : m >= 26 && m <= 35 ? 'mensuel' : m >= 350 && m <= 380 ? 'annuel' : null
     if (!frequence) continue
     // Une série régulière : la plupart des écarts récents restent proches de l'habituel.
     const reguliers = ecarts.slice(-6).filter((e) => Math.abs(e - m) <= Math.max(4, m * 0.2)).length
-    if (reguliers < Math.ceil(ecarts.slice(-6).length * 0.6)) continue
+    if (!fixe && reguliers < Math.ceil(ecarts.slice(-6).length * 0.6)) continue
     const dernier = dates[dates.length - 1]
-    const prochain = plusJours(dernier, m)
+    const prochain = fixe ?? plusJours(dernier, m)
     const couvert = couverture(t, v[0].compteId)
     const limite = joursOuvrables(prochain, 3)
     let statut: Attendu['statut'] = prochain > aujourdhui ? 'a_venir' : 'a_confirmer'
@@ -234,6 +268,31 @@ export function revenusAttendus(t: BD, aujourdhui = aujourdhuiIso()): Attendu[] 
   }
   const ordre = { en_retard: 0, a_confirmer: 1, a_venir: 2, interrompu: 3 }
   return res.sort((a, b) => ordre[a.statut] - ordre[b.statut] || a.prochain.localeCompare(b.prochain))
+}
+
+/**
+ * Le 1er ou le 15 auquel une date se rattache : jusqu'à 3 jours avant (une paie du 15 tombée un dimanche arrive le
+ * vendredi 13) ou 2 jours après (un congé le lundi).
+ */
+function jourFixe(d: string): string | null {
+  const m = d.slice(0, 7)
+  const candidats = [`${m}-01`, `${m}-15`, `${moisSuivant(m)}-01`]
+  return candidats.find((c) => jours(c, d) >= -3 && jours(c, d) <= 2) ?? null
+}
+
+/**
+ * Une série versée le 1er et le 15 de chaque mois : la date du prochain versement (le 15 après un 1er, le 1er du mois
+ * suivant après un 15) ; null si les derniers dépôts ne tombent pas tous sur ces deux jours, en alternance.
+ */
+export function quinzaine(dates: string[]): string | null {
+  const recents = dates.slice(-8)
+  if (recents.length < 4) return null
+  const fixes = recents.map(jourFixe)
+  if (fixes.some((f) => f == null)) return null
+  const jour = (f: string) => f.slice(8, 10)
+  if (!fixes.slice(1).every((f, i) => jour(f!) !== jour(fixes[i]!))) return null
+  const dernier = fixes[fixes.length - 1]!
+  return jour(dernier) === '01' ? `${dernier.slice(0, 7)}-15` : `${moisSuivant(dernier.slice(0, 7))}-01`
 }
 
 /** Dépôts sur les comptes du flux que rien n'explique encore : ni catégorie, ni virement apparié. */
@@ -250,18 +309,23 @@ export function depotsAClasser(t: BD): { n: number; cents: number } {
 export function revenus(t: BD = base(), aujourdhui?: string): Revenus | null {
   const p = bornes(t, aujourdhui)
   if (!p) return null
-  const ops = operationsEntre(t, p.de, p.a).filter((o) => estRevenu(o.nature))
+  const tous = operationsEntre(t, p.de, p.a)
+  const me = mesure(p, tous.map((o) => mois(o.dateOperation)))
+  const ops = tous.filter((o) => estRevenu(o.nature))
   const par = new Map<string, Source>()
   for (const o of ops) {
     const k = `${o.categorieId ?? ''}|${cleSource(o)}`
-    const x = par.get(k) ?? { cle: k, nom: o.marchandNom ?? o.description, categorie: o.categorieNom, cents: 0, n: 0 }
+    const x = par.get(k) ?? { cle: k, nom: o.marchandNom ?? o.description, categorie: o.categorieNom, cents: 0, n: 0, lien: lienOperations({ du: p.debut, au: p.fin, categorie: o.categorieId ?? 'aucune', nature: 'revenu', marchand: o.marchandId }) }
     x.cents += o.montantCents
     x.n++
     par.set(k, x)
   }
+  const total = ops.reduce((x, o) => x + o.montantCents, 0)
   return {
     periode: { debut: p.debut, fin: p.fin },
-    total: ops.reduce((x, o) => x + o.montantCents, 0),
+    mesure: me,
+    total,
+    parMoisMoyen: Math.round(total / Math.max(1, me.moisMesures)),
     locatif: ops.filter((o) => o.categorieId && BIEN_DE_CATEGORIE[o.categorieId]).reduce((x, o) => x + o.montantCents, 0),
     parMois: p.mois.map((m) => ({ mois: m, cents: ops.filter((o) => mois(o.dateOperation) === m).reduce((x, o) => x + o.montantCents, 0) })),
     sources: [...par.values()].sort((a, b) => b.cents - a.cents),
@@ -277,17 +341,35 @@ export type LigneBudget = {
   nom: string
   periode: 'mois' | 'an'
   montant: number
-  /** Mois : le dernier mois clos. An : les 12 derniers mois complets. */
+  /** Mois : le dernier mois clos. An : la dépense depuis le début de la période de l'enveloppe (= depenseDepuis). */
   depense: number
   libelle: string
   /** Mois seulement : le mois en cours, et la part du mois écoulée selon les relevés. */
   enCours?: { mois: string; depense: number; au: string; partDuMois: number }
+  // An seulement : l'enveloppe se compte par année civile, depuis sa date de départ l'année où elle est fixée.
+  /** Début de la période : le 1er janvier, ou la date de départ du budget l'année où il est fixé. */
+  debutPeriode?: string
+  /** Fin de la période : le 31 décembre. */
+  finPeriode?: string
+  /** Dépensé depuis le début de la période, jusqu'au dernier jour connu des relevés. */
+  depenseDepuis?: number
+  /** Dernier jour compté (dernière opération connue, au plus aujourd'hui). */
+  au?: string
+  /** L'enveloppe de la période : le budget annuel au prorata des jours, l'année de départ. */
+  enveloppePeriode?: number
+  /** Le rythme annualisé, comparable au budget annuel ; absent avant 30 jours écoulés. */
+  projeteAn?: number
+  /** Les 12 derniers mois complets, en repère seulement : jamais une alerte. */
+  repere12Mois?: number
+  /** Dépensé depuis le début de la période au-delà de l'enveloppe de la période. */
+  depasse?: boolean
 }
 export type Fixe = { compteId: string; nom: string; parMois: number; frequence: string | null }
 export type PropositionBudget = { categorieId: string; nom: string; periode: 'mois' | 'an'; montant: number; base: string }
 export type SansBudget = { categorieId: string; nom: string; dernier: number; mediane: number; auDessus: boolean }
 export type Budgets = {
   periode: { debut: string; fin: string }
+  mesure: Mesure
   lignes: LigneBudget[]
   fixes: Fixe[]
   sansBudget: SansBudget[]
@@ -305,6 +387,41 @@ export function parMois(cents: number, frequence: string | null): number {
   return cents
 }
 
+const joursAn = (an: string) => jours(`${an}-01-01`, `${Number(an) + 1}-01-01`)
+
+/**
+ * La fenêtre d'une enveloppe annuelle : l'année civile d'aujourd'hui, de janvier à décembre, et à partir de la date de
+ * départ du budget l'année où il est fixé. Jamais une dépense d'avant la date de départ. C'est la seule fonction à
+ * changer pour passer à « 12 mois depuis la date de départ ».
+ */
+export function fenetreAnnuelle(depuis: string, aujourdhui: string): { debut: string; fin: string; part: number } {
+  const an = aujourdhui.slice(0, 4)
+  const debut = depuis > `${an}-01-01` ? depuis : `${an}-01-01`
+  const fin = `${an}-12-31`
+  const part = debut > fin ? 0 : (jours(debut, fin) + 1) / joursAn(an)
+  return { debut, fin, part }
+}
+
+/** Une enveloppe annuelle mesurée sur sa fenêtre : dépensé depuis le début, enveloppe au prorata, rythme annualisé. */
+function enveloppe(t: BD, b: { categorieId: string; montantCents: number; depuis: string }, aujourdhui: string, dernierJour: string) {
+  const f = fenetreAnnuelle(b.depuis, aujourdhui)
+  const au = dernierJour < aujourdhui ? dernierJour : aujourdhui
+  const ops = au >= f.debut ? operationsEntre(t, f.debut, au) : []
+  const depenseDepuis = depensesParCategorieEtMois(ops).get(b.categorieId)
+  const depense = depenseDepuis ? [...depenseDepuis.values()].reduce((x, v) => x + v, 0) : 0
+  const ecoules = au >= f.debut ? jours(f.debut, au) + 1 : 0
+  const enveloppePeriode = Math.round(b.montantCents * f.part)
+  return {
+    debutPeriode: f.debut,
+    finPeriode: f.fin,
+    au,
+    depenseDepuis: depense,
+    enveloppePeriode,
+    projeteAn: ecoules >= 30 ? Math.round((depense / ecoules) * joursAn(aujourdhui.slice(0, 4))) : undefined,
+    depasse: depense > enveloppePeriode,
+  }
+}
+
 export function budgets(t: BD = base(), aujourdhui?: string): Budgets | null {
   const p = bornes(t, aujourdhui)
   if (!p) return null
@@ -315,13 +432,18 @@ export function budgets(t: BD = base(), aujourdhui?: string): Budgets | null {
   const cats = t.select().from(s.categorie).where(and(eq(s.categorie.actif, true), inArray(s.categorie.nature, ['depense', 'interets']))).orderBy(asc(s.categorie.ordre)).all()
   const nomDe = new Map(cats.map((c) => [c.id, c.nom]))
   const auCourant = ops.filter((o) => mois(o.dateOperation) === enCours).map((o) => o.dateOperation).sort().pop()
+  const jour = aujourdhui ?? aujourdhuiIso()
+  const dernierJour = t.select({ d: sql<string | null>`max(${s.operation.dateOperation})` }).from(s.operation).where(and(eq(s.operation.statut, 'actif'), lte(s.operation.dateOperation, jour))).get()?.d ?? jour
   const lignes: LigneBudget[] = t
     .select()
     .from(s.budget)
     .all()
     .map((b) => {
       const nom = nomDe.get(b.categorieId) ?? b.categorieId
-      if (b.periode === 'an') return { categorieId: b.categorieId, nom, periode: 'an' as const, montant: b.montantCents, depense: somme(b.categorieId, p.mois), libelle: '12 derniers mois complets' }
+      if (b.periode === 'an') {
+        const e = enveloppe(t, b, jour, dernierJour)
+        return { categorieId: b.categorieId, nom, periode: 'an' as const, montant: b.montantCents, depense: e.depenseDepuis, libelle: `depuis le ${dateCourte(e.debutPeriode)}`, ...e, repere12Mois: somme(b.categorieId, p.mois) }
+      }
       const l: LigneBudget = { categorieId: b.categorieId, nom, periode: 'mois', montant: b.montantCents, depense: somme(b.categorieId, [p.fin]), libelle: 'dernier mois clos' }
       if (auCourant) {
         const total = Number(finDuMois(enCours).slice(8, 10))
@@ -371,14 +493,14 @@ export function budgets(t: BD = base(), aujourdhui?: string): Budgets | null {
             return a >= 30_000 ? [{ categorieId: x.categorieId, nom: x.nom, periode: 'an' as const, montant: a, base: fenetre.length >= 12 ? '12 derniers mois' : `${fenetre.length} mois ramenés à 12` }] : []
           })
           .sort((a, b) => (b.periode === 'an' ? b.montant / 12 : b.montant) - (a.periode === 'an' ? a.montant / 12 : a.montant))
-  return { periode: { debut: p.debut, fin: p.fin }, lignes, fixes, sansBudget, moisHistorique: precedents.length, propositions, categories: cats.filter((c) => c.nature === 'depense').map((c) => ({ id: c.id, nom: c.nom, groupe: c.groupe })) }
+  return { periode: { debut: p.debut, fin: p.fin }, mesure: mesure(p, ops.filter((o) => p.mois.includes(mois(o.dateOperation))).map((o) => mois(o.dateOperation))), lignes, fixes, sansBudget, moisHistorique: precedents.length, propositions, categories: cats.filter((c) => c.nature === 'depense').map((c) => ({ id: c.id, nom: c.nom, groupe: c.groupe })) }
 }
 
 export function enregistrerBudget(t: BD, v: { categorieId: string; periode: 'mois' | 'an'; montantCents: number }, qui: Qui, aujourdhui = aujourdhuiIso()) {
   const cat = t.select().from(s.categorie).where(eq(s.categorie.id, v.categorieId)).get()
   if (!cat || !estDepense(cat.nature)) throw new Error('Choisissez une catégorie de dépense.')
   if (!(v.montantCents > 0)) throw new Error('Le budget doit être plus grand que 0 $.')
-  const resume = `Budget ${cat.nom} : ${(v.montantCents / 100).toFixed(0)} $ ${v.periode === 'mois' ? 'par mois' : 'sur 12 mois'}`
+  const resume = `Budget ${cat.nom} : ${(v.montantCents / 100).toFixed(0)} $ ${v.periode === 'mois' ? 'par mois' : 'par an, de janvier à décembre'}`
   const deja = t.select().from(s.budget).where(eq(s.budget.categorieId, v.categorieId)).get()
   if (deja) modifier(t, 'budget', v.categorieId, { periode: v.periode, montantCents: v.montantCents }, qui, resume)
   else creer(t, 'budget', { ...v, depuis: aujourdhui }, qui, resume)
@@ -393,6 +515,7 @@ export function retirerBudget(t: BD, categorieId: string, qui: Qui) {
 export type CompteDeResultat = {
   bien: { id: string; nom: string; proRata: number; valeur: { cents: number; date: string; source: string } | null }
   periode: { debut: string; fin: string }
+  mesure: Mesure
   revenus: Source[]
   depenses: (Source & { origine: LigneFrais['origine'] | 'rapport' })[]
   totalRevenus: number
@@ -410,7 +533,17 @@ export type CompteDeResultat = {
   totalDeclare: number
   /** Chalet : les frais Airbnb reconstitués d'après son rapport, et la période qu'il couvre. */
   airbnb: ReturnType<typeof fraisAirbnb>
+  /** Ce qui porte le bien mais n'entre pas à son compte de résultat (l'électricité des étages de la famille), au montant payé. */
+  hors: (Source & { raison: string })[]
 }
+
+/**
+ * Un immeuble en partie habité (le duplex) : son électricité est celle des étages de la famille, le locataire paie la
+ * sienne (Houssein, 6 déc. 2026, D10). Elle reste une dépense de la famille, mais rien n'en est déduit comme dépense de
+ * location : ni les paiements, ni un frais « Hydro » ou « Électricité » entré pour le bien.
+ */
+export const RAISON_ELECTRICITE = 'Électricité de vos étages : le locataire paie la sienne, rien n’est déduit comme dépense de location.'
+export const estElectricite = (...textes: (string | null | undefined)[]) => textes.some((x) => !!x && /\bhydro\b|electricit/.test(normaliser(x)))
 
 /** Un frais du bien : ses paiements trouvés dans les relevés, sinon son montant déclaré, sinon rien. */
 export type LigneFrais = {
@@ -623,12 +756,29 @@ export function compteDeResultat(t: BD, bienId: string, aujourdhui?: string): Co
   const tous = operationsEntre(t, p.de, p.a)
   // Les frais du bien d'abord : leurs paiements, reconnus par leur texte, ne sont comptés qu'une fois, sous le frais.
   const frais = compterFrais(t, bienId, tous, part)
-  const ops = tous.filter((o) => o.bien === bienId && !frais.vus.has(o.id))
+  const habite = part < 1
+  const electricite = (o: OpA) => habite && estDepense(o.nature) && estElectricite(o.description, o.marchandNom, o.categorieNom)
+  const fraisHors = (f: LigneFrais) => habite && estElectricite(f.nom, f.motif)
+  const duBien = tous.filter((o) => o.bien === bienId && !frais.vus.has(o.id))
+  const ops = duBien.filter((o) => !electricite(o))
+  const lien = (f: Parameters<typeof lienOperations>[0]) => lienOperations({ du: p.debut, au: p.fin, bien: bienId, ...f })
+  const horsOps = duBien.filter(electricite)
+  const hors: CompteDeResultat['hors'] = [
+    ...(horsOps.length ? [{ cle: 'hors-electricite', nom: 'Électricité (vos étages)', categorie: horsOps[0].categorieNom, cents: -horsOps.reduce((x, o) => x + o.montantCents, 0), n: horsOps.length, raison: RAISON_ELECTRICITE, lien: lien({ categorie: horsOps[0].categorieId ?? 'aucune' }) }] : []),
+    ...frais.lignes.filter((f) => fraisHors(f) && f.cents !== 0).map((f) => ({ cle: `frais-${f.id}`, nom: f.nom, categorie: null, cents: part > 0 ? Math.round(f.cents / part) : f.cents, n: f.n, raison: RAISON_ELECTRICITE })),
+  ]
   const regrouper = (liste: OpA[], signe: 1 | -1, facteur: number, parCategorie: boolean) => {
     const par = new Map<string, Source>()
     for (const o of liste) {
       const k = parCategorie ? o.categorieId ?? 'sans-categorie' : `${o.categorieId}|${cleSource(o)}`
-      const x = par.get(k) ?? { cle: k, nom: parCategorie ? o.categorieNom ?? 'À classer' : o.marchandNom ?? o.description, categorie: o.categorieNom, cents: 0, n: 0 }
+      const x = par.get(k) ?? {
+        cle: k,
+        nom: parCategorie ? o.categorieNom ?? 'À classer' : o.marchandNom ?? o.description,
+        categorie: o.categorieNom,
+        cents: 0,
+        n: 0,
+        lien: parCategorie ? lien({ categorie: o.categorieId ?? 'aucune' }) : lien({ categorie: o.categorieId ?? 'aucune', nature: 'revenu', marchand: o.marchandId }),
+      }
       x.cents += Math.round(signe * o.montantCents * facteur)
       x.n++
       par.set(k, x)
@@ -640,7 +790,7 @@ export function compteDeResultat(t: BD, bienId: string, aujourdhui?: string): Co
   const revenusL = regrouper(revs, 1, 1, false)
   const depensesL: CompteDeResultat['depenses'] = [
     ...regrouper(deps, -1, part, true).map((x) => ({ ...x, origine: 'releves' as const })),
-    ...frais.lignes.filter((f) => f.cents !== 0).map((f) => ({ cle: `frais-${f.id}`, nom: f.nom, categorie: null, cents: f.cents, n: f.n, origine: f.origine })),
+    ...frais.lignes.filter((f) => f.cents !== 0 && !fraisHors(f)).map((f) => ({ cle: `frais-${f.id}`, nom: f.nom, categorie: null, cents: f.cents, n: f.n, origine: f.origine })),
   ].sort((a, c) => c.cents - a.cents)
   // Airbnb verse net de ses frais : avec son rapport, ses frais reviennent aux revenus (bruts) et deviennent une dépense.
   const airbnb = bienId === 'chalet' ? fraisAirbnb(t, p.de, p.a) : null
@@ -650,7 +800,7 @@ export function compteDeResultat(t: BD, bienId: string, aujourdhui?: string): Co
     depensesL.push({ cle: 'airbnb-frais', nom: 'Frais de service Airbnb', categorie: null, cents: airbnb.fraisCents, n: airbnb.n, origine: 'rapport' })
     depensesL.sort((a, c) => c.cents - a.cents)
   }
-  const totalDeclare = frais.lignes.filter((f) => f.origine === 'declare').reduce((x, f) => x + f.cents, 0)
+  const totalDeclare = frais.lignes.filter((f) => f.origine === 'declare' && !fraisHors(f)).reduce((x, f) => x + f.cents, 0)
   const totalRevenus = revenusL.reduce((x, r) => x + r.cents, 0)
   const totalDepenses = depensesL.reduce((x, r) => x + r.cents, 0)
   const capital = Math.round(-ops.filter((o) => o.nature === 'capital' && o.montantCents < 0 && (COMPTES_DU_FLUX as readonly string[]).includes(o.typeCompte)).reduce((x, o) => x + o.montantCents, 0) * part)
@@ -662,6 +812,7 @@ export function compteDeResultat(t: BD, bienId: string, aujourdhui?: string): Co
   return {
     bien: { id: b.id, nom: b.nom, proRata: part, valeur: ev ? { cents: ev.valeurCents, date: ev.date, source: ev.source } : null },
     periode: { debut: p.debut, fin: p.fin },
+    mesure: mesure(p, tous.map((o) => mois(o.dateOperation))),
     revenus: revenusL,
     depenses: depensesL,
     totalRevenus,
@@ -675,6 +826,7 @@ export function compteDeResultat(t: BD, bienId: string, aujourdhui?: string): Co
     frais: frais.lignes,
     totalDeclare,
     airbnb,
+    hors,
   }
 }
 
@@ -737,6 +889,8 @@ export type Dettes = {
   prochainRenouvellement: Dette | null
   marges: { compteId: string; nom: string; points: { date: string; cents: number | null }[]; parMois: number | null }[]
   recommandations: Reco[]
+  /** Les 12 mois des intérêts payés. */
+  periode: { debut: string; fin: string } | null
 }
 
 export function dettes(t: BD = base(), aujourdhui = aujourdhuiIso()): Dettes {
@@ -819,6 +973,7 @@ export function dettes(t: BD = base(), aujourdhui = aujourdhuiIso()): Dettes {
     prochainRenouvellement: prochain,
     marges,
     recommandations,
+    periode: p ? { debut: p.debut, fin: p.fin } : null,
   }
 }
 

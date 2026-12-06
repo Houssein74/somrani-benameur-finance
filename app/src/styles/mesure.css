@@ -1,0 +1,27 @@
+/* Revue Fable : feuille du chantier (mesure). Jetons de tokens.css uniquement. */
+
+/* C2 : chiffres mesurés */
+.mesure-etat { white-space: nowrap; }
+/* Le repère des 12 derniers mois d'une enveloppe annuelle : gris, jamais une alerte. */
+.mesure-repere { margin: -4px 0 0; color: var(--ink-muted); }
+.mesure-sortir { margin: 12px 0 0; }
+.mesure-hors { border-top: 1px solid var(--line); margin-top: 12px; }
+/* « Comprendre l'écart » sur Vue d'ensemble et Flux : une carte, comme les sections qui l'entourent. */
+.b-douvient + .b-card, .b-fiab + .b-douvient { margin-top: 12px; }
+
+/* C3 : les trois prochains mois */
+.c3-estime{display:flex;align-items:flex-start;gap:var(--s-2);margin:0 0 var(--s-4);color:var(--ink-muted)}
+.c3-estime .b-tag{flex:none}
+.c3-prevus{list-style:none;margin:0 0 var(--s-3);padding:0}
+.c3-prevus li{display:flex;justify-content:space-between;align-items:baseline;gap:var(--s-3);padding:10px 0;border-top:1px solid var(--line)}
+.c3-prevus li:first-child{border-top:0}
+.c3-quoi{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
+.c3-nom{overflow-wrap:anywhere}
+.c3-montant{flex:none;white-space:nowrap;text-align:right}
+.c3-montant.is-entree{color:var(--good)}
+.c3-prevus li.is-estime .c3-nom{font-style:italic;color:var(--ink-muted)}
+.c3-mois{border-top:1px solid var(--line);padding:var(--s-2) 0}
+.c3-mois:first-of-type{border-top:0}
+.c3-mois>summary{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--s-1) var(--s-3);cursor:pointer;min-height:44px;padding:var(--s-2) 0}
+.c3-mois-nom{font-weight:600;text-transform:capitalize}
+.c3-mois[open]>summary{margin-bottom:var(--s-1)}

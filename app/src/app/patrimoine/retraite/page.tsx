@@ -1,12 +1,11 @@
-import { EcranQuestion } from '@/components/question-page'
-import { Retraite } from '@/components/questions'
+import { redirect } from 'next/navigation'
 
 export const dynamic = 'force-dynamic'
 
-export default function PageRetraite() {
-  return (
-    <EcranQuestion titre="Aurons-nous assez chaque mois ?" contexte="La première année où vous êtes tous deux retraités, source par source, en dollars d’aujourd’hui. Les mêmes réglages que le simulateur ; les âges de départ se changent ici.">
-      {(b, d) => <Retraite base={b.base} depart={d} />}
-    </EcranQuestion>
-  )
+/** Ancienne adresse : la question « retraite » s'ouvre maintenant dans le simulateur (une seule porte). */
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const sp = await searchParams
+  const q = new URLSearchParams(Object.entries(sp).flatMap(([k, v]) => (typeof v === 'string' && k !== 'question' ? [[k, v]] : [])))
+  q.set('question', 'retraite')
+  redirect(`/patrimoine/simulateur?${q}`)
 }

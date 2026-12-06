@@ -27,6 +27,36 @@ npm run dev       # http://localhost:3000, base dans app/data/
 BOUSSOLE_DEMO=1 npm run dev   # base démo séparée
 ```
 
+## Les écrans
+
+Cinq onglets (en bas sur téléphone, à gauche sur ordinateur) ; chaque écran est à deux touchers au plus de son onglet.
+Les listes des sommaires et du menu vivent en un seul endroit : `src/components/sommaires.ts`.
+
+| Onglet | Écrans |
+|---|---|
+| Aujourd'hui | Vue d'ensemble, Tout ce que l'app a remarqué (`/insights`) ; Réglages par l'engrenage |
+| Déposer | À vérifier, Classer les dépenses |
+| Transactions | Abonnements, Factures et contrats, Amazon |
+| Analyses | Entrées et sorties, Vérification des chiffres, Budget, Notre plan, Revenus, Les trois prochains mois, Nos immeubles (`/analyses/immeubles?bien=chalet` ou `duplex`), Fiscalité |
+| Patrimoine | Où on en est : Valeur nette, Dettes, Placements. Et si… : le simulateur, ouvert sur une question (`/patrimoine/simulateur?question=retraite`, `rentes`, `chalet`, `renouvellement`, `etudes`), CELI, Ce que la projection suppose |
+| Réglages | Comptes et biens, Mise en route, Projection, Aujourd'hui, Claude, Accès, Système |
+
+Les anciennes adresses redirigent : `/analyses/chalet` et `/analyses/duplex` vers Nos immeubles,
+`/patrimoine/retraite`, `chalet`, `renouvellement` et `etudes` vers le simulateur.
+
+## Banc d'essai des écrans
+
+`npm run test:ecrans` lance la démo, ouvre chaque écran sur téléphone (390 px) et sur ordinateur, et vérifie : réponse,
+console sans erreur, React hydraté, aucun débordement, plus les vérifications de chaque chantier (`scripts/ecrans/*.mjs`,
+mode d'emploi dans `scripts/ecrans/README.md`). Sur le portable, installer d'abord le navigateur une fois :
+
+```sh
+cd app
+npx playwright install chromium
+npm run test:ecrans
+ECRANS_ROUTES=/,/analyses/flux npm run test:ecrans   # quelques écrans seulement
+```
+
 ## Ce que contient l'étape 1 (fondations)
 
 | Quoi | Où |
@@ -37,7 +67,7 @@ BOUSSOLE_DEMO=1 npm run dev   # base démo séparée
 | Identité : seul module qui lit l'en-tête Tailscale ; mode développement | `src/lib/identite.ts`, `src/proxy.ts` |
 | Deux membres dès maintenant ; Ferdaous activée à la fin | `src/lib/db/base.ts`, Réglages › Comptes et biens |
 | Comptes, dettes, biens, catégories | Réglages › Comptes et biens |
-| Règles comptables (revenu, dépense, transfert, flux, résultat) | `src/lib/ledger/definitions.ts`, Réglages › Règles comptables |
+| Règles de calcul (revenu, dépense, transfert, entré moins sorti, sans compter le capital remboursé) | `src/lib/ledger/definitions.ts`, Réglages › Règles de calcul |
 | Mode démo (`BOUSSOLE_DEMO=1`) : base séparée, famille fictive | `src/lib/db/demo.ts` |
 
 ## Ce que contient l'étape 2 (dépôt et lecture des relevés)

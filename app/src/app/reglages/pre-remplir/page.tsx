@@ -33,10 +33,10 @@ export default async function PreRemplir({ searchParams }: { searchParams: Promi
         <div className="stack">
           {a.champs.length > 0 && (
             <section className="b-card">
-              <h2 className="titre-section">Hypothèses du simulateur</h2>
-              <div className="b-table"><table><thead><tr><th>Quoi</th><th>Avant</th><th>Après</th></tr></thead><tbody>
-                {a.champs.map((c) => <tr key={c.nom}><td>{c.nom}</td><td className="b-muted">{c.avant}</td><td>{c.apres}</td></tr>)}
-              </tbody></table></div>
+              <h2 className="titre-section">Ce que la projection suppose</h2>
+              <ul className="corps mer-diff" style={{ margin: 0 }}>
+                {a.champs.map((c) => <li key={c.nom}><strong>{c.nom}</strong> : {c.apres} <span className="b-muted">(avant : {c.avant})</span></li>)}
+              </ul>
             </section>
           )}
           {a.dettes.length > 0 && (
@@ -57,7 +57,7 @@ export default async function PreRemplir({ searchParams }: { searchParams: Promi
               <h2 className="titre-section">Budgets</h2>
               <ul className="corps" style={{ margin: 0 }}>
                 {a.mesures.budgets.map((b) => (
-                  <li key={b.categorieId}>{b.nom} : {montant(b.montantCents)} {b.periode === 'mois' ? 'par mois' : 'sur 12 mois'}{b.avant ? <span className="b-muted"> (avant : {montant(b.avant.montantCents)} {b.avant.periode === 'mois' ? 'par mois' : 'sur 12 mois'})</span> : null}</li>
+                  <li key={b.categorieId}>{b.nom} : {montant(b.montantCents)} {b.periode === 'mois' ? 'par mois' : 'par an, de janvier à décembre'}{b.avant ? <span className="b-muted"> (avant : {montant(b.avant.montantCents)} {b.avant.periode === 'mois' ? 'par mois' : 'par an'})</span> : null}</li>
                 ))}
               </ul>
             </section>

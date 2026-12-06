@@ -1,32 +1,27 @@
 import { Ligne, ReponseDuJour, Tete } from '@/components/ui'
 import { bd } from '@/lib/db'
 import { reponsesPatrimoine, reponseValeurNette } from '@/lib/reponses'
+import { GROUPES_PATRIMOINE } from '@/components/sommaires'
 
 export const dynamic = 'force-dynamic'
 
-export const QUESTIONS_PATRIMOINE: [string, string, string | null][] = [
-  ['Simulateur', 'Serons-nous sans dette à la retraite ?', '/patrimoine/simulateur'],
-  ['Retraite', 'Aurons-nous assez chaque mois ?', '/patrimoine/retraite'],
-  ['Renouvellement', 'Quelle offre choisir au renouvellement ?', '/patrimoine/renouvellement'],
-  ['Chalet', 'Garder ou vendre le chalet ?', '/patrimoine/chalet'],
-  ['CELI', 'Ouvrir un CELI ou rembourser la marge ?', '/patrimoine/celi'],
-  ['Études', 'Le REEE suffira-t-il pour les études ?', '/patrimoine/etudes'],
-  ['Valeur nette', 'Combien vaut notre patrimoine ?', '/patrimoine/valeur-nette'],
-  ['Placements', 'Nos placements sont-ils trop concentrés ?', '/patrimoine/placements'],
-  ['Dettes', 'Quelle dette rembourser en premier ?', '/patrimoine/dettes'],
-]
-
+// Le sommaire Patrimoine en deux groupes : la liste vit dans components/sommaires.ts, lue aussi par la navigation.
 export default function Patrimoine() {
   const t = bd()
   const rep = reponsesPatrimoine(t)
-  const titre = reponseValeurNette(t)?.titre ?? 'Neuf questions sur ce que vous possédez et devez'
+  const titre = reponseValeurNette(t)?.titre ?? 'Ce que vous possédez et devez, et ce qui arriverait si…'
   return (
     <>
       <div className="topline"><span className="note">Patrimoine</span></div>
-      <Tete titre={titre} contexte="Neuf questions. Valeur nette et dettes sont mesurées sur vos relevés ; le simulateur et ses questions projettent sur le même moteur." />
-      <div className="stack">
-        {QUESTIONS_PATRIMOINE.map(([ecran, q, href]) => <Ligne key={ecran} sur={ecran} titre={q} href={href ?? undefined} reponse={href ? <ReponseDuJour r={rep[href]} /> : undefined} note={href ? undefined : 'À venir'} desactivee={!href} />)}
-      </div>
+      <Tete titre={titre} contexte="Où on en est : mesuré sur vos relevés. Et si… : un seul simulateur, ouvert sur la question choisie." />
+      {GROUPES_PATRIMOINE.map(([groupe, lignes], i) => (
+        <section key={groupe} className="groupe-sommaire" aria-labelledby={`pat-groupe-${i}`}>
+          <h2 id={`pat-groupe-${i}`} className="titre-section groupe-sommaire-titre">{groupe}</h2>
+          <div className="stack">
+            {lignes.map(([ecran, q, href]) => <Ligne key={ecran} sur={ecran} titre={q} href={href} reponse={<ReponseDuJour r={rep[href]} />} />)}
+          </div>
+        </section>
+      ))}
     </>
   )
 }
