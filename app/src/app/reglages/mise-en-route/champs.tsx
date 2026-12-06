@@ -101,7 +101,7 @@ export function ChoixTerme({ id, finTerme, sansTerme, nom }: { id: string; finTe
   const [choix, setChoix] = useState(finTerme ? 'date' : sansTerme ? 'sans' : '')
   return (
     <fieldset className="mer-terme">
-      <legend className="note b-muted">Le terme de {nom}</legend>
+      <legend className="note b-muted">Son terme</legend>
       <label className="mer-radio">
         <input type="radio" name={`terme:${id}`} value="date" checked={choix === 'date'} onChange={() => setChoix('date')} />
         Le terme finit le…

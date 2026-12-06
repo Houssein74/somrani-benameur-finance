@@ -97,7 +97,8 @@ type Format = 'texte' | 'mois' | 'dollarsAn' | 'dollars' | 'pct' | 'ans' | 'anne
 type Champ = { libelle: (h: Hypotheses) => string; etape: CleEtape | null; format: Format; source?: string }
 
 const A10 = LIBELLES_HYPOTHESES as Record<string, { libelle: string; source: string; unite: string; defaut: number | null }>
-const a10 = (cle: string, etape: CleEtape, format: Format = 'pct'): Champ => ({ libelle: () => A10[cle].libelle, etape, format, source: A10[cle].source })
+// Les libellés du moteur nomment parfois la personne 2 : on y met le prénom enregistré.
+const a10 = (cle: string, etape: CleEtape, format: Format = 'pct'): Champ => ({ libelle: (h) => A10[cle].libelle.replace(/de Doussa/g, `de ${h.d.nom}`), etape, format, source: A10[cle].source })
 
 /** Chaque hypothèse, par son chemin dans le JSON enregistré : libellé, étape où elle se modifie, mise en forme. */
 export const CHAMPS: Record<string, Champ> = {

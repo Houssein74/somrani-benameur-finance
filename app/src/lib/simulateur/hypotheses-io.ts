@@ -126,7 +126,7 @@ export function verifierHypotheses(v: unknown): Hypotheses {
 /**
  * Les hypothèses d'une étape de la mise en route. Seuls les champs présents dans le formulaire changent : une étape
  * s'enregistre seule, et l'enregistrer sans rien toucher laisse les hypothèses identiques. Aucun code à taper : les
- * listes arrivent en lignes (`lignes:<nom>` marque une liste présente, même vide ; chaque colonne est un champ répété).
+ * listes arrivent en lignes (`lignes:rrum`, `lignes:etude`, `lignes:rsu` marquent une liste présente, même vide ; chaque colonne est un champ répété).
  * Une valeur proposée par l'app (`<champ>-propose`) qui n'a pas été changée n'est pas écrite : elle reste proposée.
  * Exception : `roles-confirmer` (aucun rôle encore choisi) écrit tous les rôles du formulaire, proposés compris.
  */
@@ -195,7 +195,7 @@ export function hypothesesDuFormulaire(f: FormData, avant: Hypotheses): Hypothes
     hecPost = pts('apres')
   }
   let etudes = avant.etudes
-  if (a('lignes:etudes'))
+  if (a('lignes:etude'))
     etudes = colonnes('etude', ['nom', 'debut', 'annees', 'cout', 'cout-propose']).map((l, i) => {
       const debut = nombre(l.debut, 2000, 2100)
       const annees = nombre(l.annees, 1, 10)

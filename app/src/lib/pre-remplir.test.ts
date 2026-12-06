@@ -46,7 +46,9 @@ const LIEN = {
 describe('le lien « Ce que l’on sait déjà »', () => {
   it('montre ce qui changerait, sans rien enregistrer', () => {
     const a = apercu(bd, lirePreRemplir(lien(LIEN)))
-    expect(a.champs.map((c) => c.nom)).toEqual(expect.arrayContaining([expect.stringContaining('naissance'), expect.stringContaining('PAIE EXEMPLE')]))
+    expect(a.champs.map((c) => c.nom)).toEqual(expect.arrayContaining([expect.stringMatching(/naissance/i), expect.stringContaining('PAIE EXEMPLE')]))
+    // Jamais de nom interne ni de crochets dans l'aperçu (revue B4).
+    for (const c of a.champs) expect(`${c.nom} ${c.avant} ${c.apres}`).not.toMatch(/\[|\]|\{|naissance:|\bh\.|serviceA65|bn65|hRed|rentes\./)
     expect(a.dettes[0].comptes.map((c) => c.id)).toEqual(['pret'])
     expect(a.mesures?.abonnements.find((x) => x.nom === 'inconnu')?.trouves).toEqual([])
     expect(bd.select().from(s.budget).all()).toHaveLength(0)

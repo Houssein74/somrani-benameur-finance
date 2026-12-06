@@ -76,6 +76,28 @@ export default async function CeQueLaProjectionSuppose({ searchParams }: { searc
           </dl>
         </section>
       ))}
+      <section className="b-card mer-suppose">
+        <div className="mer-suppose-tete">
+          <h2 className="titre-section">L’économie</h2>
+          <Link className="b-btn b-btn--sec" href="/patrimoine/simulateur">Modifier</Link>
+        </div>
+        <p className="note b-muted" style={{ margin: '8px 0 0' }}>Des valeurs de départ prudentes, les mêmes pour tous les scénarios. Le simulateur les fait varier dans « Tous les réglages ».</p>
+        <dl className="mer-dl">
+          {[
+            ['Inflation', `${pct(b.params.infl)} par an`],
+            ['Hausse des salaires', `${pct(b.params.croiss)} par an`],
+            ['Rendement des placements', `${pct(b.params.rend)} par an`],
+            ['Hausse de la valeur des immeubles', `${pct(b.params.immo)} par an`],
+            ['Hausse du loyer reçu', `${pct(b.params.loyerH)} par an`],
+            ['Dépenses à la retraite', `${pct(b.params.retDep)} de celles d’aujourd’hui`],
+          ].map(([l, x]) => (
+            <div key={l} className="mer-dl-ligne">
+              <dt>{l}</dt>
+              <dd><span className="mer-valeur">{x}</span><span className="note b-muted">Valeur de départ du simulateur.</span></dd>
+            </div>
+          ))}
+        </dl>
+      </section>
       <section className="b-card">
         <h2 className="titre-section">Garder ou reprendre ces hypothèses</h2>
         <p className="note" style={{ marginTop: 0 }}><a href="/patrimoine/hypotheses/export" download>Télécharger le fichier des hypothèses</a>, à garder avec vos documents.</p>
@@ -93,6 +115,7 @@ export default async function CeQueLaProjectionSuppose({ searchParams }: { searc
   )
 }
 
+const pct = (n: number) => `${n.toLocaleString('fr-CA', { maximumFractionDigits: 2 })} %`
 const FREQ: Record<string, string> = { mensuel: 'par mois', aux_deux_semaines: 'aux deux semaines', hebdomadaire: 'chaque semaine' }
 
 /** L'aperçu d'un lien d'hypothèses : ce qui changerait, en clair, avant tout enregistrement. */

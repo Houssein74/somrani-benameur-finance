@@ -37,7 +37,7 @@ export default async function Paies({ searchParams }: { searchParams: Promise<{ 
                   </div>
                   {x.exceptionnels.length > 0 && (
                     <div className="note">
-                      Mis à part (boni, unités d’actions) :{' '}
+                      {paie ? 'Mis à part (boni, unités d’actions)' : 'Gros dépôts mis à part'} :{' '}
                       {x.exceptionnels.map((e) => `${dateCourte(e.date)} ${montant(e.cents)}${e.contientPaie ? ' (sans la paie versée le même jour)' : ''}`).join(' ; ')}.
                     </div>
                   )}
