@@ -4,7 +4,7 @@
 import { and, asc, desc, eq, inArray, isNull, lte, sql } from 'drizzle-orm'
 import * as s from '../db/schema'
 import { abonnements, STATUT_LIBELLE } from '../abonnements'
-import { budgets, dettes, operationsEntre, reconciliation, revenusAttendus, type OpA } from '../analyses'
+import { budgets, dettes, operationsEntre, reconciliation, revenusAttendus, type LigneBudget, type OpA } from '../analyses'
 import { soldeAu } from '../ensemble'
 import { dateCourte, montant } from '../format'
 import { depensesParCategorieEtMois, estDepense } from '../ledger/definitions'
@@ -215,8 +215,8 @@ const budgetMoisClos: Detecteur = {
 const rythmeBudget: Detecteur = {
   id: 'rythme_budget',
   nom: 'Rythme d’un budget',
-  seuil: 'dès le 8 du mois : dépensé ÷ budget > part du mois × 1,15 et 100 $ de trop projetés ; enveloppe annuelle dépassée',
-  impact: 'Dépassement projeté × 12 (mensuel) ou dépassement de l’enveloppe (annuel)',
+  seuil: 'dès le 8 du mois : dépensé ÷ budget > part du mois × 1,15 et 100 $ de trop projetés ; enveloppe annuelle dépassée depuis son début, ou rythme à plus de 110 % après 60 jours',
+  impact: 'Dépassement projeté × 12 (mensuel) ; dépassement de l’enveloppe ou de l’année projetée (annuel)',
   detecter: (ctx) => {
     const { bd, aujourdhui, m } = ctx
     const b = memo(ctx, 'budgets', () => budgets(bd, aujourdhui))
@@ -243,26 +243,64 @@ const rythmeBudget: Detecteur = {
           donnees: { categorie: l.nom, depense: montant(e.depense), budget: montant(l.montant), projete: montant(projete) },
         })
       } else if (l.periode === 'an') {
-        const trop = l.depense - l.montant
-        if (trop <= 10_000 * m) continue
+        const a = enveloppeAnnuelle(bd, l, aujourdhui)
+        if (!a) continue // champs annuels pas encore là : on se tait plutôt que de juger sur des dépenses d'avant
+        const depuisLe = dateCourte(a.debut)
+        const trop = a.depense - a.enveloppe
+        if (trop > 10_000 * m) {
+          res.push({
+            detecteur: 'rythme_budget',
+            cle: `enveloppe:${l.categorieId}:${a.debut.slice(0, 4)}`,
+            genre: 'observation',
+            titre: `${l.nom} : ${montant(a.depense)} depuis le ${depuisLe}, pour ${montant(a.enveloppe)} prévus`,
+            texte: `${montant(trop)} au-delà de l’enveloppe de la période${a.enveloppe !== l.montant ? ` (${montant(l.montant)} par an, au prorata depuis le ${depuisLe})` : ''}.`,
+            pourquoi: 'Seules les dépenses faites depuis le début de l’enveloppe comptent : rien d’avant.',
+            effetAnCents: trop,
+            confiance: 1,
+            montantCents: trop,
+            actions: [{ libelle: 'Voir le budget', href: '/analyses/budget' }],
+            donnees: { categorie: l.nom, depuis: depuisLe, depense: montant(a.depense), enveloppe: montant(a.enveloppe), depassement: montant(trop) },
+          })
+          continue
+        }
+        // Le rythme : seulement après 60 jours, et plus de 10 % au-delà de l'enveloppe annuelle.
+        if (a.projete == null || a.jours < 60) continue
+        const projeteTrop = a.projete - l.montant
+        if (!(a.projete > l.montant * (1 + 0.1 * m) && projeteTrop > 10_000 * m)) continue
         res.push({
           detecteur: 'rythme_budget',
-          cle: `enveloppe:${l.categorieId}`,
-          genre: 'recommandation',
-          titre: `${l.nom} : ${montant(l.depense)} sur 12 mois pour une enveloppe de ${montant(l.montant)}`,
-          texte: `${montant(trop)} au-delà de l’enveloppe annuelle. Revenir à l’enveloppe libère ce montant chaque année.`,
-          pourquoi: 'L’enveloppe annuelle est déjà dépassée sur les 12 derniers mois complets.',
-          effetAnCents: trop,
-          confiance: 1,
-          depuis: finDeMois(b.periode.fin),
-          montantCents: trop,
+          cle: `enveloppe-rythme:${l.categorieId}:${a.debut.slice(0, 4)}`,
+          genre: 'observation',
+          titre: `${l.nom} : à ce rythme, ${montant(a.projete)} sur l’année pour ${montant(l.montant)}`,
+          texte: `${montant(a.depense)} dépensés depuis le ${depuisLe}, en ${a.jours} jours. À ce rythme, l’année dépasserait l’enveloppe de ${montant(projeteTrop)}.`,
+          pourquoi: 'Après 60 jours, le rythme des dépenses dépasse l’enveloppe annuelle de plus de 10 %.',
+          effetAnCents: projeteTrop,
+          confiance: 0.85,
+          montantCents: projeteTrop,
           actions: [{ libelle: 'Voir le budget', href: '/analyses/budget' }],
-          donnees: { categorie: l.nom, depense12Mois: montant(l.depense), enveloppe: montant(l.montant), depassement: montant(trop) },
+          donnees: { categorie: l.nom, depuis: depuisLe, depense: montant(a.depense), projete: montant(a.projete), enveloppe: montant(l.montant) },
         })
       }
     }
     return res
   },
+}
+
+/** Les champs annuels que `budgets()` rend sur une ligne « an » (chantier C2 de la revue). */
+type ChampsAnnuels = { depenseDepuis?: number; enveloppePeriode?: number; projeteAn?: number | null; debutPeriode?: string; depuis?: string }
+
+/**
+ * Une enveloppe annuelle, telle que `budgets()` la mesure : dépense et enveloppe de la période (de janvier à décembre,
+ * à partir de la date du budget l'année où il est fixé), rythme annualisé. Seul endroit où le détecteur lit ces champs :
+ * tant que `budgets()` ne les rend pas, rien (le détecteur se tait plutôt que de juger sur les 12 derniers mois).
+ */
+export function enveloppeAnnuelle(bd: Contexte['bd'], l: LigneBudget, aujourdhui: string): { debut: string; jours: number; depense: number; enveloppe: number; projete: number | null } | null {
+  const x = l as LigneBudget & ChampsAnnuels
+  if (typeof x.depenseDepuis !== 'number' || typeof x.enveloppePeriode !== 'number') return null
+  const depuis = x.depuis ?? bd.select({ d: s.budget.depuis }).from(s.budget).where(eq(s.budget.categorieId, l.categorieId)).get()?.d ?? null
+  const janvier = `${aujourdhui.slice(0, 4)}-01-01`
+  const debut = x.debutPeriode ?? (depuis && depuis > janvier ? depuis : janvier)
+  return { debut, jours: Math.max(0, joursEntre(debut, aujourdhui)), depense: x.depenseDepuis, enveloppe: x.enveloppePeriode, projete: typeof x.projeteAn === 'number' ? x.projeteAn : null }
 }
 
 // 5. Écart d'habitude -------------------------------------------------------------------------------------------
@@ -645,7 +683,7 @@ const retourAmazon: Detecteur = {
 const releveManquant: Detecteur = {
   id: 'releve_manquant',
   nom: 'Relevé manquant',
-  seuil: '10 jours après la fin du cycle ; écart de réconciliation au-delà de 0,5 %',
+  seuil: '10 jours après la fin du cycle ; réconciliation qui ne tient pas (même seuil que l’écran Réconciliation)',
   impact: 'Fixe 0,5, traité comme une échéance',
   detecter: ({ bd, aujourdhui, m }) => {
     const res: Candidat[] = []
@@ -671,7 +709,26 @@ const releveManquant: Detecteur = {
       })
     }
     const r = reconciliation(bd, aujourdhui)
-    if (r && Math.abs(r.vn.apres.nette) > 0) {
+    const v = verificationDe(r)
+    if (r && v) {
+      // La vérification de l'écran Réconciliation (C2) : même seuil, même verdict que l'écran.
+      const ecart = Math.abs(v.flux.ecart) >= Math.abs(v.vn.ecart) ? v.flux.ecart : v.vn.ecart
+      if (v.tient === false && Math.abs(ecart) > v.seuil * m) {
+        res.push({
+          detecteur: 'releve_manquant',
+          cle: `reconciliation:${r.periode.fin}`,
+          genre: 'observation',
+          titre: `Réconciliation : ${montant(ecart, { signe: true })} inexpliqués sur 12 mois`,
+          texte: `Au-delà du seuil de ${montant(v.seuil)}. Le plus souvent : un relevé manquant, un virement vers un prêt ou un placement pas encore classé, ou une évaluation à saisir.`,
+          pourquoi: 'Les chiffres mesurés ne se rejoignent pas : il manque probablement une pièce.',
+          impactFixe: 0.5,
+          confiance: 1,
+          depuis: finDeMois(r.periode.fin),
+          montantCents: ecart,
+          actions: [{ libelle: 'Voir la réconciliation', href: '/analyses/reconciliation' }],
+        })
+      }
+    } else if (r && Math.abs(r.vn.apres.nette) > 0) {
       const p = Math.abs(r.vn.ecart) / Math.abs(r.vn.apres.nette)
       if (p > 0.005 * m) {
         res.push({
@@ -691,6 +748,13 @@ const releveManquant: Detecteur = {
     }
     return res
   },
+}
+
+/** La vérification de `reconciliation()` (C2 de la revue), si elle existe ; sinon l'ancien seuil de 0,5 % s'applique. */
+type Verification = { seuil: number; flux: { ecart: number; tient: boolean | null }; vn: { ecart: number; tient: boolean | null }; tient: boolean | null }
+function verificationDe(r: ReturnType<typeof reconciliation>): Verification | null {
+  const v = (r as (typeof r & { verification?: Verification }) | null)?.verification
+  return v && typeof v.seuil === 'number' ? v : null
 }
 
 // 14. Abonnement qui revient ------------------------------------------------------------------------------------

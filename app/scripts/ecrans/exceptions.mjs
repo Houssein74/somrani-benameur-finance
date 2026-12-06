@@ -3,6 +3,5 @@
 export const DEBORDEMENT_TOLERE = [
   '/patrimoine/renouvellement', // C5
   '/patrimoine/hypotheses', // C7
-  '/reglages/detecteurs', // C4
   '/reglages/systeme', // C8
 ]

@@ -205,3 +205,48 @@ export function regler(bd: BD, detecteur: IdDetecteur, v: Partial<Omit<ReglageDe
 export function fermes(bd: BD, statut: 'fait' | 'ignore', limite = 100) {
   return bd.select().from(s.detection).where(eq(s.detection.statut, statut)).all().sort((a, b) => (b.faitLe ?? '').localeCompare(a.faitLe ?? '')).slice(0, limite)
 }
+
+// Ce qui est en jeu (constat A9 de la revue) ------------------------------------------------------------------
+
+/**
+ * Le sens d'un élément : « payer » (une somme due à une date : facture, rappel chiffré, échéance d'un document),
+ * « regler » (une date ou une pièce à régler, sans somme à additionner : renouvellement, relevé manquant, revenu en
+ * retard) ou « gagner » (une économie ou une somme à récupérer, en dollars sur 12 mois).
+ */
+export type Sens = 'payer' | 'regler' | 'gagner'
+
+export function sensDe(c: Pick<Candidat, 'detecteur' | 'cle' | 'genre'>): Sens {
+  if (c.detecteur === 'facture_impayee') return 'payer'
+  if (c.detecteur === 'echeance') return c.cle.startsWith('rappel:') || c.cle.startsWith('document:') ? 'payer' : 'regler'
+  if (c.genre === 'echeance' || c.detecteur === 'revenu_absent' || c.detecteur === 'releve_manquant') return 'regler'
+  return 'gagner'
+}
+
+/** Tous les éléments ouverts du jour : les affichés, ceux hors des cinq et ceux sous le seuil. */
+export const ouverts = (j: Pick<Jour, 'affiches' | 'horsDesCinq' | 'sousLeSeuil'>): Element[] => [...j.affiches, ...j.horsDesCinq, ...j.sousLeSeuil]
+
+export type EnJeu = {
+  /** Économies possibles et sommes à récupérer, en cents sur 12 mois. */
+  aGagner: number
+  /** Sommes dues (factures, rappels chiffrés), en cents : jamais additionnées à « à gagner ». */
+  aPayer: number
+  nbGagner: number
+  nbPayer: number
+}
+
+/** Le seul calcul de l'argent « en jeu », pour l'accueil comme pour Insights, sur les mêmes éléments ouverts. */
+export function enJeu(elements: Pick<Element, 'c'>[]): EnJeu {
+  const r: EnJeu = { aGagner: 0, aPayer: 0, nbGagner: 0, nbPayer: 0 }
+  for (const { c } of elements) {
+    const cents = Math.abs(c.effetAnCents ?? 0)
+    const sens = sensDe(c)
+    if (sens === 'gagner' && cents) {
+      r.aGagner += cents
+      r.nbGagner++
+    } else if (sens === 'payer' && cents) {
+      r.aPayer += cents
+      r.nbPayer++
+    }
+  }
+  return r
+}
