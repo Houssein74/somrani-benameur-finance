@@ -103,8 +103,13 @@ export default async function Aujourdhui({ searchParams }: { searchParams: Promi
           ) : cMois?.etat === 'vide' ? (
             <p className="auj-rep-phrase">Pas encore de relevé pour {nomMoisAnnee(e.periode.fin)}.</p>
           ) : (
-            <p className="auj-rep-phrase" data-resultat={dernier.resultat}>
-              Vous avez dépensé <b className="b-num">{montant(Math.abs(dernier.resultat))}</b> de {dernier.resultat < 0 ? 'plus' : 'moins'} que vos revenus.
+            // La même mesure que Vue d'ensemble et Entrées et sorties (phraseFlux) : le flux, ici celui du dernier mois clos.
+            <p className="auj-rep-phrase" data-flux={dernier.flux}>
+              {dernier.flux === 0 ? (
+                <>Vous avez dépensé exactement vos revenus.</>
+              ) : (
+                <>Vous avez dépensé <b className="b-num">{montant(Math.abs(dernier.flux))}</b> de {dernier.flux < 0 ? 'plus' : 'moins'} que vos revenus.</>
+              )}
             </p>
           )}
           {resume && <Fiabilite resume={resume} />}

@@ -72,7 +72,7 @@ export default async function Classer({ searchParams }: { searchParams: Promise<
   const proposes = propositions ? rapprocherPropositions(b, propositions) : []
   return (
     <>
-      <Retour href="/ensemble" libelle="Vue d’ensemble" />
+      <Retour href="/deposer" libelle="Déposer" />
       <Tete
         titre={restants.length ? `${restants.length} marchand${restants.length > 1 ? 's' : ''} à classer, ${montant(total)} de dépenses` : 'Toutes les dépenses ont une catégorie'}
         contexte="Chaque marchand a une catégorie qui vaut pour toutes ses opérations, celles d’aujourd’hui et celles des prochains relevés. Votre choix passe toujours avant celui de Claude et du classeur."
