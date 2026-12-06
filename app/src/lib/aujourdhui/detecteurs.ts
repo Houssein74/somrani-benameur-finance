@@ -683,7 +683,7 @@ const retourAmazon: Detecteur = {
 const releveManquant: Detecteur = {
   id: 'releve_manquant',
   nom: 'Relevé manquant',
-  seuil: '10 jours après la fin du cycle ; réconciliation qui ne tient pas (même seuil que l’écran Réconciliation)',
+  seuil: '10 jours après la fin du cycle ; chiffres qui ne se vérifient pas (même seuil que l’écran Vérification des chiffres)',
   impact: 'Fixe 0,5, traité comme une échéance',
   detecter: ({ bd, aujourdhui, m }) => {
     const res: Candidat[] = []
@@ -698,7 +698,7 @@ const releveManquant: Detecteur = {
         titre: x.type === 'attendu' ? `Relevé manquant : ${x.compte}` : `Trou dans les relevés : ${x.compte}`,
         texte:
           x.type === 'attendu'
-            ? `Le relevé qui commence le ${dateCourte(x.du!)} était attendu vers le ${dateCourte(x.attenduLe!)}. Sans lui, le mois reste incomplet et la réconciliation attend.`
+            ? `Le relevé qui commence le ${dateCourte(x.du!)} était attendu vers le ${dateCourte(x.attenduLe!)}. Sans lui, le mois reste incomplet et la vérification des chiffres attend.`
             : `Il manque la période du ${dateCourte(x.du!)} au ${dateCourte(x.au!)}.`,
         pourquoi: 'Sans ce relevé, les analyses du mois sont incomplètes.',
         impactFixe: 0.5,
@@ -718,14 +718,14 @@ const releveManquant: Detecteur = {
           detecteur: 'releve_manquant',
           cle: `reconciliation:${r.periode.fin}`,
           genre: 'observation',
-          titre: `Réconciliation : ${montant(ecart, { signe: true })} inexpliqués sur 12 mois`,
+          titre: `Vérification des chiffres : ${montant(ecart, { signe: true })} inexpliqués sur 12 mois`,
           texte: `Au-delà du seuil de ${montant(v.seuil)}. Le plus souvent : un relevé manquant, un virement vers un prêt ou un placement pas encore classé, ou une évaluation à saisir.`,
           pourquoi: 'Les chiffres mesurés ne se rejoignent pas : il manque probablement une pièce.',
           impactFixe: 0.5,
           confiance: 1,
           depuis: finDeMois(r.periode.fin),
           montantCents: ecart,
-          actions: [{ libelle: 'Voir la réconciliation', href: '/analyses/reconciliation' }],
+          actions: [{ libelle: 'Voir la vérification', href: '/analyses/reconciliation' }],
         })
       }
     } else if (r && Math.abs(r.vn.apres.nette) > 0) {
@@ -735,14 +735,14 @@ const releveManquant: Detecteur = {
           detecteur: 'releve_manquant',
           cle: `reconciliation:${r.periode.fin}`,
           genre: 'observation',
-          titre: `Réconciliation : ${montant(r.vn.ecart, { signe: true })} inexpliqués sur 12 mois`,
+          titre: `Vérification des chiffres : ${montant(r.vn.ecart, { signe: true })} inexpliqués sur 12 mois`,
           texte: `${(p * 100).toFixed(1).replace('.', ',')} % de la valeur nette, au-delà du seuil de 0,5 %. Le plus souvent : un relevé manquant, un virement vers un prêt ou un placement pas encore classé, ou une évaluation à saisir.`,
           pourquoi: 'Le flux mesuré et la variation des soldes ne se rejoignent pas : il manque probablement une pièce.',
           impactFixe: 0.5,
           confiance: 1,
           depuis: finDeMois(r.periode.fin),
           montantCents: r.vn.ecart,
-          actions: [{ libelle: 'Voir la réconciliation', href: '/analyses/reconciliation' }],
+          actions: [{ libelle: 'Voir la vérification', href: '/analyses/reconciliation' }],
         })
       }
     }
@@ -787,7 +787,7 @@ const abonnementRevient: Detecteur = {
 
 const plan: Detecteur = {
   id: 'plan',
-  nom: 'Plan de redressement',
+  nom: 'Notre plan',
   seuil: 'retard cumulé de plus de 1 000 $ sur deux mois clos de suite',
   impact: 'Écart cumulé',
   detecter: ({ bd, aujourdhui }) => {
@@ -801,7 +801,7 @@ const plan: Detecteur = {
         detecteur: 'plan',
         cle: `plan:${p.moisClos}`,
         genre: 'observation',
-        titre: sous ? `Plan de redressement : ${nomDuMois(p.moisClos)} sous la cible` : 'Plan de redressement : en retard sur la cible',
+        titre: sous ? `Notre plan : ${nomDuMois(p.moisClos)} sous la cible` : 'Notre plan : en retard sur la cible',
         texte: `Flux de ${nomDuMois(p.moisClos)} : ${montant(p.reelCents, { signe: true })} pour une cible de ${montant(p.cibleCents, { signe: true })}${p.cumulEcartCents < 0 ? ` ; ${montant(-p.cumulEcartCents)} de retard cumulé depuis le début du plan` : ` ; le plan reste en avance de ${montant(p.cumulEcartCents)}`}.`,
         pourquoi: 'Le plan suit la projection du simulateur ; un mois sous la cible repousse la date sans dette.',
         effetAnCents: Math.abs(p.cumulEcartCents),
@@ -909,7 +909,7 @@ const recommandation: Detecteur = {
         impactFixe: 0.6,
         confiance: 1,
         montantCents: total,
-        actions: [{ libelle: 'Voir le chalet', href: '/analyses/chalet' }],
+        actions: [{ libelle: 'Voir le chalet', href: '/analyses/immeubles?bien=chalet' }],
       })
     }
     return res

@@ -48,9 +48,9 @@ export function Tuiles({ e }: { e: Ensemble }) {
           {vn && <span className="note b-muted">{montant(vn.variation, { signe: true })} en 12 mois</span>}
         </Tuile>
       )}
-      <Tuile href="/analyses/flux" titre="Flux et résultat">
-        <R g="Flux, 12 mois" d={montant(e.total.flux, { signe: true })} />
-        <R g="Résultat" d={montant(e.total.resultat, { signe: true })} />
+      <Tuile href="/analyses/flux" titre="Entrées et sorties">
+        <R g={`Entré moins sorti, ${e.mesure.duree}`} d={montant(e.total.flux, { signe: true })} />
+        <R g="Sans compter le capital remboursé" d={montant(e.total.resultat, { signe: true })} />
       </Tuile>
       <Tuile href="/patrimoine/dettes" titre="Dettes">
         <b className="b-num b-tuile-g">{montant(ds.total)}</b>
@@ -74,13 +74,13 @@ export function Tuiles({ e }: { e: Ensemble }) {
         </Tuile>
       )}
       {ch && (
-        <Tuile href="/analyses/chalet" titre="Chalet">
-          <R g="Résultat, 12 mois" d={montant(ch.resultat, { signe: true })} />
+        <Tuile href="/analyses/immeubles?bien=chalet" titre="Chalet">
+          <R g={`Ce qu’il rapporte, ${ch.mesure.duree}`} d={montant(ch.resultat, { signe: true })} />
           {obj != null && <R g="Objectif" d={`${montant(obj)} / an`} />}
         </Tuile>
       )}
       {tr && (
-        <Tuile href="/analyses/tresorerie" titre="Trésorerie 90 jours">
+        <Tuile href="/analyses/tresorerie" titre="Les trois prochains mois">
           <R g="Dû sur la marge, aujourd’hui" d={montant(Math.max(0, -tr.margeDepart))} />
           <R g={`Le ${dateCourte(tr.fin)}`} d={montant(Math.max(0, -tr.semaines.at(-1)!.marge))} />
         </Tuile>

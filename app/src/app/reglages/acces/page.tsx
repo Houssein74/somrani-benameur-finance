@@ -108,7 +108,7 @@ export default async function Acces({ searchParams }: { searchParams: Promise<{ 
                   <th>Outil</th>
                   <th className="cache-n">Demande</th>
                   <th className="n">Lignes</th>
-                  <th>Résultat</th>
+                  <th>Issue</th>
                 </tr>
               </thead>
               <tbody>

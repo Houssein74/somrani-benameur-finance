@@ -1,7 +1,11 @@
-import { EcranBien } from '@/components/bien'
+import { redirect } from 'next/navigation'
 
 export const dynamic = 'force-dynamic'
 
-export default async function Chalet({ searchParams }: { searchParams: Promise<{ ok?: string; erreur?: string; frais?: string; pour?: string; chercher?: string }> }) {
-  return <EcranBien bienId="chalet" question="Le chalet rapporte-t-il ?" sp={await searchParams} />
+/** Ancienne adresse : le chalet s'ouvre maintenant dans « Nos immeubles », avec les mêmes paramètres. */
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const sp = await searchParams
+  const q = new URLSearchParams(Object.entries(sp).flatMap(([k, v]) => (typeof v === 'string' && k !== 'bien' ? [[k, v]] : [])))
+  q.set('bien', 'chalet')
+  redirect(`/analyses/immeubles?${q}`)
 }

@@ -48,7 +48,7 @@ export default async function Insights({ searchParams }: { searchParams: Promise
   return (
     <>
       <Retour href="/" libelle="Aujourd’hui" />
-      <Tete titre="Insights et recommandations" contexte="Tout ce qui est en cours, pas seulement les 5 du jour, trié par impact en dollars. Rien ne disparaît tant que ce n’est ni fait ni écarté." />
+      <Tete titre="Tout ce que l’app a remarqué" contexte="Ce qui est en cours, pas seulement les 5 du jour, trié par impact en dollars. Rien ne disparaît tant que ce n’est ni fait ni écarté." />
       <Message ok={sp.ok} erreur={sp.erreur} />
       <Kpis>
         <Kpi titre="À gagner" valeur={<span data-a-gagner={ej.aGagner}>{montant(ej.aGagner)} / an</span>} note={`économies possibles, ${ej.nbGagner} élément${ej.nbGagner > 1 ? 's' : ''}`} />

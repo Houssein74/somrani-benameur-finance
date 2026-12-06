@@ -81,7 +81,7 @@ export default function VueDensemble() {
       />
       <FiabiliteMesure m={m} />
 
-      <DouVient titre="Comprendre l’écart">
+      <DouVient titre="D’où vient l’écart">
         <PontFlux e={e} />
         <h3 className="titre-carte" style={{ margin: '16px 0 4px' }}>Où cet argent a laissé sa trace</h3>
         <p className="b-sub note">Solde de chaque compte la veille de {moisLong(periode.debut)} et le dernier jour de {moisLong(periode.fin)}, mesuré à ces dates : le relevé le plus proche, ajusté des opérations entre les deux. Pour une marge ou une carte, un solde qui baisse est une dette qui monte.</p>

@@ -11,18 +11,8 @@ export function Icone({ nom, titre }: { nom: NomIcone; titre?: string }) {
   )
 }
 
-const TAGS = { provisoire: ['provisoire', 'horloge'], estime: ['estimé', 'environ'], exemple: ['exemple', 'exemple'] } as const
-
-/** Les trois étiquettes aux mots fixes : provisoire, estimé, exemple. */
-export function Etiquette({ type }: { type: keyof typeof TAGS }) {
-  const [mot, icone] = TAGS[type]
-  return (
-    <span className={`b-tag b-tag--${type}`}>
-      <Icone nom={icone} />
-      {mot}
-    </span>
-  )
-}
+import { Etiquette } from './etiquette'
+export { Etiquette }
 
 /** L'en-tête d'un écran : la conclusion en titre ; `sur` rappelle la question à laquelle elle répond. */
 export function Tete({ titre, chiffre, contexte, enHaut, sur }: { titre: ReactNode; chiffre?: ReactNode; contexte?: ReactNode; enHaut?: ReactNode; sur?: ReactNode }) {
@@ -85,7 +75,7 @@ export function ReponseDuJour({ r }: { r: { courte: string; etiquette?: 'proviso
     <span className={`reponse-jour${r.attention ? ' is-attention' : ''}`}>
       {r.attention && <Icone nom="alerte" titre="à regarder" />}
       <span className="b-num">{r.courte}</span>
-      {r.etiquette && <Etiquette type={r.etiquette} />}
+      {r.etiquette && <Etiquette type={r.etiquette} simple />}
     </span>
   )
 }
@@ -100,7 +90,7 @@ export function Fiabilite({ resume }: { resume: ResumeCouverture }) {
     return (
       <p className="b-fiab is-ok note">
         <Icone nom="check" />
-        <span>Relevés complets sur {resume.total} mois</span>
+        <span>{resume.total === 1 ? 'Relevés complets ce mois-là' : `Relevés complets sur ${resume.total} mois`}</span>
       </p>
     )
   return (

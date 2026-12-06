@@ -300,7 +300,7 @@ export function Simulateur({ bc, scenarios, initial, question, prets, enfants, r
   const plusHaut = base.depenses.filter((d) => (initial.cibles[d.id] ?? d.base) > d.base * 1.01 + 10)
   const avisVie = plusHaut.length ? `Budget plus haut que la dépense des 12 derniers mois : ${plusHaut.map((d) => `${d.label} (${K(initial.cibles[d.id])} contre ${K(d.base)})`).join(', ')}. Vos budgets dépensent alors plus qu’aujourd’hui.` : undefined
   const avertissements = [
-    p.rend > 7 && `Un rendement de ${pct(p.rend)} par an pendant des décennies est optimiste ; 5 % est une hypothèse prudente pour un portefeuille diversifié.`,
+    p.rend > 7 && `Un rendement de ${pct(p.rend)} par an pendant des décennies est optimiste ; 5 % est un choix prudent pour un portefeuille diversifié.`,
     p.frv > 7 && `Retirer ${pct(p.frv)} par an : le retrait maximal d’un FRV tourne autour de 6 à 7 % par an entre 60 et 65 ans. Au-delà, la projection est trop optimiste.`,
   ].filter(Boolean) as string[]
 
@@ -317,7 +317,7 @@ export function Simulateur({ bc, scenarios, initial, question, prets, enfants, r
       {messages}
 
       {/* 2. Les trois chiffres, collés en haut au défilement. */}
-      <div className="sim-barre" data-resultats role="region" aria-label="Résultats" aria-live="polite">
+      <div className="sim-barre" data-resultats role="region" aria-label="Ce que ça donne" aria-live="polite">
         <div className="sim-chiffre" data-chiffre="dette">
           <span className="sim-chiffre-l">Dette à la retraite</span>
           <b className="b-num">{K(k.detteRetraite)}</b>
@@ -446,7 +446,7 @@ export function Simulateur({ bc, scenarios, initial, question, prets, enfants, r
           ))}
           <footer className="sim-actions">
             <button type="button" className="b-btn b-btn--quiet" onClick={() => setP(structuredClone(initial))}>Revenir aux valeurs de départ</button>
-            <button type="button" className="b-btn b-btn--pri" onClick={() => dialogue.current?.close()}>Voir le résultat</button>
+            <button type="button" className="b-btn b-btn--pri" onClick={() => dialogue.current?.close()}>Voir ce que ça donne</button>
           </footer>
         </div>
       </dialog>
