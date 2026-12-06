@@ -1,23 +1,31 @@
 'use client'
-// Les trois graphiques de projection du simulateur, repris de l'artefact du 29 nov. et mis dans le système de Boussole :
-// le surplus ou le déficit de chaque année, les dettes compte par compte (avec leur tableau) et les avoirs avec la
-// valeur nette. Chaque titre dit le message ; la fourchette montre ce que change un taux ou un rendement différent.
+// Les graphiques de projection du simulateur, un à la fois, en trois onglets : chaque année (surplus ou déficit,
+// ouvert par défaut), les dettes compte par compte, la valeur nette. Chaque titre dit le message ; la bande montre
+// ce que change un taux 1 point plus bas ou plus haut (dettes) ou un rendement différent (valeur nette).
 import { useMemo, useState } from 'react'
 import { lancer, type Base, type Resultat } from '@/lib/simulateur/moteur'
 import type { Leviers } from '@/lib/simulateur/scenarios'
 import { AiresEmpilees, SurplusParAn, kd, type BandeEmpilee, type Repere } from '@/components/graphes-projection'
+import { Comparatif, DouVient } from '@/components/ui'
+import { K, M, MOIS, pct, quand } from '@/components/simulateur-commun'
 
 const NB = ' '
-const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juill.', 'août', 'sept.', 'oct.', 'nov.', 'déc.']
 const nf = (d: number) => new Intl.NumberFormat('fr-CA', { minimumFractionDigits: d, maximumFractionDigits: d })
-const M = (v: number) => `${v < 0 ? '−' : ''}${nf(0).format(Math.abs(Math.round(v))).replace(/[   ]/g, NB)}${NB}$`
-const pct = (v: number) => `${nf(2).format(v).replace(/[   ]/g, NB)}${NB}%`
 
 type Dollars = 'annee' | 'auj'
+type Onglet = 'annee' | 'dettes' | 'vn'
+
+/**
+ * Les jeux de leviers à plus et moins 1 point pour la bande des dettes : taux après le terme, chalet et marge.
+ * Même contrat que `variantesTaux` du moteur (chantier C1) : la bascule sera un changement d'import.
+ */
+export function variantesTaux(p: Leviers): { bas: Leviers; haut: Leviers } {
+  const de = (d: number): Leviers => ({ ...p, tauxApres: Math.max(0, p.tauxApres + d), tauxChalet: Math.max(0, p.tauxChalet + d), tauxMarge: Math.max(0, p.tauxMarge + d) })
+  return { bas: de(-1), haut: de(1) }
+}
 
 /** Un instant du calendrier du moteur (t) en années : 2039,5 = début juillet 2039. */
 const enAns = (S: Resultat, t: number) => S.cal.yrOf(t) + (S.cal.moOf(t) - 1) / 12
-const quand = (S: Resultat, t: number | null | undefined) => (t == null ? `après ${S.cal.yrOf(S.cal.T)}` : `${MOIS[S.cal.moOf(t) - 1]} ${S.cal.yrOf(t)}`)
 
 export function reperes(S: Resultat, base: Base): Repere[] {
   const r: Repere[] = [
@@ -30,10 +38,11 @@ export function reperes(S: Resultat, base: Base): Repere[] {
 
 export function Projection({ base, p, S, refS, refNom }: { base: Base; p: Leviers; S: Resultat; refS: Resultat; refNom: string }) {
   const [unite, setUnite] = useState<Dollars>('annee')
-  // Fourchettes : taux après le terme 1 point plus bas ou plus haut (dettes) ; rendement 2 points plus bas ou plus haut
-  // (valeur nette), comme le veut le système de Boussole pour toute projection.
-  const tauxBas = useMemo(() => lancer(base, { ...p, tauxApres: Math.max(0, p.tauxApres - 1), tauxChalet: Math.max(0, p.tauxChalet - 1) }).S, [base, p])
-  const tauxHaut = useMemo(() => lancer(base, { ...p, tauxApres: p.tauxApres + 1, tauxChalet: p.tauxChalet + 1 }).S, [base, p])
+  const [onglet, setOnglet] = useState<Onglet>('annee')
+  const variantes = useMemo(() => {
+    const v = variantesTaux(p)
+    return { bas: lancer(base, v.bas).S, haut: lancer(base, v.haut).S }
+  }, [base, p])
   const rendBas = useMemo(() => lancer(base, { ...p, rend: Math.max(0, p.rend - 2) }).S, [base, p])
   const rendHaut = useMemo(() => lancer(base, { ...p, rend: p.rend + 2 }).S, [base, p])
 
@@ -61,7 +70,7 @@ export function Projection({ base, p, S, refS, refNom }: { base: Base; p: Levier
     ? `Il resterait ${kd(S.atRet.dettes)} de dettes à la retraite de ${base.h.nom}${refS.atRet ? `, contre ${kd(refS.atRet.dettes)} si « ${refNom} »` : ''}`
     : `Sans dette en ${quand(S, finS)}${finRef != null && finS != null && finRef > finS ? `, ${Math.round((finRef - finS) / 12)} ans plus tôt que « ${refNom} »` : finRef == null ? `, alors que « ${refNom} » en laisse en ${S.cal.yrOf(S.cal.T)}` : ''}`
 
-  // Avoirs : en gris, la valeur nette en couleur d'accent avec sa fourchette.
+  // Avoirs : en gris, la valeur nette en couleur d'accent avec sa bande.
   const bandesAvoirs: BandeEmpilee[] = [
     { nom: 'Immobilier', couleur: 'var(--data-ref)', opacite: 0.55, valeurs: serie(S, (y) => y.immo) },
     { nom: 'CRI et REER', couleur: 'var(--data-ref)', opacite: 0.35, valeurs: serie(S, (y) => y.enreg) },
@@ -101,7 +110,7 @@ export function Projection({ base, p, S, refS, refNom }: { base: Base; p: Levier
         ? `Un déficit jusqu’en ${dernierDeficit}, puis un surplus chaque année`
         : `${deficits.length} années en déficit sur ${pleines.length}, payées par la marge`
 
-  // Tableau des dettes.
+  // Les dettes, une par une.
   const D = base.dettes
   const paye = (R: Resultat, k: string) => {
     if (k === 'chalet' && R.vente && R.fins.chalet != null && R.cal.yrOf(R.fins.chalet) === R.vente.an) return `vente, juill. ${R.vente.an}`
@@ -110,81 +119,100 @@ export function Projection({ base, p, S, refS, refNom }: { base: Base; p: Levier
     return quand(R, R.fins[k])
   }
   const lignesDettes = [
-    { k: 'marge', nom: noms.marge, solde: D.marge, taux: pct(p.tauxMarge), paiement: 'intérêts seulement' },
-    { k: 'duplex', nom: noms.duplex, solde: D.teu, taux: pct(D.teuTaux), paiement: M(D.teuP) },
-    { k: 'chalet', nom: noms.chalet, solde: D.chalet, taux: pct(D.chaletTaux), paiement: M(D.chaletP) },
-    ...D.prets.map((x) => ({ k: x.id, nom: x.nom, solde: x.solde, taux: pct(x.taux), paiement: M(x.paiement) })),
-    { k: 'courtage', nom: noms.courtage, solde: D.courtage, taux: pct(D.courtageTaux), paiement: '—' },
+    { k: 'marge', nom: noms.marge, solde: D.marge, taux: pct(p.tauxMarge, 2), paiement: 'intérêts seulement' },
+    { k: 'duplex', nom: noms.duplex, solde: D.teu, taux: pct(D.teuTaux, 2), paiement: M(D.teuP) },
+    { k: 'chalet', nom: noms.chalet, solde: D.chalet, taux: pct(D.chaletTaux, 2), paiement: M(D.chaletP) },
+    ...D.prets.map((x) => ({ k: x.id, nom: x.nom, solde: x.solde, taux: pct(x.taux, 2), paiement: M(x.paiement) })),
+    { k: 'courtage', nom: noms.courtage, solde: D.courtage, taux: pct(D.courtageTaux, 2), paiement: '—' },
   ].filter((l) => l.solde >= 1)
 
+  const ONGLETS: [Onglet, string][] = [['annee', 'Chaque année'], ['dettes', 'Dettes'], ['vn', 'Valeur nette']]
   return (
-    <>
-      <div className="b-proj-tete" style={{ marginBottom: 12 }}>
-        <p className="note b-muted" style={{ margin: 0, maxWidth: '60ch' }}>Les montants des graphiques sont {unite === 'auj' ? 'en dollars d’aujourd’hui (inflation retirée)' : 'en dollars de chaque année, comme vos relevés le seront'}.</p>
-        <div className="b-seg" role="group" aria-label="Unité des montants">
+    <section className="b-card sim-bloc sim-graphes" aria-labelledby="sim-graphes-t">
+      <h2 id="sim-graphes-t" className="b-sr">La projection en graphiques</h2>
+      <div className="sim-onglets" role="tablist" aria-label="Graphique affiché">
+        {ONGLETS.map(([o, l]) => (
+          <button key={o} type="button" role="tab" id={`sim-onglet-${o}`} aria-selected={onglet === o} aria-controls="sim-graphe" onClick={() => setOnglet(o)}>{l}</button>
+        ))}
+      </div>
+      <div id="sim-graphe" role="tabpanel" aria-labelledby={`sim-onglet-${onglet}`}>
+        {onglet === 'annee' && (
+          <>
+            <h3 className="titre-section sim-titre">{titreSurplus}</h3>
+            <p className="note b-muted">Revenus nets moins dépenses de vie, épargne et paiements de dettes. Un déficit est payé par la marge ; un surplus va {p.surplus === 'dettes' ? 'aux dettes' : 'aux placements'}. Le trait gris est « {refNom} ».</p>
+            <SurplusParAn barres={barres} refNom={refNom} reperes={rep} domaine={domaine} libelle="Surplus ou déficit de chaque année" />
+          </>
+        )}
+        {onglet === 'dettes' && (
+          <>
+            <h3 className="titre-section sim-titre">{titreDettes}</h3>
+            <p className="note b-muted">Chaque dette a sa bande, du solde d’aujourd’hui à son remboursement. Le pointillé gris est le total si « {refNom} » ; la zone claire, ce que changerait un taux 1 point plus bas ou plus haut sur les dettes à taux variable, la marge comprise.</p>
+            <AiresEmpilees
+              xs={xs}
+              titres={titres}
+              bandes={bandesDettes}
+              totalNom="Total des dettes"
+              lignes={[{ nom: `Total si « ${refNom} »`, couleur: 'var(--data-ref)', pointille: true, valeurs: serie(refS, (y) => y.totalDettes) }]}
+              fourchette={{ nom: 'Taux ±1 point', bas: serie(variantes.bas, (y) => y.totalDettes), haut: serie(variantes.haut, (y) => y.totalDettes) }}
+              reperes={rep}
+              domaine={domaine}
+              libelle="Dettes compte par compte, chaque année"
+            />
+            {S.vente && (
+              <p className="note sim-encart">
+                Vente du chalet en juillet {S.vente.an} : prix {kd(S.vente.prix)}, frais {kd(S.vente.frais)}, hypothèque remboursée {kd(S.vente.hyp)}{S.vente.penal > 1 ? `, pénalité ${kd(S.vente.penal)}` : ''}, impôt sur le gain {kd(S.vente.impot)}. Reste {kd(S.vente.net)}, {p.venteDest === 'dettes' ? 'envoyé sur les dettes' : 'placé'}.
+              </p>
+            )}
+            {S.limite != null && (
+              <p className="err-msg" role="note">En {quand(S, S.limite)}, la marge et les hypothèques du duplex dépasseraient 80 % de sa valeur, la limite habituelle d’un Tout-En-Un : la banque pourrait refuser d’avancer plus.</p>
+            )}
+            <Comparatif
+              titre="Les dettes, une par une"
+              colonnes={['Solde aujourd’hui', 'Taux', 'Paiement par mois', 'Payée en', `Si « ${refNom} »`]}
+              lignes={lignesDettes.map((l) => ({ libelle: l.nom, valeurs: [M(l.solde), l.taux, l.paiement, paye(S, l.k), paye(refS, l.k)] }))}
+            />
+          </>
+        )}
+        {onglet === 'vn' && (
+          <>
+            <h3 className="titre-section sim-titre">{vnRet != null ? `Valeur nette de ${kd(vnRet)} à la retraite de ${base.h.nom}` : 'Avoirs et valeur nette'}</h3>
+            <p className="note b-muted">Immobilier et placements, moins les dettes. La zone claire autour de la valeur nette va d’un rendement de {nf(1).format(Math.max(0, p.rend - 2))}{NB}% à {nf(1).format(p.rend + 2)}{NB}% par an.</p>
+            <AiresEmpilees
+              xs={xs}
+              titres={titres}
+              bandes={bandesAvoirs}
+              totalNom="Total des avoirs"
+              lignes={[
+                { nom: 'Valeur nette', couleur: 'var(--data)', valeurs: serie(S, (y) => y.valeurNette) },
+                { nom: 'Dettes', couleur: 'var(--ink-muted)', pointille: true, valeurs: serie(S, (y) => y.totalDettes) },
+              ]}
+              fourchette={{ nom: 'Valeur nette, rendement ±2 points', bas: serie(rendBas, (y) => y.valeurNette), haut: serie(rendHaut, (y) => y.valeurNette), devant: true }}
+              reperes={rep}
+              domaine={domaine}
+              libelle="Avoirs, dettes et valeur nette chaque année"
+            />
+          </>
+        )}
+      </div>
+      <div className="sim-graphes-pied">
+        <span className="note b-muted">{unite === 'auj' ? 'En dollars d’aujourd’hui (inflation retirée).' : 'En dollars de chaque année, comme vos relevés le seront.'}</span>
+        <div className="b-seg sim-seg" role="group" aria-label="Unité des montants">
           <button type="button" aria-pressed={unite === 'annee'} onClick={() => setUnite('annee')}>Dollars de chaque année</button>
           <button type="button" aria-pressed={unite === 'auj'} onClick={() => setUnite('auj')}>D’aujourd’hui</button>
         </div>
       </div>
-
-      <section className="b-card" style={{ marginBottom: 16 }}>
-        <h2 className="titre-section" style={{ marginTop: 0 }}>{titreSurplus}</h2>
-        <p className="note b-muted">Surplus ou déficit de chaque année : revenus nets moins dépenses de vie, épargne et paiements de dettes. Un déficit est payé par la marge ; un surplus va {p.surplus === 'dettes' ? 'aux dettes' : 'aux placements'}. Le trait gris est « {refNom} ».</p>
-        <SurplusParAn barres={barres} refNom={refNom} reperes={rep} domaine={domaine} libelle="Surplus ou déficit de chaque année" />
-      </section>
-
-      <section className="b-card" style={{ marginBottom: 16 }}>
-        <h2 className="titre-section" style={{ marginTop: 0 }}>{titreDettes}</h2>
-        <p className="note b-muted">Chaque dette a sa bande, du solde d’aujourd’hui à son remboursement. Le pointillé gris est le total si « {refNom} » ; la zone claire, ce que changerait un taux 1 point plus bas ou plus haut après chaque terme.</p>
-        <AiresEmpilees
-          xs={xs}
-          titres={titres}
-          bandes={bandesDettes}
-          totalNom="Total des dettes"
-          lignes={[{ nom: `Total si « ${refNom} »`, couleur: 'var(--data-ref)', pointille: true, valeurs: serie(refS, (y) => y.totalDettes) }]}
-          fourchette={{ nom: 'Taux ±1 point après le terme', bas: serie(tauxBas, (y) => y.totalDettes), haut: serie(tauxHaut, (y) => y.totalDettes) }}
-          reperes={rep}
-          domaine={domaine}
-          libelle="Dettes compte par compte, chaque année"
+      <DouVient titre="Les chiffres, année par année">
+        <Comparatif
+          colonnes={['Revenus nets', 'Dépenses de vie', 'Paiements de dettes', 'Surplus', 'Dettes', 'Placements', 'Valeur nette']}
+          lignes={S.years.map((y) => {
+            const f = defl(y.an + 0.5)
+            return {
+              libelle: `${y.an}${y.ageH ? ` · ${base.h.nom} ${y.ageH} ans` : ''}${y.ev.length ? ` · ${y.ev.join(', ')}` : ''}`,
+              valeurs: [K(y.revenus / f), K(y.vie / f), K(y.dette / f), K(y.ecart / f), K(y.totalDettes / f), K((y.enreg + y.libres) / f), K(y.valeurNette / f)],
+            }
+          })}
         />
-        {S.vente && (
-          <p className="note" style={{ background: 'var(--surface-sunk)', borderRadius: 'var(--r-md)', padding: '8px 12px' }}>
-            Vente du chalet en juillet {S.vente.an} : prix {kd(S.vente.prix)}, frais {kd(S.vente.frais)}, hypothèque remboursée {kd(S.vente.hyp)}{S.vente.penal > 1 ? `, pénalité ${kd(S.vente.penal)}` : ''}, impôt sur le gain {kd(S.vente.impot)}. Reste {kd(S.vente.net)}, {p.venteDest === 'dettes' ? 'envoyé sur les dettes' : 'placé'}.
-          </p>
-        )}
-        {S.limite != null && (
-          <p className="err-msg" role="note">En {quand(S, S.limite)}, la marge et les hypothèques du duplex dépasseraient 80 % de sa valeur, la limite habituelle d’un Tout-En-Un : la banque pourrait refuser d’avancer plus.</p>
-        )}
-        <div className="b-table" style={{ marginTop: 12 }}>
-          <table>
-            <thead><tr><th>Dette</th><th className="n">Solde aujourd’hui</th><th className="n">Taux</th><th className="n">Paiement par mois</th><th className="n">Payée en</th><th className="n">Si « {refNom} »</th></tr></thead>
-            <tbody>
-              {lignesDettes.map((l) => (
-                <tr key={l.k}><td>{l.nom}</td><td className="n">{M(l.solde)}</td><td className="n">{l.taux}</td><td className="n">{l.paiement}</td><td className="n">{paye(S, l.k)}</td><td className="n b-muted">{paye(refS, l.k)}</td></tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section className="b-card" style={{ marginBottom: 16 }}>
-        <h2 className="titre-section" style={{ marginTop: 0 }}>{vnRet != null ? `Valeur nette de ${kd(vnRet)} à la retraite de ${base.h.nom}` : 'Avoirs et valeur nette'}</h2>
-        <p className="note b-muted">Immobilier et placements, moins les dettes. Le REEE n’est pas compté : il est réservé aux études. La zone claire autour de la valeur nette va d’un rendement de {nf(1).format(Math.max(0, p.rend - 2))}{NB}% à {nf(1).format(p.rend + 2)}{NB}% par an.</p>
-        <AiresEmpilees
-          xs={xs}
-          titres={titres}
-          bandes={bandesAvoirs}
-          totalNom="Total des avoirs"
-          lignes={[
-            { nom: 'Valeur nette', couleur: 'var(--data)', valeurs: serie(S, (y) => y.valeurNette) },
-            { nom: 'Dettes', couleur: 'var(--ink-muted)', pointille: true, valeurs: serie(S, (y) => y.totalDettes) },
-          ]}
-          fourchette={{ nom: 'Valeur nette, rendement ±2 points', bas: serie(rendBas, (y) => y.valeurNette), haut: serie(rendHaut, (y) => y.valeurNette), devant: true }}
-          reperes={rep}
-          domaine={domaine}
-          libelle="Avoirs, dettes et valeur nette chaque année"
-        />
-      </section>
-    </>
+      </DouVient>
+    </section>
   )
 }

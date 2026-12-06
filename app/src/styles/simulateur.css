@@ -1,1 +1,99 @@
-/* Revue Fable : feuille du chantier (simulateur). Jetons de tokens.css uniquement. */
+/* Revue Fable, chantier C5 : l'écran du simulateur et ses questions. Jetons de tokens.css uniquement. */
+
+/* Blocs de l'écran, du haut vers le bas. */
+.sim-bloc{margin-bottom:var(--s-5)}
+.sim-bloc>.sim-titre,.sim-titre{margin:0 0 var(--s-2)}
+.sim-sous-titre{margin:var(--s-4) 0 var(--s-1)}
+.sim-rang-note{display:block;margin-top:2px}
+.sim-bon{color:var(--good)}
+.sim-mauvais{color:var(--problem)}
+.sim-liste{margin:var(--s-2) 0;padding-left:1.2em}
+.sim-actions{display:flex;flex-wrap:wrap;gap:var(--s-2);margin-top:var(--s-3)}
+.sim-manques{margin:0 0 var(--s-4);padding:8px 12px;border-left:3px solid var(--watch);background:var(--watch-soft);border-radius:var(--r-sm)}
+.sim-encart{background:var(--surface-sunk);border-radius:var(--r-md);padding:8px 12px}
+.sim-suppose{padding-top:var(--s-3);border-top:1px solid var(--line)}
+
+/* 2. Les trois chiffres, collés en haut au défilement. */
+.sim-barre{position:sticky;top:0;z-index:15;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s-2);margin:0 calc(-1 * var(--s-2)) var(--s-4);padding:var(--s-2);background:var(--bg);border-bottom:1px solid var(--line)}
+.sim-chiffre{display:grid;align-content:start;gap:1px;min-width:0;padding:8px 10px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);color:var(--ink);text-decoration:none}
+a.sim-chiffre:hover{background:var(--surface-sunk)}
+.sim-chiffre-l{font:500 12px/16px var(--font-sans);color:var(--ink-muted)}
+.sim-chiffre b{font:600 18px/24px var(--font-sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sim-fourchette{font:400 11.5px/15px var(--font-sans);color:var(--ink-muted)}
+.sim-ecart{font:500 12px/16px var(--font-sans);color:var(--ink-muted)}
+.sim-ecart.sim-bon{color:var(--good)}
+.sim-ecart.sim-mauvais{color:var(--problem)}
+.sim-barre-ref{grid-column:1/-1;margin:0;font:400 11.5px/14px var(--font-sans);color:var(--ink-muted)}
+@media (min-width:600px){
+ .sim-barre{gap:var(--s-3);padding:var(--s-3) var(--s-2)}
+ .sim-chiffre{padding:10px 14px}
+ .sim-chiffre-l{font-size:13px}
+ .sim-chiffre b{font-size:22px;line-height:28px}
+ .sim-fourchette,.sim-ecart{font-size:13px;line-height:18px}
+}
+
+/* 3. Les scénarios en cartes. */
+.sim-cartes{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:var(--s-2)}
+.sim-carte{display:grid;align-content:start;gap:var(--s-1);background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:var(--s-1)}
+.sim-carte.is-actif{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.sim-carte-btn{display:grid;gap:2px;text-align:left;min-height:56px;padding:6px 8px;border:0;border-radius:var(--r-sm);background:none;color:var(--ink);font:inherit;cursor:pointer}
+.sim-carte-btn:hover{background:var(--surface-sunk)}
+.sim-carte-cmp{display:flex;align-items:center;gap:6px;min-height:32px;padding:0 8px;cursor:pointer}
+.sim-carte-cmp input{width:18px;height:18px;accent-color:var(--ink)}
+.sim-carte-retirer{padding:0 4px}
+.sim-carte-retirer .b-btn{min-height:32px;padding:0 8px}
+.sim-comparaison{margin-top:var(--s-3)}
+.sim-garder{display:flex;flex-wrap:wrap;align-items:end;gap:var(--s-2);margin-top:var(--s-4)}
+.sim-garder .champ{flex:0 1 360px}
+
+/* 4. Les grands leviers et leur effet. */
+.sim-leviers{padding-top:var(--s-1);padding-bottom:var(--s-1)}
+.sim-levier+.sim-levier{border-top:1px solid var(--line)}
+.sim-levier .b-lever{border-top:0}
+.sim-levier .b-lever+.b-lever{border-top:1px dashed var(--line);padding-top:var(--s-2)}
+.sim-effet{font-weight:500}
+.sim-avis{display:block;padding:6px 10px;border-radius:var(--r-sm);background:var(--watch-soft);color:var(--ink)}
+.sim-seg{flex-wrap:wrap;max-width:100%;border-radius:var(--r-md)}
+.sim-seg button{border-radius:var(--r-sm)}
+.sim-seg button{min-height:36px}
+.sim-case{grid-template-columns:auto 1fr;align-items:start}
+.sim-case input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--ink)}
+.sim-case-bas{display:grid;gap:4px;margin-top:4px}
+.sim-leviers-libres{margin-bottom:var(--s-3)}
+
+/* 5. « Tous les réglages » : un panneau à part, plein écran sur téléphone. */
+.sim-dialogue{width:min(720px,100vw);max-width:100vw;max-height:100dvh;margin:auto;padding:0;border:0;border-radius:var(--r-lg);background:var(--surface);color:var(--ink);box-shadow:var(--ombre-feuille)}
+.sim-dialogue::backdrop{background:rgba(13,20,16,.45)}
+.sim-dialogue-corps{padding:var(--s-4)}
+.sim-dialogue-tete{position:sticky;top:calc(-1 * var(--s-4));z-index:1;display:flex;justify-content:space-between;align-items:center;gap:var(--s-2);margin:calc(-1 * var(--s-4)) calc(-1 * var(--s-4)) 0;padding:var(--s-3) var(--s-4);background:var(--surface);border-bottom:1px solid var(--line)}
+.sim-dialogue-tete h2{margin:0}
+.sim-groupe{border-top:1px solid var(--line);padding:var(--s-2) 0}
+.sim-groupe>summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
+@media (max-width:600px){.sim-dialogue{width:100vw;height:100dvh;border-radius:0}}
+
+/* 6. Un graphique à la fois. */
+.sim-onglets{display:flex;flex-wrap:wrap;gap:2px;margin-bottom:var(--s-3);padding:3px;background:var(--surface-sunk);border-radius:var(--r-pill);width:fit-content;max-width:100%}
+.sim-onglets button{min-height:38px;padding:0 14px;border:0;border-radius:var(--r-pill);background:none;color:var(--ink-muted);font:500 14px/1 var(--font-sans);cursor:pointer}
+.sim-onglets button[aria-selected="true"]{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.sim-graphes-pied{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:var(--s-2);margin-top:var(--s-3)}
+
+/* Renouvellement : les offres en cartes. */
+.sim-offres{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:var(--s-3);margin:var(--s-3) 0}
+.sim-offre{border:1px solid var(--line);border-radius:var(--r-md);padding:var(--s-3)}
+.sim-offre-tete{display:flex;justify-content:space-between;align-items:center;gap:var(--s-2)}
+.sim-offre-taux{display:inline-flex;align-items:center;gap:4px}
+.sim-offre-taux .inp{width:5.5em;min-height:38px;padding:0 8px}
+.sim-champ-court{max-width:360px}
+.sim-champ-court .inp{max-width:140px}
+
+/* 8. Les conseils. */
+.sim-conseil{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:var(--s-4)}
+.sim-conseil h3{margin:0 0 var(--s-2)}
+.sim-conseil p{margin:var(--s-1) 0}
+
+/* Sommaire Patrimoine en deux groupes. */
+.sim-groupe-sommaire{margin-bottom:var(--s-5)}
+
+/* Une valeur de levier longue passe à la ligne au lieu d'élargir l'écran. */
+.sim-levier .b-lever .b-val,.sim-dialogue .b-lever .b-val,.sim-leviers-libres .b-lever .b-val{white-space:normal;text-align:right;min-width:0}
+.sim-levier .b-lever .b-row>:first-child,.sim-dialogue .b-lever .b-row>:first-child{flex:1 1 50%}

@@ -59,7 +59,7 @@ export function Tuiles({ e }: { e: Ensemble }) {
         </Tuile>
       )}
       {k && (
-        <Tuile href="/patrimoine/retraite" titre="Retraite">
+        <Tuile href="/patrimoine/simulateur?question=retraite" titre="Retraite">
           <R g="Dette à la retraite" d={K(k.detteRetraite * 100)} />
           <R g="Revenus nets / mois" d={montant(Math.round(k.revRetraite) * 100)} />
           <span className="note b-muted">vos mesures, dollars d’aujourd’hui</span>
@@ -83,7 +83,7 @@ export function Tuiles({ e }: { e: Ensemble }) {
         </Tuile>
       )}
       <Tuile href="/patrimoine/simulateur" titre="Simulateur">
-        <span className="note b-muted">Serons-nous sans dette à la retraite ? Retraite, renouvellement, chalet, CELI, études : le même moteur.</span>
+        <span className="note b-muted">Serons-nous sans dette à la retraite ? Retraite, rentes, chalet, renouvellement, études : un seul simulateur.</span>
       </Tuile>
     </div>
   )

@@ -1,12 +1,11 @@
-import { EcranQuestion } from '@/components/question-page'
-import { ChaletSim } from '@/components/questions'
+import { redirect } from 'next/navigation'
 
 export const dynamic = 'force-dynamic'
 
-export default function PageChaletSim() {
-  return (
-    <EcranQuestion titre="Garder ou vendre le chalet ?" contexte="Le même moteur, deux scénarios côte à côte : on le garde, ou on le vend (prix, frais, hypothèque, pénalité, impôt sur le gain).">
-      {(b, d) => <ChaletSim base={b.base} depart={d} />}
-    </EcranQuestion>
-  )
+/** Ancienne adresse : la question « chalet » s'ouvre maintenant dans le simulateur (une seule porte). */
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const sp = await searchParams
+  const q = new URLSearchParams(Object.entries(sp).flatMap(([k, v]) => (typeof v === 'string' && k !== 'question' ? [[k, v]] : [])))
+  q.set('question', 'chalet')
+  redirect(`/patrimoine/simulateur?${q}`)
 }
