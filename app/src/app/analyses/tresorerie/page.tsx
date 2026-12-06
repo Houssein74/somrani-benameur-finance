@@ -6,6 +6,7 @@ import { Kpi, Kpis, Section } from '@/components/analyse'
 import { bd } from '@/lib/db'
 import { dateCourte, montant } from '@/lib/format'
 import { tresorerie, type Source } from '@/lib/tresorerie'
+import { reponseTresorerie } from '@/lib/reponses'
 
 export const dynamic = 'force-dynamic'
 const SOURCE: Record<Source, string> = { revenu: 'série de revenus', abonnement: 'abonnement', pret: 'paiement de prêt', frais: 'frais annuel', boni: 'boni', rythme: 'rythme' }
@@ -25,7 +26,8 @@ export default function Tresorerie() {
     <>
       <Retour href="/analyses" libelle="Analyses" />
       <Tete
-        titre="La marge va-t-elle tenir ?"
+        sur="La marge va-t-elle tenir ?"
+        titre={reponseTresorerie(bd())?.titre ?? 'La marge va-t-elle tenir ?'}
         chiffre={<span className="chiffre b-num">{du(fin.marge)}</span>}
         contexte={`Dû sur la marge prévu le ${dateCourte(t.fin)}, du ${dateCourte(t.depart)} (dernière opération connue) : revenus qui reviennent, abonnements, paiements de prêts, frais annuels payés il y a un an, boni, plus le rythme habituel des dépenses (${montant(t.rythme)} par semaine).`}
       />

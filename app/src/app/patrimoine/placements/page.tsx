@@ -11,6 +11,7 @@ import { dateCourte, dateHeure, montant } from '@/lib/format'
 import { Message } from '../../reglages/Message'
 import { lireGardesAction } from '../../transactions/factures/actions'
 import { cleCoursAction, coursAction } from './actions'
+import { reponsePlacements } from '@/lib/reponses'
 
 export const dynamic = 'force-dynamic'
 
@@ -34,7 +35,8 @@ export default async function Placements({ searchParams }: { searchParams: Promi
     <>
       <Retour href="/patrimoine" libelle="Patrimoine" />
       <Tete
-        titre="Nos placements sont-ils trop concentrés ?"
+        sur="Nos placements sont-ils trop concentrés ?"
+        titre={reponsePlacements(t)?.titre ?? 'Nos placements sont-ils trop concentrés ?'}
         chiffre={<span className="chiffre b-num">{montant(e.total)}</span>}
         contexte={etat ? `Cours de clôture mis à jour le ${dateHeure(etat.quand)} · USD/CAD de la Banque du Canada.` : 'Valeurs des derniers relevés ; les cours de clôture arrivent chaque soir à 18 h une fois la clé Twelve Data saisie.'}
       />

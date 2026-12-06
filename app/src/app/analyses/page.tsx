@@ -1,4 +1,8 @@
-import { Ligne, Tete } from '@/components/ui'
+import { Ligne, ReponseDuJour, Tete } from '@/components/ui'
+import { bd } from '@/lib/db'
+import { reponsesAnalyses, reponseFlux } from '@/lib/reponses'
+
+export const dynamic = 'force-dynamic'
 
 // Option A : l'onglet s'ouvre sur un sommaire de questions ; chacune mène à son écran.
 export const QUESTIONS_ANALYSES: [string, string, string | null][] = [
@@ -14,12 +18,16 @@ export const QUESTIONS_ANALYSES: [string, string, string | null][] = [
 ]
 
 export default function Analyses() {
+  const t = bd()
+  const rep = reponsesAnalyses(t)
+  // Le titre du sommaire est une conclusion : celle du flux, la question la plus large.
+  const titre = reponseFlux(t)?.titre ?? 'Neuf questions sur l’argent de la famille'
   return (
     <>
       <div className="topline"><span className="note">Analyses</span></div>
-      <Tete titre="Neuf questions sur l’argent de la famille" contexte="Mesurées sur vos relevés, aux mêmes règles comptables partout." />
+      <Tete titre={titre} contexte="Neuf questions, mesurées sur vos relevés, aux mêmes règles comptables partout." />
       <div className="stack">
-        {QUESTIONS_ANALYSES.map(([ecran, q, href]) => <Ligne key={ecran} sur={ecran} titre={q} href={href ?? undefined} note={href ? undefined : 'À venir'} desactivee={!href} />)}
+        {QUESTIONS_ANALYSES.map(([ecran, q, href]) => <Ligne key={ecran} sur={ecran} titre={q} href={href ?? undefined} reponse={href ? <ReponseDuJour r={rep[href]} /> : undefined} note={href ? undefined : 'À venir'} desactivee={!href} />)}
       </div>
     </>
   )

@@ -4,6 +4,8 @@ import { periodeTexte, Rangees, Section } from '@/components/analyse'
 import { reconciliation } from '@/lib/analyses'
 import { NOM_TYPE } from '@/lib/ensemble'
 import { dateCourte, montant } from '@/lib/format'
+import { reponseReconciliation } from '@/lib/reponses'
+import { bd } from '@/lib/db'
 
 export const dynamic = 'force-dynamic'
 
@@ -27,7 +29,8 @@ export default function Reconciliation() {
     <>
       <Retour href="/analyses" libelle="Analyses" />
       <Tete
-        titre="Les chiffres se tiennent-ils ?"
+        sur="Les chiffres se tiennent-ils ?"
+        titre={reponseReconciliation(bd())?.titre ?? 'Les chiffres se tiennent-ils ?'}
         contexte={`${periodeTexte(r.periode)}. Deux vérifications : le flux doit se retrouver dans les soldes des comptes, et la valeur nette doit bouger du résultat, du rendement des placements et des réévaluations. Ce qui reste est l’écart inexpliqué, toujours montré.`}
       />
       {(termesInconnus.length > 0 || sansSolde.length > 0) && (
