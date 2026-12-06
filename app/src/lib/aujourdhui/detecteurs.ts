@@ -788,7 +788,7 @@ const abonnementRevient: Detecteur = {
 const plan: Detecteur = {
   id: 'plan',
   nom: 'Plan de redressement',
-  seuil: 'mois clos sous la cible, ou plus d’un mois de cible en retard',
+  seuil: 'retard cumulé de plus de 1 000 $ sur deux mois clos de suite',
   impact: 'Écart cumulé',
   detecter: ({ bd, aujourdhui }) => {
     const p = planDeRedressement(bd, aujourdhui)
