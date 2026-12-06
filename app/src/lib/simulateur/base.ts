@@ -68,11 +68,17 @@ const CLE = 'simulateur.hypotheses'
 export function lireHypotheses(t: BD): Hypotheses {
   const r = t.select().from(s.parametre).where(eq(s.parametre.cle, CLE)).get()
   const v = (r?.valeur ?? {}) as Partial<Hypotheses>
+  // Sans prénom enregistré, celui du membre de l'app (Réglages), jamais « Personne 1 ».
+  const nomDe = (id: string, defaut: string) => t.select({ nom: s.membre.nom }).from(s.membre).where(eq(s.membre.id, id)).get()?.nom || defaut
+  const h = { ...HYPOTHESES_VIDES.h, ...v.h }
+  const d = { ...HYPOTHESES_VIDES.d, ...v.d }
+  if (h.nom === HYPOTHESES_VIDES.h.nom) h.nom = nomDe(h.membre, h.nom)
+  if (d.nom === HYPOTHESES_VIDES.d.nom) d.nom = nomDe(d.membre, d.nom)
   return {
     ...HYPOTHESES_VIDES,
     ...v,
-    h: { ...HYPOTHESES_VIDES.h, ...v.h },
-    d: { ...HYPOTHESES_VIDES.d, ...v.d },
+    h,
+    d,
     rentes: { ...HYPOTHESES_VIDES.rentes, ...v.rentes },
   }
 }

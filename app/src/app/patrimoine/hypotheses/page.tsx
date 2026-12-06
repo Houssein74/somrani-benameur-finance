@@ -76,14 +76,18 @@ export default async function Hypotheses({ searchParams }: { searchParams: Promi
         </div>
       )}
       <form action={hypothesesAction} className="form">
-        <Section titre="Vous deux" sous="Les prénoms s’affichent dans le simulateur ; la naissance fixe l’année des 65 ans.">
-          <div className="duo">
-            <Champ nom="hNom" libelle="Personne 1" valeur={H} largeur={220} />
-            <Champ nom="dNom" libelle="Personne 2" valeur={D} largeur={220} />
-          </div>
-          <div className="duo">
-            <Champ nom="hNaissance" libelle={`Naissance de ${H} (mois)`} valeur={h.h.naissance} type="month" placeholder="AAAA-MM" aide="Avec l’icône calendrier." largeur={200} />
-            <Champ nom="serviceA65" libelle={`Années de service de ${H} à 65 ans`} valeur={h.h.serviceA65} />
+        <Section titre="Vous deux" sous="Ce qui fixe vos retraites. Les prénoms s’affichent partout dans le simulateur.">
+          <div className="duo" style={{ alignItems: 'start' }}>
+            <div className="stack">
+              <Champ nom="hNom" libelle="Prénom" valeur={H} largeur={220} />
+              <Champ nom="hNaissance" libelle={`Mois de naissance de ${H}`} valeur={h.h.naissance} type="month" placeholder="AAAA-MM" aide="Fixe l’année de ses 65 ans." largeur={200} />
+              <Champ nom="serviceA65" libelle={`Années cotisées au régime de retraite de ${H}, à 65 ans`} valeur={v(h.h.serviceA65)} aide="Sur son relevé de rente. Sert à réduire sa rente s’il part avant 65 ans : chaque année de moins compte en moins." />
+            </div>
+            <div className="stack">
+              <Champ nom="dNom" libelle="Prénom de votre conjoint ou conjointe" valeur={D} largeur={220} />
+              <Champ nom="dDep" libelle={`Année où ${D} quitte son emploi`} valeur={r.dDep || ''} inputMode="numeric" aide="Ses rentes ci-dessous dépendent de cette année." />
+              <Champ nom="d65" libelle={`Année des 65 ans de ${D}`} valeur={r.d65 || ''} inputMode="numeric" />
+            </div>
           </div>
         </Section>
         <Section titre="À qui va chaque dépôt" sous="Les sources de revenus de vos 12 derniers mois. Un dépôt isolé (boni, unités d’actions) est mis à part ; « Ne pas compter » écarte un dépôt exceptionnel.">
@@ -147,16 +151,12 @@ export default async function Hypotheses({ searchParams }: { searchParams: Promi
         </Section>
         <Section titre="Rentes de retraite" sous="En dollars d’aujourd’hui, par an. Vos relevés de rente, de Retraite Québec et de Service Canada les donnent.">
           <div className="duo">
-            <Champ nom="bn65" libelle={`Rente de ${H} à 65 ans, service complet`} valeur={v(r.bn65)} />
-            <Champ nom="hRed" libelle="Réduction par année avant 65 ans (%)" valeur={v(r.hRed)} />
+            <Champ nom="bn65" libelle={`Rente de ${H} à 65 ans (régime de l’employeur)`} valeur={v(r.bn65)} />
+            <Champ nom="hRed" libelle={`Réduction par année de retraite avant 65 ans (%)`} valeur={v(r.hRed)} />
           </div>
           <div className="duo">
             <Champ nom="rrqH" libelle={`RRQ de ${H} à 65 ans`} valeur={v(r.rrqH)} />
             <Champ nom="psvH" libelle={`PSV de ${H}`} valeur={v(r.psvH)} />
-          </div>
-          <div className="duo">
-            <Champ nom="dDep" libelle={`Année de départ de ${D}`} valeur={r.dDep || ''} inputMode="numeric" />
-            <Champ nom="d65" libelle={`Année des 65 ans de ${D}`} valeur={r.d65 || ''} inputMode="numeric" />
           </div>
           <div className="duo">
             <Champ nom="dRrq" libelle={`RRQ de ${D} à 65 ans`} valeur={v(r.dRrq)} />
