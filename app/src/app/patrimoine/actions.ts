@@ -17,29 +17,35 @@ async function qui(): Promise<string> {
 function retour(chemin: string, o: { ok?: string; erreur?: string }): never {
   const p = new URLSearchParams(Object.entries(o).filter(([, v]) => v) as [string, string][])
   revalidatePath('/', 'layout')
-  redirect(`${chemin}?${p}`)
+  redirect(`${chemin}${chemin.endsWith('?') || chemin.endsWith('&') ? '' : '?'}${p}`)
 }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Échec de l’enregistrement.')
 
+/** Le simulateur, sur la question d'où vient le formulaire. */
+const simulateur = (f: FormData) => {
+  const question = String(f.get('question') ?? '')
+  return /^[a-z]{1,20}$/.test(question) ? `/patrimoine/simulateur?question=${question}&` : '/patrimoine/simulateur?'
+}
+
 export async function scenarioAction(f: FormData) {
   const q = await qui()
   const b = construireBase(bd())
-  if (!b) retour('/patrimoine/simulateur', { erreur: 'Aucun relevé : rien à simuler.' })
+  if (!b) retour(simulateur(f), { erreur: 'Aucun relevé : rien à simuler.' })
   try {
     const leviers = JSON.parse(String(f.get('leviers') ?? '')) as Leviers
     if (!leviers || typeof leviers !== 'object' || !leviers.cibles) throw new Error('Leviers illisibles.')
     enregistrerScenario(bd(), b!.base, String(f.get('nom') ?? ''), leviers, q)
   } catch (e) {
-    retour('/patrimoine/simulateur', { erreur: message(e) })
+    retour(simulateur(f), { erreur: message(e) })
   }
-  retour('/patrimoine/simulateur', { ok: 'Scénario enregistré : il est dans la rangée du haut.' })
+  retour(simulateur(f), { ok: 'Scénario enregistré : il est parmi les scénarios.' })
 }
 
 export async function retirerScenarioAction(f: FormData) {
   const q = await qui()
   retirerScenario(bd(), String(f.get('id') ?? ''), q)
-  retour('/patrimoine/simulateur', { ok: 'Scénario retiré.' })
+  retour(simulateur(f), { ok: 'Scénario retiré.' })
 }
 
 export async function hypothesesAction(f: FormData) {

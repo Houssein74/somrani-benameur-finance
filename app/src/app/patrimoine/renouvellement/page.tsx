@@ -1,16 +1,11 @@
-import { EcranQuestion } from '@/components/question-page'
-import { Renouvellement } from '@/components/questions'
-import { dateCourte } from '@/lib/format'
+import { redirect } from 'next/navigation'
 
 export const dynamic = 'force-dynamic'
 
-export default function PageRenouvellement() {
-  return (
-    <EcranQuestion titre="Quelle offre choisir au renouvellement ?" contexte="Les hypothèques du duplex : paiement, intérêts, solde au bout du terme et effet sur la dette à la retraite, pour chaque offre.">
-      {(b, d) => {
-        const fin = b.dettes.filter((x) => x.role === 'duplex' && x.finTerme).map((x) => x.finTerme!).sort()[0]
-        return <Renouvellement base={b.base} depart={d} terme={fin ? dateCourte(fin) : null} />
-      }}
-    </EcranQuestion>
-  )
+/** Ancienne adresse : la question « renouvellement » s'ouvre maintenant dans le simulateur (une seule porte). */
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const sp = await searchParams
+  const q = new URLSearchParams(Object.entries(sp).flatMap(([k, v]) => (typeof v === 'string' && k !== 'question' ? [[k, v]] : [])))
+  q.set('question', 'renouvellement')
+  redirect(`/patrimoine/simulateur?${q}`)
 }

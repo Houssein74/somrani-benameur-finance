@@ -10,6 +10,8 @@ import { construireBase } from '@/lib/simulateur/base'
 import { lancer } from '@/lib/simulateur/moteur'
 import { preReglages } from '@/lib/simulateur/scenarios'
 import { dateCourte, montant } from '@/lib/format'
+import { conseils } from '@/lib/simulateur/lecture'
+import type { Leviers } from '@/lib/simulateur/scenarios'
 
 export type Reponse = {
   /** Le titre de l'écran : la conclusion, pas la question. */
@@ -182,33 +184,66 @@ export function reponsePlacements(t: BD): Reponse | null {
   })
 }
 
-export function reponseSimulateur(sim: ReturnType<typeof simulation>): Reponse | null {
+/** Le simulateur avec vos mesures et « Rien ne change », pour les réponses du sommaire « Et si… ». */
+type SimPatrimoine = { b: NonNullable<ReturnType<typeof construireBase>>; mesures: Leviers; avec: ReturnType<typeof lancer> }
+
+const anDe = (sim: SimPatrimoine, t: number | null) => (t == null ? null : sim.avec.S.cal.yrOf(t))
+
+export function reponseSimulateur(sim: SimPatrimoine | null): Reponse | null {
   return sur(() => {
     if (!sim) return null
-    const { avec } = sim
-    if (avec.detteRetraite <= 0) return { titre: 'Oui, sans dette à la retraite', courte: `Oui${avec.libre ? ` · sans dette en ${avec.libre}` : ''}`, etiquette: 'estime' }
-    return { titre: `Non : ${k$(avec.detteRetraite * 100)} resteraient à la retraite`, courte: `Non · ${k$(avec.detteRetraite * 100)} à la retraite`, etiquette: 'estime', attention: true }
+    const { k } = sim.avec
+    const libre = anDe(sim, k.libre)
+    if (k.detteRetraite <= 1) return { titre: 'Oui, sans dette à la retraite', courte: `Oui${libre ? ` · sans dette en ${libre}` : ''}`, etiquette: 'estime' }
+    return { titre: `Non : ${k$(k.detteRetraite * 100)} resteraient à la retraite`, courte: `Non · ${k$(k.detteRetraite * 100)} à la retraite`, etiquette: 'estime', attention: true }
   })
 }
 
-export function reponseRetraite(sim: ReturnType<typeof simulation>): Reponse | null {
+export function reponseRetraite(sim: SimPatrimoine | null): Reponse | null {
   return sur(() => {
     if (!sim) return null
-    const { avec } = sim
-    const ecart = Math.round((avec.revRetraite - avec.depRetraite) * 100)
+    const { k } = sim.avec
+    const ecart = Math.round((k.revRetraite - k.depRetraite) * 100)
     return {
       titre: ecart >= 0 ? `Oui : ${montant(ecart)} de marge par mois à la retraite` : `Non : il manquerait ${montant(-ecart)} par mois à la retraite`,
-      courte: `${montant(ecart, { signe: true })} / mois en ${avec.anRetraite}`,
+      courte: `${montant(ecart, { signe: true })} / mois en ${k.anRetraite}`,
       etiquette: 'estime',
       attention: ecart < 0,
     }
   })
 }
 
+/** « Quand commencer nos rentes ? » : les options que le simulateur recommande, quand il en a. */
+export function reponseRentes(sim: SimPatrimoine | null): Reponse | null {
+  return sur(() => {
+    if (!sim) return null
+    const liste = conseils(sim.b.base, sim.mesures).filter((c) => /psv|rrq/i.test(c.cle))
+    const { h, d } = sim.b.base
+    const rec = liste.filter((c) => c.recommandee >= 0).map((c) => `${c.cle.startsWith('psv') ? 'Pension de vieillesse' : 'RRQ'} de ${c.cle.endsWith('-d') ? d.nom : h.nom} ${c.options[c.recommandee].libelle.replace(/^À/, 'à')}`)
+    if (!rec.length) return liste.length ? { titre: 'Peu de différence entre les âges de début de vos rentes', courte: 'Peu de différence entre les âges', etiquette: 'estime' } : null
+    return { titre: `Le simulateur penche pour : ${rec.join(' ; ')}`, courte: rec.join(' ; '), etiquette: 'estime' }
+  })
+}
+
+/** « Garder ou vendre le chalet ? » : l'écart de valeur nette à la retraite entre les deux, avec vos mesures. */
+export function reponseChalet(sim: SimPatrimoine | null): Reponse | null {
+  return sur(() => {
+    if (!sim || (!sim.b.base.dettes.chalet && !sim.mesures.chaletPrix)) return null
+    const garde = lancer(sim.b.base, { ...sim.mesures, chaletVendu: false }).k
+    const vend = lancer(sim.b.base, { ...sim.mesures, chaletVendu: true }).k
+    const d = Math.round((vend.vnRetraite - garde.vnRetraite) * 100)
+    const an = sim.mesures.venteAn
+    if (Math.abs(d) < 100_000) return { titre: `Le vendre en ${an} change peu votre valeur nette à la retraite`, courte: 'Peu de différence', etiquette: 'estime' }
+    return d > 0
+      ? { titre: `Le vendre en ${an} ajouterait ${k$(d)} à votre valeur nette à la retraite`, courte: `Vendu en ${an} : +${k$(d)} à la retraite`, etiquette: 'estime' }
+      : { titre: `Le garder laisse ${k$(-d)} de plus à votre valeur nette à la retraite`, courte: `Gardé : +${k$(-d)} à la retraite`, etiquette: 'estime' }
+  })
+}
+
 export function reponseRenouvellement(t: BD): Reponse | null {
   return sur(() => {
     const p = dettes(t).prochainRenouvellement
-    if (!p?.finTerme) return null
+    if (!p?.finTerme) return { titre: 'Aucun renouvellement à venir', courte: 'Aucun renouvellement à venir' }
     return { titre: `Prochain renouvellement : ${p.nom}, le ${dateCourte(p.finTerme)}`, courte: `${p.nom} · ${dateCourte(p.finTerme)}` }
   })
 }
@@ -235,18 +270,25 @@ export function reponsesAnalyses(t: BD): Record<string, Reponse | null> {
   }
 }
 
+/** Les réponses du sommaire Patrimoine, par adresse (« Et si… » : une seule porte, le simulateur et ses questions). */
 export function reponsesPatrimoine(t: BD): Record<string, Reponse | null> {
-  let sim: ReturnType<typeof simulation> = null
+  let sim: SimPatrimoine | null = null
   try {
-    sim = simulation(t)
+    const b = construireBase(t)
+    if (b) {
+      const mesures = preReglages(b)[0].p
+      sim = { b, mesures, avec: lancer(b.base, mesures) }
+    }
   } catch {
     sim = null
   }
   return {
     '/patrimoine/simulateur': reponseSimulateur(sim),
-    '/patrimoine/retraite': reponseRetraite(sim),
-    '/patrimoine/renouvellement': reponseRenouvellement(t),
-    '/patrimoine/etudes': reponseEtudes(t),
+    '/patrimoine/simulateur?question=retraite': reponseRetraite(sim),
+    '/patrimoine/simulateur?question=rentes': reponseRentes(sim),
+    '/patrimoine/simulateur?question=chalet': reponseChalet(sim),
+    '/patrimoine/simulateur?question=renouvellement': reponseRenouvellement(t),
+    '/patrimoine/simulateur?question=etudes': reponseEtudes(t),
     '/patrimoine/valeur-nette': reponseValeurNette(t),
     '/patrimoine/placements': reponsePlacements(t),
     '/patrimoine/dettes': reponseDettes(t),
