@@ -16,7 +16,7 @@ import { compter, nbAVerifier } from '@/lib/requetes'
 import { montant, nomMoisAnnee } from '@/lib/format'
 
 /** Où finir de renseigner la projection. La mise en route guidée (C7 de la revue) prendra cette place. */
-const LIEN_MISE_EN_ROUTE = '/patrimoine/hypotheses'
+const LIEN_MISE_EN_ROUTE = '/reglages/mise-en-route'
 
 /** Un montant de projection (en dollars) arrondi au millier : la projection n'est pas plus précise. */
 const auMillier = (dollars: number) => montant(Math.round(dollars / 1000) * 100_000)
