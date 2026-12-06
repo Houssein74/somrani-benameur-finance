@@ -1,8 +1,8 @@
 import Link from 'next/link'
-import { Etiquette, Retour, Tete, Vide } from '@/components/ui'
-import { RevenusDepensesParMois } from '@/components/graphes'
-import { ensemble, NOM_TYPE, type Poste, type Solde, type Variation } from '@/lib/ensemble'
-import { LIGNES_DU_PONT } from '@/lib/ledger/definitions'
+import { DouVient, Etiquette, Retour, Tete, Vide } from '@/components/ui'
+import { PlusMoinsParMois } from '@/components/graphes'
+import { FiabiliteMesure, MoisEnChiffres, parMoisMesure, PontFlux } from '@/components/analyse'
+import { ensemble, lienOperations, NOM_TYPE, phraseFlux, type Mesure, type Poste, type Solde, type Variation } from '@/lib/ensemble'
 import { dateCourte, montant } from '@/lib/format'
 import { Tuiles } from '@/components/tuiles'
 
@@ -12,22 +12,25 @@ const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 
 const moisLong = (m: string) => `${MOIS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`
 const nomCompte = (x: Solde | Variation) => `${x.nom}${x.derniers4 ? ` ··${x.derniers4}` : ''}`
 
-function Postes({ postes, total }: { postes: Poste[]; total: number }) {
+function Postes({ postes, total, m, lien }: { postes: Poste[]; total: number; m: Mesure; lien: (p: Poste) => string | null }) {
   const max = Math.max(1, ...postes.map((p) => p.cents))
   return (
     <div className="g-rows">
-      {postes.map((p) => (
-        <div className="g-row" key={p.id}>
-          <span className="g-lab">{p.id === 'sans-categorie' ? <Link href="/classer">{p.nom}</Link> : p.nom}</span>
-          <span className="g-val">
-            {montant(p.cents)} <span className="note b-muted">· {montant(Math.round(p.cents / 12))}/mois</span>
-          </span>
-          <span className="g-track" aria-hidden>
-            <span className="g-bar" style={{ width: `${(p.cents / max) * 100}%`, background: 'var(--data)' }} />
-          </span>
-        </div>
-      ))}
-      <p className="note b-muted" style={{ margin: 0 }}>Total {montant(total)}, soit {montant(Math.round(total / 12))} par mois en moyenne.</p>
+      {postes.map((p) => {
+        const href = p.id === 'sans-categorie' ? '/classer' : lien(p)
+        return (
+          <div className="g-row" key={p.id}>
+            <span className="g-lab">{href ? <Link href={href}>{p.nom}</Link> : p.nom}</span>
+            <span className="g-val">
+              {montant(p.cents)} <span className="note b-muted">· {montant(parMoisMesure(p.cents, m))}/mois</span>
+            </span>
+            <span className="g-track" aria-hidden>
+              <span className="g-bar" style={{ width: `${(p.cents / max) * 100}%`, background: 'var(--data)' }} />
+            </span>
+          </div>
+        )
+      })}
+      <p className="note b-muted" style={{ margin: 0 }}>Total {montant(total)}, soit {montant(parMoisMesure(total, m))} par mois en moyenne sur {m.duree}.</p>
     </div>
   )
 }
@@ -61,41 +64,30 @@ export default function VueDensemble() {
       </>
     )
   const { total, periode } = e
-  const sortie = total.flux < 0
-  const parMoisMoyen = Math.round(Math.abs(total.flux) / 12)
-  const sousDeZero = e.parMois.filter((m) => m.resultat < 0).length
+  const m = e.mesure
   const connues = e.variations.filter((v) => v.avant != null && v.apres != null)
   const totalVariations = connues.reduce((x, v) => x + v.apres! - v.avant!, 0)
   const ecart = total.flux - totalVariations
   // Le compte où se retrouve l'essentiel du flux (chez vous, la marge où arrivent les paies et d'où partent les paiements de carte).
   const reservoir = connues.length > 1 && totalVariations ? connues.find((v) => v.type === 'marge' && (v.apres! - v.avant!) / totalVariations >= 0.75) : undefined
+  const lien = (f: Parameters<typeof lienOperations>[0]) => lienOperations({ du: periode.debut, au: periode.fin, ...f })
   return (
     <>
       <Retour href="/" libelle="Aujourd’hui" />
       <Tete
-        titre={sortie ? `Sur 12 mois, il est sorti de vos comptes ${montant(parMoisMoyen)} de plus qu’il n’est entré, chaque mois` : `Sur 12 mois, il est entré dans vos comptes ${montant(parMoisMoyen)} de plus qu’il n’est sorti, chaque mois`}
+        titre={phraseFlux(total.flux, m, montant)}
         chiffre={<span className="chiffre b-num">{montant(total.flux, { signe: true })}</span>}
-        contexte={`Comptes chèques, cartes et marge, de ${moisLong(periode.debut)} à ${moisLong(periode.fin)}. Le résultat, revenus ${montant(total.revenus)} moins dépenses ${montant(total.depenses)}, est de ${montant(total.resultat, { signe: true })} (${sousDeZero} mois sur 12 sous zéro). L’écart entre les deux est expliqué juste en dessous.`}
+        contexte={`Ce qui est entré dans vos comptes chèques, cartes et marge, moins ce qui en est sorti, de ${moisLong(periode.debut)} à ${moisLong(periode.fin)}. Tout ce qui sort compte : achats, intérêts, capital remboursé et épargne.`}
       />
+      <FiabiliteMesure m={m} />
 
-      <Tuiles e={e} />
-      <section className="b-card" style={{ marginBottom: 16 }}>
-        <h2 className="titre-section">Du résultat au flux</h2>
-        <p className="b-sub note">Le capital remboursé et l’épargne ne sont pas des dépenses : ils enrichissent la famille. Mais cet argent sort quand même de vos comptes.</p>
-        <Rangees
-          lignes={[
-            { cle: 'resultat', gauche: 'Résultat : revenus moins dépenses', droite: montant(total.resultat, { signe: true }) },
-            ...e.pont.map((l) => ({ cle: l.cle, gauche: LIGNES_DU_PONT[l.cle], droite: montant(l.cents, { signe: true }) })),
-          ]}
-          total={total.flux}
-          signe
-          libelleTotal="Flux des comptes chèques, cartes et marge"
-        />
-        <h3 className="titre-carte" style={{ margin: '16px 0 4px' }}>Où le flux a laissé sa trace</h3>
+      <DouVient titre="Comprendre l’écart">
+        <PontFlux e={e} />
+        <h3 className="titre-carte" style={{ margin: '16px 0 4px' }}>Où cet argent a laissé sa trace</h3>
         <p className="b-sub note">Solde de chaque compte la veille de {moisLong(periode.debut)} et le dernier jour de {moisLong(periode.fin)}, mesuré à ces dates : le relevé le plus proche, ajusté des opérations entre les deux. Pour une marge ou une carte, un solde qui baisse est une dette qui monte.</p>
         {reservoir && (
           <p className="corps" style={{ margin: '0 0 8px' }}>
-            {Math.round(((reservoir.apres! - reservoir.avant!) / totalVariations) * 100)} % de la variation se retrouve dans {nomCompte(reservoir)} : c’est là que l’argent finit par se compenser, et sa hausse, c’est le déficit des 12 mois.
+            {Math.round(((reservoir.apres! - reservoir.avant!) / totalVariations) * 100)} % de la variation se retrouve dans {nomCompte(reservoir)} : c’est là que l’argent finit par se compenser, et sa hausse, c’est le déficit de la période.
           </p>
         )}
         <Rangees
@@ -103,7 +95,7 @@ export default function VueDensemble() {
             cle: v.compteId,
             gauche: (
               <>
-                {nomCompte(v)}
+                <Link href={lien({ compte: v.compteId })}>{nomCompte(v)}</Link>
                 <span className="note b-muted" style={{ display: 'block' }}>
                   {NOM_TYPE[v.type]} · {v.avant != null ? montant(v.avant) : 'solde de départ inconnu'} → {v.apres != null ? montant(v.apres) : 'solde de fin inconnu'}
                   {v.avant != null && v.apres != null && v.type === 'marge' && v.apres !== v.avant ? ` · dette ${v.apres < v.avant ? 'en hausse' : 'en baisse'} de ${montant(Math.abs(v.apres - v.avant))}` : ''}
@@ -138,63 +130,51 @@ export default function VueDensemble() {
         )}
         {connues.length === e.variations.length && Math.abs(ecart) >= 10_000 && (
           <p className="note b-muted" style={{ marginBottom: 0 }}>
-            Écart de {montant(ecart, { signe: true })} avec le flux : un relevé manque, ou une opération est inscrite un autre jour que celui de l’achat.
+            Écart de {montant(ecart, { signe: true })} avec les soldes : un relevé manque, ou une opération est inscrite un autre jour que celui de l’achat. <Link href="/analyses/reconciliation">Voir la vérification des chiffres</Link>
           </p>
         )}
-      </section>
+      </DouVient>
 
       <section className="b-card" style={{ marginBottom: 16 }}>
         <h2 className="titre-section">Chaque mois</h2>
-        <p className="b-sub note">Survolez ou touchez un mois pour voir ses montants.</p>
-        <RevenusDepensesParMois donnees={e.parMois} />
+        <p className="b-sub note">Ce qui est entré moins ce qui est sorti, mois par mois. Survolez ou touchez un mois pour voir son montant.</p>
+        <PlusMoinsParMois donnees={e.parMois.map((x) => ({ mois: x.mois, cents: x.flux }))} libelle="Entré moins sorti, chaque mois" positif="plus d’entrées que de sorties" negatif="plus de sorties que d’entrées" incomplets={m.incomplets} vides={m.vides} />
         <details style={{ marginTop: 12 }}>
           <summary className="note">Voir les chiffres</summary>
-          <div className="tw">
-            <table className="note" style={{ width: '100%', borderCollapse: 'collapse', marginTop: 8 }}>
-              <thead>
-                <tr><th style={{ textAlign: 'left' }}>Mois</th><th style={{ textAlign: 'right' }}>Revenus</th><th style={{ textAlign: 'right' }}>Dépenses</th><th style={{ textAlign: 'right' }}>Résultat</th><th style={{ textAlign: 'right' }}>Flux</th></tr>
-              </thead>
-              <tbody>
-                {e.parMois.map((m) => (
-                  <tr key={m.mois}>
-                    <td>{moisLong(m.mois)}</td>
-                    <td className="b-num" style={{ textAlign: 'right' }}>{montant(m.revenus)}</td>
-                    <td className="b-num" style={{ textAlign: 'right' }}>{montant(m.depenses)}</td>
-                    <td className="b-num" style={{ textAlign: 'right' }}>{montant(m.resultat, { signe: true })}</td>
-                    <td className="b-num" style={{ textAlign: 'right' }}>{montant(m.flux, { signe: true })}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <MoisEnChiffres e={e} />
         </details>
       </section>
 
       <div className="cote" style={{ marginBottom: 16 }}>
         <section className="b-card">
           <h2 className="titre-section">Où va l’argent</h2>
-          <p className="b-sub note">Dépenses des 12 mois, par catégorie. Les intérêts y sont ; le capital remboursé et l’épargne n’y sont pas.</p>
-          <Postes postes={e.depenses} total={total.depenses} />
+          <p className="b-sub note">Dépenses {m.moisMesures < 12 ? `des ${m.duree} mesurés` : 'des 12 mois'}, par catégorie, remboursements déduits. Les intérêts y sont ; le capital remboursé et l’épargne n’y sont pas.</p>
+          <Postes postes={e.depenses} total={total.depenses} m={m} lien={(p) => (p.id === 'autres' ? lien({ nature: 'depenses' }) : lien({ categorie: p.id }))} />
         </section>
         <section className="b-card">
           <h2 className="titre-section">D’où il vient</h2>
-          <p className="b-sub note">Revenus des 12 mois, par catégorie.</p>
-          <Postes postes={e.revenus} total={total.revenus} />
+          <p className="b-sub note">Revenus {m.moisMesures < 12 ? `des ${m.duree} mesurés` : 'des 12 mois'}, par catégorie.</p>
+          <Postes postes={e.revenus} total={total.revenus} m={m} lien={(p) => (p.id === 'autres' ? lien({ nature: 'revenu' }) : lien({ categorie: p.id, nature: 'revenu' }))} />
         </section>
       </div>
+
+      <section style={{ marginBottom: 16 }}>
+        <h2 className="titre-section">Chaque écran en bref</h2>
+        <Tuiles e={e} />
+      </section>
 
       <section className="b-card" style={{ marginBottom: 16 }}>
         <h2 className="titre-section">Ce que vous devez</h2>
         <p className="b-sub note">
-          Dernier solde connu de chaque dette. Intérêts payés sur 12 mois : {montant(total.interets)}
-          {e.interetsEstimes && <> <Etiquette type="estime" /></>}, soit {montant(Math.round(total.interets / 12))} par mois.
+          Dernier solde connu de chaque dette. Intérêts payés {m.moisMesures < 12 ? `sur ${m.duree}` : 'sur 12 mois'} : <Link href={lien({ nature: 'interets' })}>{montant(total.interets)}</Link>
+          {e.interetsEstimes && <> <Etiquette type="estime" /></>}, soit {montant(parMoisMesure(total.interets, m))} par mois.
         </p>
         <Rangees
           lignes={e.dettes.map((x) => ({
             cle: x.compteId,
             gauche: (
               <>
-                {nomCompte(x)}
+                <Link href={lienOperations({ compte: x.compteId })}>{nomCompte(x)}</Link>
                 <span className="note b-muted" style={{ display: 'block' }}>
                   {NOM_TYPE[x.type]}{x.taux != null ? ` · ${String(x.taux).replace('.', ',')} %` : ''} · au {dateCourte(x.date)}
                 </span>

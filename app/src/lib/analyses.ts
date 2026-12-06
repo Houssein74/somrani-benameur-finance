@@ -889,6 +889,8 @@ export type Dettes = {
   prochainRenouvellement: Dette | null
   marges: { compteId: string; nom: string; points: { date: string; cents: number | null }[]; parMois: number | null }[]
   recommandations: Reco[]
+  /** Les 12 mois des intérêts payés. */
+  periode: { debut: string; fin: string } | null
 }
 
 export function dettes(t: BD = base(), aujourdhui = aujourdhuiIso()): Dettes {
@@ -971,6 +973,7 @@ export function dettes(t: BD = base(), aujourdhui = aujourdhuiIso()): Dettes {
     prochainRenouvellement: prochain,
     marges,
     recommandations,
+    periode: p ? { debut: p.debut, fin: p.fin } : null,
   }
 }
 

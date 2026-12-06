@@ -89,7 +89,7 @@ export default async function Placements({ searchParams }: { searchParams: Promi
           <tbody>
             {e.comptes.map((c) => (
               <tr key={c.compteId}>
-                <td>{c.nom}{c.derniers4 ? ` ··${c.derniers4}` : ''}<span className="note b-muted">{c.institution} · au {dateCourte(c.date)}</span></td>
+                <td><Link href={`/transactions?compte=${c.compteId}`}>{c.nom}{c.derniers4 ? ` ··${c.derniers4}` : ''}</Link><span className="note b-muted">{c.institution} · au {dateCourte(c.date)}</span></td>
                 <td className="n">{montant(c.cents)}</td>
               </tr>
             ))}
@@ -101,7 +101,7 @@ export default async function Placements({ searchParams }: { searchParams: Promi
         <div className="b-card doc-alerte">
           <b>Rendement de 12 mois</b>{' '}
           <span className="corps">
-            {montant(e.rendement.cents, { signe: true })} : la variation de valeur des placements moins l’épargne versée ({montant(e.rendement.apports)}). Il entre dans la <Link href="/analyses/reconciliation">réconciliation de la valeur nette</Link>.
+            {montant(e.rendement.cents, { signe: true })} : la variation de valeur des placements moins l’épargne versée ({montant(e.rendement.apports)}). Il entre dans la <Link href="/analyses/reconciliation">vérification de la valeur nette</Link>.
           </span>
         </div>
       )}

@@ -14,7 +14,7 @@ import { PiecesOperation } from '@/components/pieces-operation'
 export const dynamic = 'force-dynamic'
 
 type Params = Filtres & { op?: string; ok?: string; erreur?: string }
-const CLES = ['q', 'mois', 'compte', 'nature', 'categorie', 'bien', 'marchand'] as const
+const CLES = ['q', 'mois', 'du', 'au', 'compte', 'nature', 'categorie', 'bien', 'marchand'] as const
 const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre']
 const moisLong = (m: string) => `${MOIS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`
 const PAR: Record<string, string> = { vous: 'votre correction', marchand: 'règle du marchand', classeur: 'le classeur', estimation: 'estimé par l’échéancier', ventilation: 'lu sur le relevé du prêt', separe: 'part d’un achat séparé' }
@@ -35,7 +35,7 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
   const f: Filtres = Object.fromEntries(CLES.map((k) => [k, typeof sp[k] === 'string' && sp[k] ? sp[k] : undefined]))
   const b = bd()
   const tous = Object.values(f).every((v) => !v)
-  const { rows, n, entrees, sorties } = chercher(b, f)
+  const { rows, n, totaux } = chercher(b, f)
   const mois = moisConnus(b)
   if (!mois.length)
     return (
@@ -71,7 +71,14 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
       </nav>
       <Tete
         titre={tous ? `${n} opérations, les plus récentes d’abord` : `${n} opération${n > 1 ? 's' : ''} trouvée${n > 1 ? 's' : ''}`}
-        contexte={`Entrées ${montant(entrees)}, sorties ${montant(-sorties)}. Touchez une ligne pour la corriger ; chaque correction est inscrite au journal et s’annule dans Réglages › Système.`}
+        contexte={
+          <>
+            {f.du || f.au ? <>{f.du ? `De ${moisLong(f.du)}` : 'Jusqu’'}{f.au ? `${f.du ? ' à' : 'à'} ${moisLong(f.au)}` : ''} · <Link href={lien(f, { du: undefined, au: undefined, op: undefined })}>toutes les dates</Link>. </> : null}
+            Revenus {montant(totaux.revenus)}, dépenses {montant(totaux.depenses)} (intérêts compris, remboursements déduits).
+            {totaux.autres.n > 0 && <> À part, ni revenus ni dépenses (virements entre vos comptes, paiements de carte, capital, épargne, à classer) : {montant(totaux.autres.entrees)} entrés, {montant(totaux.autres.sorties)} sortis.</>}
+            {' '}Touchez une ligne pour la corriger ; chaque correction est inscrite au journal et s’annule dans Réglages › Système.
+          </>
+        }
       />
       <Message ok={sp.ok} erreur={sp.erreur} />
 
@@ -88,6 +95,7 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
         </select>
         <select className="inp" name="nature" defaultValue={f.nature ?? ''} aria-label="Nature">
           <option value="">Toutes natures</option>
+          <option value="depenses">Dépenses, intérêts et remboursements</option>
           {Object.entries(NATURES_LIBELLE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           <option value="aucune">Nature inconnue</option>
         </select>
@@ -101,6 +109,8 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
           {biens.map((x) => <option key={x.id} value={x.id}>{x.nom}</option>)}
         </select>
         {f.marchand && <input type="hidden" name="marchand" value={f.marchand} />}
+        {f.du && <input type="hidden" name="du" value={f.du} />}
+        {f.au && <input type="hidden" name="au" value={f.au} />}
         <div className="tx-boutons">
           <button className="b-btn b-btn--pri" type="submit">Filtrer</button>
           {!tous && <Link className="b-btn b-btn--quiet" href="/transactions">Tout effacer</Link>}
