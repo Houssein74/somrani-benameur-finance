@@ -30,6 +30,7 @@ export default async function Rentes({ searchParams }: { searchParams: Promise<{
                 <Champ nom="bn65" libelle="Rente estimée à 65 ans" valeur={v(r.bn65)} unite="$ par an" aide="Relevé annuel : « rente estimée à 65 ans », en dollars d’aujourd’hui." />
                 <Champ nom="serviceA65" libelle="Années de participation créditées, à 65 ans" valeur={v(h.h.serviceA65)} unite="ans" largeur={160} aide="Relevé annuel : années de service créditées, comptées jusqu’à 65 ans." />
               </div>
+              <Champ nom="autreH" libelle={`Autre rente de ${H} dès 65 ans (ancien employeur, par exemple le RRUM)`} valeur={v(r.autreH ?? 0)} unite="$ par an" aide="Le relevé de cet autre régime : la rente payable à 65 ans. Vide ou 0 : aucune. Indexée ensuite comme le RRUM." />
               <details className="mer-regles">
                 <summary>Les règles du régime, déjà remplies</summary>
                 <p className="note b-muted">D’après la brochure du régime. Changez-les seulement si votre relevé dit autre chose.</p>

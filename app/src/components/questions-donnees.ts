@@ -7,7 +7,7 @@ export type CleQuestion = 'retraite' | 'rentes' | 'chalet' | 'renouvellement' | 
 
 /** Les questions, dans l'ordre du sommaire « Et si… ». `leviers` : ceux qui montent en haut, cinq au plus. */
 export const QUESTIONS: Record<CleQuestion, { titre: string; sur: string; leviers: string[] }> = {
-  retraite: { titre: 'Aurons-nous assez chaque mois à la retraite ?', sur: 'Retraite', leviers: ['hAge', 'dDep', 'retDep', 'depVie', 'chalet'] },
+  retraite: { titre: 'Aurons-nous assez chaque mois à la retraite ?', sur: 'Retraite', leviers: ['hAge', 'dDep', 'retDepActif', 'pont', 'depVie'] },
   rentes: { titre: 'Quand commencer nos rentes ?', sur: 'Rentes', leviers: ['hPsvAge', 'dPsvAge', 'hRrqAge', 'dRrqAge', 'hAge'] },
   chalet: { titre: 'Garder ou vendre le chalet ?', sur: 'Chalet', leviers: ['chalet', 'chaletPrix', 'venteDest', 'tauxChalet', 'depVie'] },
   renouvellement: { titre: 'Quelle offre choisir au renouvellement ?', sur: 'Renouvellement', leviers: ['tauxApres', 'depVie', 'hAge', 'chalet', 'sansBoni'] },

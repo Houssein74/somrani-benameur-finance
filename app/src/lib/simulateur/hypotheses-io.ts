@@ -236,6 +236,11 @@ export function hypothesesDuFormulaire(f: FormData, avant: Hypotheses): Hypothes
     rentes: {
       ...avant.rentes,
       bn65: n('bn65', avant.rentes.bn65, 0, 10_000_000, `rente de ${avant.h.nom} à 65 ans`, 0),
+      ...(() => {
+        // Absente tant que personne ne l'entre : enregistrer sans rien changer ne la crée pas.
+        const v = n('autreH', avant.rentes.autreH ?? 0, 0, 10_000_000, `autre rente de ${avant.h.nom} dès 65 ans`, 0)
+        return v || avant.rentes.autreH != null ? { autreH: v } : {}
+      })(),
       hRed: n('hRed', avant.rentes.hRed, 0, 20, 'réduction par année avant 65 ans'),
       rrqH: n('rrqH', avant.rentes.rrqH, 0, 10_000_000, `RRQ de ${avant.h.nom}`, 0),
       psvH: n('psvH', avant.rentes.psvH, 0, 10_000_000, `PSV de ${avant.h.nom}`, 0),

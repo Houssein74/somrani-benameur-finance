@@ -11,6 +11,8 @@ import { construireBase } from './base'
 import { lancer } from './moteur'
 import { fluxMesure, pontBudget, prochainTerme } from './lecture'
 import { preReglages } from './scenarios'
+import { calendrier } from './moteur'
+import { anneesDuPont, comparerRetraits, pontSansCreux } from './strategie'
 
 // La base du simulateur construite sur la démo (famille fictive, 14 mois) : les constats de la revue, de bout en bout.
 const ouvrir = () => {
@@ -59,7 +61,9 @@ describe('base du simulateur sur la démo (revue, chantier C1)', () => {
   it('le pont de la démo tombe juste, avec ses lignes d’études et de paies', () => {
     const lignes = pontBudget(b, mesures.p)
     expect(lignes.reduce((a, l) => a + l.montant, 0)).toBeCloseTo(lancer(b.base, mesures.p).k.budgetAn1 * 12 - fluxMesure(b), 6)
-    expect(lignes.find((l) => l.cle === 'etudes')!.montant).toBeGreaterThan(0)
+    // La famille paie les études de sa poche (6 déc. 2026) : la ligne d'études coûte ; le REEE la paierait.
+    expect(lignes.find((l) => l.cle === 'etudes')!.montant).toBeLessThan(0)
+    expect(pontBudget(b, { ...mesures.p, reeeEtudes: true }).find((l) => l.cle === 'etudes')!.montant).toBeGreaterThan(0)
     expect(lignes.find((l) => l.cle === 'exceptionnels')!.montant).toBe(-4000)
   })
 
@@ -73,5 +77,26 @@ describe('base du simulateur sur la démo (revue, chantier C1)', () => {
     const r = lancer(sans.base, { ...preReglages(sans)[0].p, chaletVendu: true, venteAn: 2028 })
     expect(r.S.vente!.net).toBeCloseTo(avec.S.vente!.net, 6)
     expect(r.k.detteRetraite).toBeCloseTo(avec.k.detteRetraite, 6)
+  })
+
+  it('retraite à 59 ans : le pont « sans creux » relève les années avant la RRQ au niveau d’après', () => {
+    const cal = calendrier(b.base)
+    const q = { ...mesures.p, hAge: 59, hRrqAge: 65, dDep: cal.anNaissanceH + 59 }
+    const { ponts, apres } = anneesDuPont(b.base, q)
+    const surplus = (pont: number) => {
+      const S = lancer(b.base, { ...q, pont }).S
+      return (an: number) => S.years.find((y) => y.an === an)!.ecart / Math.pow(1 + q.infl / 100, cal.tOf(an, 7) / 12)
+    }
+    const l = pontSansCreux(b.base, q)!
+    expect(l).not.toBeNull()
+    const sans = surplus(0)
+    expect(Math.min(...ponts.map(sans))).toBeLessThan(sans(apres))
+    const avec = surplus(l.montant)
+    if (l.atteint) for (const an of ponts) expect(avec(an)).toBeGreaterThanOrEqual(avec(apres) - 1)
+    // Avec le pont, les années avant la RRQ restent proches l'une de l'autre : pas de chute dans le pont.
+    const v = ponts.map(avec)
+    expect(Math.max(...v) - Math.min(...v)).toBeLessThan(0.15 * Math.max(...v))
+    const c = comparerRetraits(b.base, q, l.montant)
+    expect(c.options[1].netDebut).toBeGreaterThan(c.options[0].netDebut)
   })
 })

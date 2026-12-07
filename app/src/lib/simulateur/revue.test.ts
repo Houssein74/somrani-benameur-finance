@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { chiffresCles, lancer, REGLES_ORIGINE, REGLES_REVUE, simuler, type Base, type Params } from './moteur'
 import { conseils, prochainTerme, variantesTaux } from './lecture'
 import { analyserDepots } from './base'
+import { minimumFerr, tauxFrv, tauxReer } from './frv'
+import { impotAnnuel, tauxMarginal } from './impot'
 import type { Leviers } from './scenarios'
 
 // Revue du 6 déc. 2026 (chantier C1) : les règles revues, chacune contre l'ancien comportement. Famille fictive.
@@ -88,9 +90,18 @@ describe('règles revues du moteur', () => {
     expect(an(simuler({ ...base, regles: REGLES_ORIGINE }, p), 2027).vie).toBeCloseTo(sansBudget + budgets, 6)
   })
 
-  it('les études entrent et sortent du budget, le REEE les paie puis s’épuise', () => {
+  it('par défaut, la famille paie les études de sa poche : aucun retrait du REEE, qui reste de côté', () => {
     const b = { ...base, etudes: [{ nom: 'Aînée', debut: 2025, annees: 4, coutAn: 8000, mesureAn: 8000 }, { nom: 'Cadette', debut: 2027, annees: 4, coutAn: 8000, mesureAn: 0 }] }
-    const S = simuler(b, p)
+    const S = simuler(b, { ...p, reeeEtudes: false })
+    const avec = simuler(b, { ...p, reeeEtudes: true })
+    expect(S.years.every((y) => y.reeeRetraits === 0)).toBe(true)
+    expect(an(S, 2032).reeeV).toBeGreaterThan(an(avec, 2032).reeeV)
+    expect(an(S, 2028).etudes).toBeCloseTo(an(avec, 2028).etudes, 6) // le coût est le même ; seul le payeur change
+  })
+
+  it('les études entrent et sortent du budget, le REEE les paie puis s’épuise (si on le choisit)', () => {
+    const b = { ...base, etudes: [{ nom: 'Aînée', debut: 2025, annees: 4, coutAn: 8000, mesureAn: 8000 }, { nom: 'Cadette', debut: 2027, annees: 4, coutAn: 8000, mesureAn: 0 }] }
+    const S = simuler(b, { ...p, reeeEtudes: true })
     const sans = simuler({ ...base, etudes: [] }, p)
     expect(an(S, 2026).etudes).toBeCloseTo(0, 6) // l'aînée est déjà dans les dépenses mesurées
     expect(an(S, 2027).etudes).toBeGreaterThan(4 * (8000 / 12)) // la cadette entre en septembre : 4 mois
@@ -223,5 +234,85 @@ describe('conseils (aide à la décision)', () => {
     expect((Math.max(...vn) - Math.min(...vn)) / Math.max(...vn)).toBeLessThan(0.01)
     expect(c.recommandee).toBe(-1)
     expect(c.ageCharniere).toBeUndefined()
+  })
+})
+
+describe('retraits des REER et CRI selon les règles du FRV (Québec, 6 déc. 2026)', () => {
+  it('le minimum du FERR : 1 ÷ (90 − âge) avant 71 ans, puis le tableau', () => {
+    expect(minimumFerr(59)).toBeCloseTo(100 / 31, 6)
+    expect(minimumFerr(65)).toBeCloseTo(4, 6)
+    expect(minimumFerr(71)).toBe(5.28)
+    expect(minimumFerr(80)).toBe(6.82)
+    expect(minimumFerr(97)).toBe(20)
+  })
+  it('un CRI : aucun maximum dès 55 ans, le plafond avant, jamais sous le minimum', () => {
+    expect(tauxFrv(10, 59.5, 59, 6.25)).toBe(10)
+    expect(tauxFrv(15, 55, 54, 6.25)).toBe(15)
+    expect(tauxFrv(10, 54.9, 54, 6.25)).toBe(6.25)
+    expect(tauxFrv(2, 65, 65, 6.25)).toBeCloseTo(4, 6)
+  })
+  it('un REER : aucun maximum, le minimum du FERR dès 72 ans', () => {
+    expect(tauxReer(12, 60)).toBe(12)
+    expect(tauxReer(2, 71)).toBe(2)
+    expect(tauxReer(2, 72)).toBe(5.4)
+  })
+  it('retraite à 59 ans : 10 % des REER et CRI sont retirés, sans plafond', () => {
+    const b: Base = { ...base, avoirs: { ...base.avoirs, regD: 0, criH: 200000 } }
+    const q = { ...p, hAge: 59, frv: 10 }
+    const S = simuler(b, q)
+    const origine = simuler({ ...b, regles: { ...REGLES_REVUE, frvQuebec: false } }, q)
+    // 59 ans dès mars 2035 : en 2036, une année pleine de retraits au même taux qu'avant la règle.
+    expect(an(S, 2036).src.frv).toBeCloseTo(an(origine, 2036).src.frv, 0)
+    expect(an(S, 2036).src.frv).toBeGreaterThan(0.09 * an(S, 2035).enreg)
+  })
+  it('un départ avant 55 ans : le CRI verse au plus 6,25 % jusqu’à 55 ans, puis le taux choisi', () => {
+    // Personne 2, née en mai 1978, part en juillet 2031 (53 ans) ; tout son régime est un CRI.
+    const b: Base = { ...base, avoirs: { ...base.avoirs, regH: 0, criD: 60000 } }
+    const q = { ...p, dDep: 2031, frv: 10 }
+    const S = simuler(b, q)
+    const sansRegle = simuler({ ...b, regles: { ...REGLES_REVUE, frvQuebec: false } }, q)
+    expect(an(S, 2032).src.frv).toBeLessThan(0.07 * an(S, 2031).enreg)
+    expect(an(sansRegle, 2032).src.frv).toBeGreaterThan(0.09 * an(sansRegle, 2031).enreg)
+    expect(an(S, 2034).src.frv).toBeGreaterThan(0.09 * an(S, 2033).enreg)
+  })
+})
+
+describe('retraite active : retraits plus forts au début, dépenses qui baissent, impôt par tranches (6 déc. 2026)', () => {
+  it('l’impôt par tranches : nul sous les montants de base, progressif ensuite', () => {
+    expect(impotAnnuel(15000)).toBe(0)
+    expect(impotAnnuel(50000)).toBeCloseTo((50000 - 16452) * 0.14 * 0.835 + (50000 - 18952) * 0.14, 6)
+    expect(impotAnnuel(120000) / 120000).toBeGreaterThan(impotAnnuel(60000) / 60000)
+    expect(tauxMarginal(100000)).toBeGreaterThan(tauxMarginal(40000))
+  })
+  it('le pont : au moins ce montant jusqu’à la RRQ, puis le taux ordinaire', () => {
+    const q = { ...p, hAge: 59, hRrqAge: 65, dDep: 2037, frv: 4, pont: 30000 }
+    const S = simuler(base, q)
+    const sans = simuler(base, { ...q, pont: 0 })
+    const infl = (y: number) => Math.pow(1.021, (y - 2026) + 0.5)
+    expect(an(S, 2036).src.frv).toBeGreaterThan(30000 * infl(2036) * 0.97) // 60 ans : le pont, indexé
+    expect(an(sans, 2036).src.frv).toBeLessThan(0.6 * an(S, 2036).src.frv)
+    expect(an(S, 2043).src.frv).toBeLessThan(an(sans, 2043).src.frv) // 67 ans : moins de capital, même taux
+  })
+  it('les dépenses des années actives, puis une baisse graduelle sur 10 ans', () => {
+    const q = { ...p, hAge: 59, dDep: 2035, retDep: 70, retDepActif: 100, ageActifFin: 65 }
+    const S = simuler(base, q)
+    const plat = simuler(base, { ...q, retDepActif: 70 })
+    expect(an(S, 2040).vie).toBeGreaterThan(1.3 * an(plat, 2040).vie) // 64 ans : 100 % contre 70 %
+    expect(an(S, 2046).vie).toBeGreaterThan(an(plat, 2046).vie) // 70 ans : à mi-chemin
+    expect(an(S, 2046).vie).toBeLessThan(1.3 * an(plat, 2046).vie)
+    expect(an(S, 2053).vie).toBeCloseTo(an(plat, 2053).vie, 0) // 77 ans : même niveau
+  })
+  it('l’impôt par tranches pèse plus sur un gros retrait que sur un petit', () => {
+    const q = { ...p, hAge: 59, dDep: 2035, impotMode: 'tranches' as const }
+    const petit = an(simuler(base, { ...q, frv: 3 }), 2037)
+    const gros = an(simuler(base, { ...q, frv: 12 }), 2037)
+    expect(gros.impot / (gros.src.frv + gros.src.bn + gros.src.hec)).toBeGreaterThan(petit.impot / (petit.src.frv + petit.src.bn + petit.src.hec))
+    expect(an(simuler(base, { ...q, impotMode: 'fixe' }), 2037).impot).toBeGreaterThan(0)
+  })
+  it('une autre rente de la personne 1 dès ses 65 ans', () => {
+    const S = simuler(base, { ...p, autreH: 1920 })
+    expect(an(S, 2040).src.autreH).toBe(0)
+    expect(an(S, 2042).src.autreH).toBeGreaterThan(1920) // indexée une fois versée
+    expect(an(S, 2042).src.autreH).toBeLessThan(2000)
   })
 })

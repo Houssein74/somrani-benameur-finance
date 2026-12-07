@@ -22,6 +22,7 @@ export const PARAMETRES_DEPART: ParametreAnnuel[] = [
   { cle: 'rrq-reduction-mois', libelle: 'RRQ : réduction par mois avant 65 ans (dès 60 ans)', valeur: 0.6, unite: '%', an: 2026, source: 'Retraite Québec, « À quel âge demander votre rente de retraite » (rrq.gouv.qc.ca)', verifieLe: '2026-12-06' },
   { cle: 'rrq-bonification-mois', libelle: 'RRQ : bonification par mois après 65 ans (jusqu’à 72 ans)', valeur: 0.7, unite: '%', an: 2026, source: 'Retraite Québec, « À quel âge demander votre rente de retraite » (rrq.gouv.qc.ca)', verifieLe: '2026-12-06' },
   { cle: 'psv-bonification-mois', libelle: 'PSV : bonification par mois de report (jusqu’à 70 ans)', valeur: 0.6, unite: '%', an: 2026, source: 'Canada.ca, « Quand commencer votre pension de la Sécurité de la vieillesse »', verifieLe: '2026-12-06' },
+  { cle: 'frv-plafond-moins-55', libelle: 'FRV (Québec) : retrait maximal par an avant 55 ans (taux prescrit ; aucun maximum dès 55 ans)', valeur: 6.25, unite: '%', an: 2026, source: 'Retraite Québec, « Taux relatifs aux FRV » et « Caractéristiques du FRV » (retraitequebec.gouv.qc.ca)', verifieLe: '2026-12-06' },
   { cle: 'psv-hausse-75', libelle: 'PSV : hausse permanente à 75 ans', valeur: 10, unite: '%', an: 2026, source: 'Canada.ca, « Montant que vous pourriez recevoir » (Sécurité de la vieillesse)', verifieLe: '2026-12-06' },
 ]
 

@@ -4,7 +4,9 @@
 // renouvellement, études). Plus le petit écran CELI, resté à part.
 import Link from 'next/link'
 import { useMemo, useState, type ReactNode } from 'react'
-import { calendrier, lancer, nper, pmt, type Base, type Resultat } from '@/lib/simulateur/moteur'
+import { calendrier, lancer, nper, pmt, reglesDe, type Base, type Resultat } from '@/lib/simulateur/moteur'
+import { regleFrvEnMots } from '@/lib/simulateur/frv'
+import { comparerRetraits, pontSansCreux } from '@/lib/simulateur/strategie'
 import type { Leviers } from '@/lib/simulateur/scenarios'
 import { Comparatif } from '@/components/ui'
 import { dateCourte } from '@/lib/format'
@@ -52,12 +54,13 @@ export function PanneauRetraite({ base, p, S, k }: { base: Base; p: Leviers; S: 
   const src = Y.src
   const lignes: [string, number, string][] = [
     [`Rente d’employeur de ${H}`, src.bn, 'selon ce que la projection suppose'],
+    [`Autre rente de ${H} (ancien employeur)`, src.autreH, 'dès 65 ans'],
     [`RRQ de ${H}`, src.rrqH, `à ${p.hRrqAge} ans, indexée à l’inflation`],
     [`Pension de vieillesse de ${H}`, src.psvH, 'indexée à l’inflation'],
     [`Rente d’employeur de ${D}`, src.hec, 'selon son relevé'],
     [`RRQ de ${D}`, src.rrqD, `à ${p.dRrqAge} ans, indexée à l’inflation`],
     [`Pension de vieillesse de ${D}`, src.psvD, 'indexée à l’inflation'],
-    ['Retraits des CRI et REER', src.frv, `${pct(p.frv)} par an`],
+    ['Retraits des REER et CRI', src.frv, `${pct(p.frv)} par an, dans les règles du FRV`],
     ['Pension de vieillesse récupérée', -src.claw, 'au-delà du seuil de revenu'],
   ]
   const total = lignes.reduce((a, l) => a + l[1], 0)
@@ -68,11 +71,66 @@ export function PanneauRetraite({ base, p, S, k }: { base: Base; p: Leviers; S: 
       <div className="b-rows">
         {lignes.filter(([, v]) => Math.abs(v) >= 1).map(([g, v, n]) => <Rang key={g} g={g} d={r10(v)} note={n} />)}
         <Rang g="Total avant impôt" d={r10(total)} fort />
-        <Rang g="Net par mois, avec loyers et autres revenus" d={M(k.revRetraite)} note={`impôt moyen ${p.impot} %`} fort />
+        <Rang g="Net par mois, avec loyers et autres revenus" d={M(k.revRetraite)} note={p.impotMode === 'tranches' ? 'impôt calculé par tranches (estimation 2026)' : `impôt moyen ${p.impot} %`} fort />
         <Rang g="Dépenses et dettes par mois" d={M(k.depRetraite)} note={`dont ${M(k.depVieRetraite)} de dépenses de vie (${p.retDep} % d’aujourd’hui)`} />
       </div>
       {k.revRetraite < k.depRetraite && <p className="note">Ce qui manque chaque mois est pris dans les placements, puis sur la marge.</p>}
-      {p.frv > 7 && <p className="err-msg" role="note">Au-delà de 7 % par an, le retrait d’un FRV dépasse souvent le maximum permis.</p>}
+      <p className="note b-muted">{regleFrvEnMots(reglesDe(base).frvPlafondMoins55 ?? 6.25)}</p>
+      {(() => {
+        // Combien de temps les REER et CRI durent au rythme choisi.
+        const debut = S.years.find((y) => y.an >= k.anRetraite)
+        const vide = debut && debut.enreg > 1000 ? S.years.find((y) => y.an > k.anRetraite && y.enreg < 1000) : undefined
+        if (!debut || debut.enreg <= 1000) return null
+        return (
+          <p className="note">
+            {vide
+              ? `Au rythme choisi, vos REER et CRI seraient vides en ${vide.an} (${H} aurait ${vide.ageH} ans).`
+              : `Au rythme choisi, il resterait des REER et CRI jusqu’en ${S.years[S.years.length - 1].an}.`}
+          </p>
+        )
+      })()}
+    </Panneau>
+  )
+}
+
+// Retirer plus au début ? ----------------------------------------------------------------------------------
+
+export function PanneauRetraits({ base, p, appliquer }: { base: Base; p: Leviers; appliquer?: (x: Partial<Leviers>) => void }) {
+  const lisse = useMemo(() => pontSansCreux(base, p), [base, p])
+  const c = useMemo(() => comparerRetraits(base, p, lisse?.montant), [base, p, lisse])
+  const [a, b] = c.options
+  const H = base.h.nom
+  const d = (x: number) => (Math.abs(x) < 50 ? 'presque pareil' : `${x > 0 ? '+' : '−'}${K(Math.abs(x))}`)
+  const dm = (x: number) => (Math.abs(x) < 50 ? 'presque pareil' : `${x > 0 ? '+' : '−'}${M(Math.abs(x))}`)
+  return (
+    <Panneau titre="Un retrait d’appoint jusqu’à la RRQ, pour des années actives sans creux ?">
+      <p className="note b-muted">
+        Entre la retraite et la RRQ, les rentes publiques ne sont pas encore là : le graphique des surplus fait un creux. Le retrait d’appoint prend assez des REER et CRI
+        pendant ces années pour le combler ; ensuite, le retrait revient à {pct(p.frv)} par an. Impôt calculé par tranches (2026), de la retraite aux 90 ans de {H}, en dollars d’aujourd’hui.
+      </p>
+      {lisse && (
+        <div className="b-rows">
+          <Rang
+            g="L’appoint sans creux"
+            d={`${K(lisse.montant)}/an`}
+            note={lisse.atteint
+              ? `retiré des REER et CRI de la retraite à la RRQ de ${H} (${p.hRrqAge} ans) : chaque année d’ici là est au moins aussi haute que la première après. Ce surplus peut payer les voyages : montez « Dépenses des années actives ».`
+              : `même en retirant ce montant, les années avant la RRQ restent plus basses : les REER et CRI ne suffisent pas à combler tout l’écart.`}
+            fort
+          />
+          {appliquer && (p.pont ?? 0) !== lisse.montant && (
+            <button type="button" className="b-btn" onClick={() => appliquer({ pont: lisse.montant })}>Essayer : un appoint de {K(lisse.montant)} par an</button>
+          )}
+        </div>
+      )}
+      {!lisse && !(p.pont ?? 0) && <p className="note">Aucun creux à combler avec ces réglages : la RRQ commence dès la retraite, ou les années avant elle sont déjà aussi hautes.</p>}
+      <div className="b-rows">
+        {c.options.map((o) => (
+          <Rang key={o.libelle} g={o.libelle} d={`${M(o.netDebut)}/mois`} note={`net à ${p.hAge + 1} ans ; ${M(o.net70)}/mois à 70 ans ; impôt ${K(o.impot)} ; valeur nette à 90 ans ${K(o.vn90)}${o.vide ? ` ; REER et CRI vides en ${o.vide}` : ''}`} />
+        ))}
+        {b && <Rang g="Ce que l’appoint change" d={`${dm(b.netDebut - a.netDebut)}/mois`} note={`avant la RRQ ; impôt ${d(b.impot - a.impot)} ; valeur nette à 90 ans ${d(b.vn90 - a.vn90)}`} fort />}
+      </div>
+      <p className="note">L’impôt monte un peu quand un gros retrait vous met dans une tranche plus haute ; il baisse ensuite. Le retrait d’appoint et les dépenses des années actives se règlent en haut de l’écran.</p>
     </Panneau>
   )
 }
@@ -299,7 +357,7 @@ export function PanneauEtudes({ enfants, reee, an0, r, setR, e }: { enfants: Enf
         ))}
         <Rang g="Reste à payer par le budget" d={e.manque > 0.5 ? <span className="sim-mauvais">{M(e.manque)}</span> : M(0)} fort />
       </div>
-      <p className="note b-muted">Le reste passe par la marge s’il n’est pas prévu au budget. Dans la projection, les études suivent ce que la projection suppose.</p>
+      <p className="note b-muted">Le reste passe par la marge s’il n’est pas prévu au budget. Aujourd’hui, vous payez les études de votre poche : la projection fait de même et garde le REEE de côté, sauf si vous cochez « Payer les études avec le REEE » dans Tous les réglages.</p>
     </Panneau>
   )
 }

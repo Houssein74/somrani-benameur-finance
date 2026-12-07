@@ -1,3 +1,6 @@
+import { FRV_AGE_LIBRE, tauxFrv, tauxReer } from './frv'
+import { impotAnnuel, tauxMarginal } from './impot'
+
 // Moteur du simulateur : celui du 29 nov. 2026 (ajouts v3.1 compris), porté en TypeScript ligne pour ligne.
 // Aucun chiffre de la famille ici : tout ce que l'original avait d'écrit en dur (revenus, dettes, dates, rentes,
 // taux des prêts) vient de la « Base », construite à partir de vos relevés et de vos hypothèses saisies dans l'app.
@@ -39,6 +42,11 @@ export type Regles = {
   rrqPlusMois: number
   psvPlusMois: number
   psvHausse75: number
+  /** Retraits des CRI selon les règles du FRV du Québec (sans maximum dès 55 ans, plafond avant, minimum du FERR) ;
+   *  minimum du FERR sur les REER dès 72 ans. Sinon (origine) : un seul taux sur CRI et REER, sans borne. */
+  frvQuebec?: boolean
+  /** Plafond annuel d'un FRV avant 55 ans (%), le taux prescrit de l'année (Paramètres annuels). */
+  frvPlafondMoins55?: number
 }
 
 export const REGLES_ORIGINE: Regles = {
@@ -71,6 +79,8 @@ export const REGLES_REVUE: Regles = {
   etudes: true,
   saisons: true,
   psvHausse75: 10,
+  frvQuebec: true,
+  frvPlafondMoins55: 6.25,
 }
 
 /** Bornes légales des âges de début : RRQ de 60 à 72 ans, PSV de 65 à 70 ans. */
@@ -122,8 +132,9 @@ export type Base = {
     /** Les vraies fins de terme connues, toutes dettes confondues (AAAA-MM). */
     termes?: { compteId: string; nom: string; mois: string }[]
   }
-  /** `reee` : solde du REEE ; `courants` : comptes chèques, cartes et autres soldes de la valeur nette (règle `etudes`). */
-  avoirs: { regH: number; regD: number; titres: number; duplex: number; reee?: number; courants?: number }
+  /** `reee` : solde du REEE ; `courants` : comptes chèques, cartes et autres soldes de la valeur nette (règle `etudes`).
+   *  `criH`, `criD` : la part immobilisée (CRI) de `regH`, `regD` (règle `frvQuebec`). */
+  avoirs: { regH: number; regD: number; titres: number; duplex: number; reee?: number; courants?: number; criH?: number; criD?: number }
   /**
    * Les études de chaque enfant : première année (rentrée de septembre), nombre d'années, coût par an en dollars
    * d'aujourd'hui. `mesureAn` : ce que ses études ont coûté dans les 12 mois mesurés (déjà dans les dépenses ; 0 s'il
@@ -145,6 +156,18 @@ export type Base = {
 export type Params = {
   cibles: Record<string, number>
   reeeStop: boolean
+  /** Les études sont payées par des retraits du REEE (PAE) tant qu'il en reste ; sinon (absent) par le budget, et le
+   *  REEE reste de côté dans la valeur nette (réponse de la famille, 6 déc. 2026 : « c'est nous qui payons »). */
+  reeeEtudes?: boolean
+  /** Le pont : au moins ce montant par an (dollars d'aujourd'hui, pour le couple) retiré des REER et CRI de la retraite
+   *  de la personne 1 au début de sa RRQ ; 0 ou absent : aucun. */
+  pont?: number
+  /** Dépenses (% d'aujourd'hui) pendant les années actives de la retraite ; absent : `retDep`. */
+  retDepActif?: number
+  /** Âge de la personne 1 où les dépenses commencent à baisser, sur 10 ans, jusqu'à `retDep` ; absent : 70. */
+  ageActifFin?: number
+  /** Impôt sur les rentes et retraits : taux moyen fixe (`impot`) ou par tranches (estimation 2026). Absent : fixe. */
+  impotMode?: 'fixe' | 'tranches'
   autresEco: number
   boni: number
   chaletVendu: boolean
@@ -174,6 +197,8 @@ export type Params = {
   d65: number
   dRrqAge: number
   bn65: number
+  /** Autre rente de la personne 1 dès 65 ans ($ par an, ancien employeur) ; absent : aucune. */
+  autreH?: number
   hecOv: number
   rrqH: number
   psvH: number
@@ -290,12 +315,14 @@ export type Annee = {
   ecart: number
   pay: Record<string, number>
   inc: Record<string, number>
-  src: { bn: number; rrqH: number; psvH: number; hec: number; rrqD: number; psvD: number; frv: number; claw: number }
+  src: { bn: number; autreH: number; rrqH: number; psvH: number; hec: number; rrqD: number; psvD: number; frv: number; claw: number }
   chaletEco: number
   autresEco: number
   /** Études de l'année (ajout au budget mesuré, peut être négatif à la fin d'études déjà mesurées), retraits du REEE. */
   etudes: number
   reeeRetraits: number
+  /** Impôt payé sur les rentes et les retraits des REER et CRI de l'année. */
+  impot: number
   /** Dépenses de vie de l'année aux cibles d'aujourd'hui, sans inflation (pour le pont). */
   vieCible: number
   ev: string[]
@@ -364,13 +391,47 @@ export function simuler(base: Base, p: Params) {
     bncd: D.courtage,
     regH: base.avoirs.regH,
     regD: base.avoirs.regD,
+    criH: 0,
+    criD: 0,
     titres: base.avoirs.titres,
     libre: 0,
     duplex: base.avoirs.duplex,
     chaletV: p.chaletPrix,
     reeeV: rg.etudes ? (base.avoirs.reee ?? 0) : 0,
   }
+  // Règles du FRV : la part immobilisée (CRI) suit ses propres bornes ; le reste (REER, rentes) n'en a pas.
+  if (rg.frvQuebec) {
+    s.criH = Math.min(s.regH, Math.max(0, base.avoirs.criH ?? 0))
+    s.criD = Math.min(s.regD, Math.max(0, base.avoirs.criD ?? 0))
+    s.regH -= s.criH
+    s.regD -= s.criD
+  }
+  const plafondFrv = rg.frvPlafondMoins55 ?? 6.25
+  const cal0 = calendrier(base)
+  const naissH = base.h.naissance.split('-').map(Number)
+  const tNaissH = cal0.tOf(naissH[0], naissH[1] || 7)
+  const tNaissD = cal0.tOf(cal0.anNaissanceD ?? p.d65 - 65, cal0.moisNaissanceD ?? 7)
+  /** L'âge à un mois t, et l'âge au 1er janvier de son année. */
+  const ages = (tN: number, t: number) => {
+    const age = (t - tN) / 12
+    const janv = Math.floor((cal0.tOf(cal0.yrOf(t), 1) - tN) / 12)
+    return { age, janv }
+  }
   const courants = rg.etudes ? (base.avoirs.courants ?? 0) : 0
+  // Dépenses une fois les deux retraités : `retDepActif` % d'aujourd'hui pendant les années actives, jusqu'à
+  // `ageActifFin` ans de la personne 1, puis une baisse graduelle sur 10 ans jusqu'à `retDep` %.
+  const facteurVie = (t: number) => {
+    if (t < tRetBoth) return 1
+    const fin = p.retDep / 100
+    const actif = (p.retDepActif ?? p.retDep) / 100
+    const a0 = p.ageActifFin ?? 70
+    const age = (t - tNaissH) / 12
+    if (age <= a0) return actif
+    if (age >= a0 + 10) return fin
+    return actif + ((fin - actif) * (age - a0)) / 10
+  }
+  // Le taux d'impôt qui majore un retrait fait pour combler un manque (le taux moyen fixe, ou le taux marginal).
+  let rDeficit = p.impot / 100
   const tauxMarge = p.tauxMarge + ve
   const tauxFus = p.tauxTeu + vTeu
   for (const x of D.prets) s[x.id] = x.solde
@@ -432,7 +493,7 @@ export function simuler(base: Base, p: Params) {
   const init = {
     an: anDebut,
     totalDettes: totDette(),
-    enreg: s.regH + s.regD,
+    enreg: s.regH + s.regD + s.criH + s.criD,
     libres: s.libre + s.titres,
     immo: s.duplex + s.chaletV,
     reeeV: s.reeeV,
@@ -448,7 +509,7 @@ export function simuler(base: Base, p: Params) {
       Y = {
         an: y, revTravail: 0, revLoc: 0, revAutres: 0, rentes: 0, retraits: 0, vie: 0, reee: 0, dette: 0, interets: 0, ecart: 0,
         pay: { teu: 0, fus: 0, marge: 0, chalet: 0, ...Object.fromEntries(ids.map((id) => [id, 0])) },
-        inc: {}, src: { bn: 0, rrqH: 0, psvH: 0, hec: 0, rrqD: 0, psvD: 0, frv: 0, claw: 0 }, chaletEco: 0, autresEco: 0, etudes: 0, reeeRetraits: 0, vieCible: 0, ev: [],
+        inc: {}, src: { bn: 0, autreH: 0, rrqH: 0, psvH: 0, hec: 0, rrqD: 0, psvD: 0, frv: 0, claw: 0 }, chaletEco: 0, autresEco: 0, etudes: 0, reeeRetraits: 0, impot: 0, vieCible: 0, ev: [],
         ageH: 0, dettes: {}, totalDettes: 0, enreg: 0, libres: 0, immo: 0, reeeV: 0, courants: 0, valeurNette: 0, revenus: 0,
       }
     const A = Y
@@ -531,27 +592,52 @@ export function simuler(base: Base, p: Params) {
     const addS = (k: keyof Annee['src'], v: number) => {
       A.src[k] += v / 12
       pens += v
+      vS[k] += v
     }
+    const vS = { bn: 0, autreH: 0, rrqH: 0, psvH: 0, hec: 0, rrqD: 0, psvD: 0 } as Record<string, number>
     // PSV versée ce mois (après report, indexée, +10 % à 75 ans selon les règles revues).
     const psvHt = t >= R.tPsvH ? R.psvH * Math.pow(1 + infl, (t - R.tPsvH) / 12) * (t >= R.tH75 ? 1 + rg.psvHausse75 / 100 : 1) : 0
     const psvDt = t >= R.tPsvD ? R.psvD * Math.pow(1 + infl, (t - R.tPsvD) / 12) * (t >= R.tD75 ? 1 + rg.psvHausse75 / 100 : 1) : 0
     if (t >= R.tH) addS('bn', R.bn * Math.pow(1 + rg.indexRegimeH / 100, (t - R.tH) / 12))
+    // Autre rente de la personne 1 (ancien employeur, ex. RRUM) : dès 65 ans, indexée comme le RRUM une fois versée.
+    if ((p.autreH ?? 0) > 0 && t >= cal0.tH65) addS('autreH', p.autreH! * Math.pow(1 + rg.indexRegimeD / 100, (t - cal0.tH65) / 12))
     if (t >= R.tHrrq) addS('rrqH', R.rrqH * Math.pow(1 + infl, (t - R.tHrrq) / 12))
     if (t >= R.tPsvH) addS('psvH', psvHt)
     if (t >= R.tD) addS('hec', (t < R.tD65 ? R.hecPre : R.hecPost) * Math.pow(1 + rg.indexRegimeD / 100, (t - R.tD) / 12))
     if (t >= R.tDrrq) addS('rrqD', R.rrqD * Math.pow(1 + infl, (t - R.tDrrq) / 12))
     if (t >= R.tPsvD) addS('psvD', psvDt)
-    let wg = 0
-    if (t >= R.tH) {
-      const w = (s.regH * p.frv) / 100
-      s.regH -= w / 12
-      wg += w
+    // Retraits des REER et CRI : `p.frv` % par an du solde. Règles du FRV : le CRI est ramené entre le minimum du FERR
+    // et, avant 55 ans, le plafond ; le REER verse au moins le minimum du FERR dès 72 ans.
+    // Le pont (`p.pont`, dollars d'aujourd'hui par an, pour le couple) : de la retraite de la personne 1 au début de sa
+    // RRQ, au moins ce montant est retiré, partagé selon les soldes de chacun déjà retraité ; REER d'abord, puis CRI
+    // (dans son plafond avant 55 ans). Il comble les années sans rentes publiques : une courbe haute, puis qui descend.
+    const pontAn = (p.pont ?? 0) > 0 && t >= R.tH && t < R.tHrrq ? (p.pont as number) * Math.pow(1 + infl, t / 12) : 0
+    const soldes = { H: t >= R.tH ? s.regH + s.criH : 0, D: t >= R.tD ? s.regD + s.criD : 0 }
+    const retirer = (reg: 'regH' | 'regD', cri: 'criH' | 'criD', tN: number, part: number) => {
+      if (!rg.frvQuebec) {
+        const w = Math.min(s[reg] * 12, Math.max((s[reg] * p.frv) / 100, part))
+        s[reg] -= w / 12
+        return w
+      }
+      const a = ages(tN, t)
+      let wR = (s[reg] * tauxReer(p.frv, a.janv)) / 100
+      let wC = (s[cri] * tauxFrv(p.frv, a.age, a.janv, plafondFrv)) / 100
+      let manque = part - wR - wC
+      if (manque > 0) {
+        const r = Math.min(manque, s[reg] * 12 - wR)
+        wR += r
+        manque -= r
+        const plafondC = a.age >= FRV_AGE_LIBRE ? s[cri] * 12 : (s[cri] * plafondFrv) / 100
+        wC += Math.max(0, Math.min(manque, plafondC - wC))
+      }
+      s[reg] -= wR / 12
+      s[cri] -= wC / 12
+      return wR + wC
     }
-    if (t >= R.tD) {
-      const w = (s.regD * p.frv) / 100
-      s.regD -= w / 12
-      wg += w
-    }
+    const tot = soldes.H + soldes.D
+    const wH = t >= R.tH ? retirer('regH', 'criH', tNaissH, tot > 0 ? (pontAn * soldes.H) / tot : 0) : 0
+    const wD = t >= R.tD ? retirer('regD', 'criD', tNaissD, tot > 0 ? (pontAn * soldes.D) / tot : 0) : 0
+    const wg = wH + wD
     A.src.frv += wg / 12
     // Récupération de la PSV : 15 % du revenu au-delà du seuil (Paramètres annuels ; 93 454 $ en 2025 par défaut,
     // indexé), revenu partagé moitié-moitié
@@ -563,10 +649,28 @@ export function simuler(base: Base, p: Params) {
       claw = Math.min(psvHt + psvDt, 2 * 0.15 * Math.max(0, parPers - seuil))
     }
     A.src.claw += claw / 12
-    pens = ((pens - claw) / 12) * (1 - tax)
+    // Impôt sur les rentes et les retraits : un taux moyen fixe, ou par tranches (estimation 2026, indexée) par
+    // personne. Fractionnement : les rentes de régime une fois les deux retraités, les retraits de FERR et FRV dès
+    // 65 ans de leur titulaire ; RRQ et PSV restent à chacun. Le salaire d'une personne encore au travail n'y est pas.
+    const brut = pens - claw + wg
+    let rImpot = tax
+    if (p.impotMode === 'tranches' && brut > 0) {
+      const d = Math.pow(1 + infl, t / 12)
+      const deux = t >= tRetBoth
+      const db = (v: number, autre: number) => (deux ? (v + autre) / 2 : v)
+      const aH = ages(tNaissH, t).age >= 65
+      const aD = ages(tNaissD, t).age >= 65
+      const iH = vS.rrqH + vS.psvH + db(vS.bn + vS.autreH, vS.hec) + (aH ? wH / 2 : wH) + (aD ? wD / 2 : 0) - claw / 2
+      const iD = vS.rrqD + vS.psvD + db(vS.hec, vS.bn + vS.autreH) + (aD ? wD / 2 : wD) + (aH ? wH / 2 : 0) - claw / 2
+      const impotAn = (impotAnnuel(iH / d) + impotAnnuel(iD / d)) * d
+      rImpot = Math.min(0.6, impotAn / brut)
+      rDeficit = tauxMarginal(Math.max(iH, iD) / d) / 100
+    } else rDeficit = tax
+    A.impot += (brut / 12) * rImpot
+    pens = ((pens - claw) / 12) * (1 - rImpot)
     inc += pens
     A.rentes += pens
-    const wdn = (wg / 12) * (1 - tax)
+    const wdn = (wg / 12) * (1 - rImpot)
     inc += wdn
     A.retraits += wdn
     if (t === R.tH) A.ev.push(`Retraite de ${base.h.nom}`)
@@ -575,7 +679,7 @@ export function simuler(base: Base, p: Params) {
     const inflMes = Math.pow(1 + infl, (t + 6) / 12)
     const vieMois = vieFixe[m - 1] * inF + vieIndexee[m - 1] * (rg.inflationAn1 ? inflMes : inF)
     A.vieCible += vieFixe[m - 1] + vieIndexee[m - 1]
-    let vie = vieMois * (t >= tRetBoth ? p.retDep / 100 : 1)
+    let vie = vieMois * facteurVie(t)
     if (!chaletHeld) {
       vie -= (p.chaletFrais / 12) * inF
       A.chaletEco += (p.chaletFrais / 12) * inF
@@ -583,7 +687,8 @@ export function simuler(base: Base, p: Params) {
     vie -= p.autresEco * inF
     A.autresEco += p.autresEco * inF
     // Études (règles revues) : le coût de chaque enfant pendant ses études ; celui d'un enfant déjà aux études pendant
-    // les 12 mois mesurés est déjà dans les dépenses, il en sort à la fin de ses études. Le REEE paie tant qu'il peut.
+    // les 12 mois mesurés est déjà dans les dépenses, il en sort à la fin de ses études. Le REEE paie tant qu'il peut
+    // seulement si `p.reeeEtudes` ; sinon le budget paie et le REEE reste de côté.
     let coutEtudes = 0
     let etu = 0
     for (const e of etudes) {
@@ -598,7 +703,7 @@ export function simuler(base: Base, p: Params) {
     A.reee += reee
     if (rg.etudes) {
       s.reeeV += reee * (1 + (base.sceeTaux ?? 0) / 100)
-      const retrait = Math.min(s.reeeV, coutEtudes)
+      const retrait = p.reeeEtudes ? Math.min(s.reeeV, coutEtudes) : 0
       s.reeeV -= retrait
       inc += retrait
       A.reeeRetraits += retrait
@@ -645,11 +750,15 @@ export function simuler(base: Base, p: Params) {
         s[k] -= y2
         need -= y2
       }
+      // Les CRI ne comblent un manque que sans maximum, dès 55 ans (règles du FRV).
+      const criLibre = (tN: number) => ages(tN, t).age >= FRV_AGE_LIBRE
+      const puiser = ['regH', 'regD', ...(t >= R.tH && criLibre(tNaissH) ? ['criH'] : []), ...(t >= R.tD && criLibre(tNaissD) ? ['criD'] : [])]
       if (retired && need > 0)
-        for (const k of ['regH', 'regD']) {
-          const gross = Math.min(need / (1 - tax), s[k])
+        for (const k of puiser) {
+          const gross = Math.min(need / (1 - rDeficit), s[k])
           s[k] -= gross
-          need -= gross * (1 - tax)
+          need -= gross * (1 - rDeficit)
+          A.impot += gross * rDeficit
         }
       if (need > 0) s.marge += need
     } else if (p.surplus === 'dettes') s.libre += payDebts(cash)
@@ -657,6 +766,8 @@ export function simuler(base: Base, p: Params) {
     // Croissance des avoirs
     s.regH *= 1 + mr
     s.regD *= 1 + mr
+    s.criH *= 1 + mr
+    s.criD *= 1 + mr
     s.libre *= 1 + mr
     s.titres *= 1 + mr
     s.reeeV *= 1 + mr
@@ -665,7 +776,7 @@ export function simuler(base: Base, p: Params) {
     if (s.appart) s.appart *= 1 + mi
     if (libre === null && totDette() < 1) libre = t
     for (const [k, v] of Object.entries(lesDettes())) if (fins[k] === undefined && v < 1) fins[k] = t
-    const vnIci = () => s.regH + s.regD + s.libre + s.titres + s.duplex + s.chaletV + s.appart + s.reeeV + courants - totDette()
+    const vnIci = () => s.regH + s.regD + s.criH + s.criD + s.libre + s.titres + s.duplex + s.chaletV + s.appart + s.reeeV + courants - totDette()
     if (t === R.tH) atRet = { dettes: totDette(), vn: vnIci(), marge: s.marge, t }
     if (t === R.tD) atRetD = { dettes: totDette(), vn: vnIci(), marge: s.marge, t }
     margeMax = Math.max(margeMax, s.marge / Math.pow(1 + infl, t / 12))
@@ -674,7 +785,7 @@ export function simuler(base: Base, p: Params) {
       A.ageH = y - anNaissanceH
       A.dettes = lesDettes()
       A.totalDettes = totDette()
-      A.enreg = s.regH + s.regD
+      A.enreg = s.regH + s.regD + s.criH + s.criD
       A.libres = s.libre + s.titres
       A.immo = s.duplex + s.chaletV + s.appart
       A.reeeV = s.reeeV
