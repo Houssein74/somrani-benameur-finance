@@ -97,7 +97,7 @@ export function Fiabilite({ resume }: { resume: ResumeCouverture }) {
     <details className="b-fiab is-manque note">
       <summary>
         <Icone nom="alerte" />
-        <span>Incomplet : {resume.phrase}</span>
+        <span>{resume.attendus && resume.attendus === resume.manquants.length ? 'En attente' : 'Incomplet'} : {resume.phrase}</span>
       </summary>
       <div className="b-fiab-corps">
         {resume.manquants.length > 0 && (
@@ -105,6 +105,7 @@ export function Fiabilite({ resume }: { resume: ResumeCouverture }) {
             {resume.manquants.map((m) => (
               <li key={`${m.mois}-${m.compte}`}>
                 {m.compte}, {nomMoisAnnee(m.mois)}
+                {m.attendu ? ' : relevé pas encore dû' : ''}
               </li>
             ))}
           </ul>
@@ -114,7 +115,7 @@ export function Fiabilite({ resume }: { resume: ResumeCouverture }) {
             {resume.total - resume.mesures} mois sans aucun relevé : les moyennes portent sur {resume.mesures} mois.
           </p>
         )}
-        <Link href="/deposer">Déposer les relevés qui manquent</Link>
+        <Link href="/deposer">{resume.attendus && resume.attendus === resume.manquants.length ? 'Déposer un relevé dès qu’il arrive' : 'Déposer les relevés qui manquent'}</Link>
       </div>
     </details>
   )

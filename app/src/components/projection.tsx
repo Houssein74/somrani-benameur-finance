@@ -49,24 +49,25 @@ export function Projection({ base, p, S, refS, refNom }: { base: Base; p: Levier
   const rep = reperes(S, base)
   const nomsPrets = Object.fromEntries(base.dettes.prets.map((x) => [x.id, x.nom]))
 
-  // Dettes, compte par compte : une teinte de `data` par dette, de la plus foncée (la marge) à la plus claire.
+  // Dettes, compte par compte : une couleur par dette, fixée par la dette (jamais par son rang), pour qu'elle garde
+  // la sienne d'un scénario à l'autre. Six couleurs ; au-delà, les prêts reprennent la dernière.
   const cles = ['marge', 'duplex', 'chalet', ...base.dettes.prets.map((x) => x.id), 'courtage']
   const noms: Record<string, string> = { marge: 'Marge de crédit', duplex: 'Hypothèques du duplex', chalet: 'Hypothèque du chalet', courtage: 'Compte sur marge', ...nomsPrets }
-  const opacites = [1, 0.66, 0.44, 0.3, 0.22, 0.2, 0.2, 0.2]
+  const couleurDe = (k: string) => `var(--serie-${Math.min(6, cles.indexOf(k) + 1)})`
   const bandesDettes: BandeEmpilee[] = cles
     .filter((k) => [S.init, ...S.years].some((y) => (y.dettes[k] ?? 0) >= 1))
-    .map((k, i) => ({ nom: noms[k] ?? k, couleur: 'var(--data)', opacite: opacites[Math.min(i, opacites.length - 1)], valeurs: serie(S, (y) => y.dettes[k] ?? 0) }))
+    .map((k) => ({ nom: noms[k] ?? k, couleur: couleurDe(k), opacite: 0.85, valeurs: serie(S, (y) => y.dettes[k] ?? 0) }))
   const finS = S.libre
   const finRef = refS.libre
   const titreDettes = S.atRet && S.atRet.dettes > 1
     ? `Il resterait ${kd(S.atRet.dettes)} de dettes à la retraite de ${base.h.nom}${refS.atRet ? `, contre ${kd(refS.atRet.dettes)} si « ${refNom} »` : ''}`
     : `Sans dette en ${quand(S, finS)}${finRef != null && finS != null && finRef > finS ? `, ${Math.round((finRef - finS) / 12)} ans plus tôt que « ${refNom} »` : finRef == null ? `, alors que « ${refNom} » en laisse en ${S.cal.yrOf(S.cal.T)}` : ''}`
 
-  // Avoirs : en gris, la valeur nette en couleur d'accent avec sa bande.
+  // Avoirs : une couleur par avoir, adoucie ; la valeur nette en trait d'accent par-dessus, avec sa bande.
   const bandesAvoirs: BandeEmpilee[] = [
-    { nom: 'Immobilier', couleur: 'var(--data-ref)', opacite: 0.55, valeurs: serie(S, (y) => y.immo) },
-    { nom: 'CRI et REER', couleur: 'var(--data-ref)', opacite: 0.35, valeurs: serie(S, (y) => y.enreg) },
-    { nom: 'Placements libres', couleur: 'var(--data-ref)', opacite: 0.2, valeurs: serie(S, (y) => y.libres) },
+    { nom: 'Immobilier', couleur: 'var(--serie-6)', opacite: 0.55, valeurs: serie(S, (y) => y.immo) },
+    { nom: 'CRI et REER', couleur: 'var(--serie-3)', opacite: 0.55, valeurs: serie(S, (y) => y.enreg) },
+    { nom: 'Placements libres', couleur: 'var(--serie-4)', opacite: 0.55, valeurs: serie(S, (y) => y.libres) },
   ]
   const vnRet = S.atRet ? S.atRet.vn / (unite === 'auj' ? Math.pow(1 + p.infl / 100, S.atRet.t / 12) : 1) : null
 
