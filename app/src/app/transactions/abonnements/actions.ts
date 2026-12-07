@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { bd } from '@/lib/db'
 import { idMembreCourant } from '@/lib/identite'
-import { decider, STATUT_LIBELLE, type Statut } from '@/lib/abonnements'
+import { decider, GENRES, rangerPrelevement, STATUT_LIBELLE, type Genre, type Statut } from '@/lib/abonnements'
 
 export async function deciderAction(f: FormData) {
   const id = await idMembreCourant()
@@ -23,4 +23,23 @@ export async function deciderAction(f: FormData) {
   }
   revalidatePath('/', 'layout')
   redirect(depuis === '/transactions' ? `/transactions?ok=${encodeURIComponent(ok)}` : `/transactions/abonnements?ok=${encodeURIComponent(ok)}#a-${marchandId}`)
+}
+
+/** Range un prélèvement : abonnement, frais fixe, frais du chalet ou du duplex, assurance de prêt. */
+export async function rangerAction(f: FormData) {
+  const id = await idMembreCourant()
+  if (!id) throw new Error('Membre non reconnu.')
+  const marchandId = String(f.get('marchand') ?? '')
+  const genre = String(f.get('genre') ?? '') as Genre
+  let ok = ''
+  try {
+    if (!(genre in GENRES)) throw new Error('Choix inconnu.')
+    rangerPrelevement(bd(), marchandId, genre, id)
+    ok = genre === 'abonnement' ? 'Remis dans les abonnements.' : genre === 'frais_fixe' ? 'Rangé dans les frais fixes : il ne compte plus dans les abonnements.' : `Rangé : « ${GENRES[genre]} », et ajouté aux frais de ce bien.`
+  } catch (e) {
+    revalidatePath('/', 'layout')
+    redirect(`/transactions/abonnements?erreur=${encodeURIComponent(e instanceof Error ? e.message : 'Échec.')}`)
+  }
+  revalidatePath('/', 'layout')
+  redirect(`/transactions/abonnements?ok=${encodeURIComponent(ok)}#a-${marchandId}`)
 }

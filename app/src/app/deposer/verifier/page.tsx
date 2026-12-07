@@ -5,7 +5,10 @@ import { dateHeure } from '@/lib/format'
 import { associerCompteDepuisCas, creerCompteDepuisCas, publierMalgreEcart, relireDocument, retirerDocument } from '../actions'
 import { Message } from '../../reglages/Message'
 
-const TYPES: Record<string, string> = { cheques: 'Chèques', carte: 'Carte de crédit', marge: 'Marge de crédit', hypotheque: 'Hypothèque', pret: 'Prêt' }
+const TYPES: Record<string, string> = {
+  cheques: 'Chèques', carte: 'Carte de crédit', marge: 'Marge de crédit', hypotheque: 'Hypothèque', pret: 'Prêt',
+  reer: 'REER', cri: 'CRI', celi: 'CELI', reee: 'REEE', courtage: 'Courtage (non enregistré)', rente: 'Rente',
+}
 const INSTITUTION: Record<string, string> = { BN: 'Banque Nationale', RBC: 'RBC' }
 const ICI = '/deposer/verifier'
 

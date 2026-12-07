@@ -4,13 +4,36 @@ import { and, eq, isNull, lt, sql } from 'drizzle-orm'
 import type { BD } from './db'
 import * as s from './db/schema'
 import { creer, modifier, type Qui } from './journal'
+import { choisirPaiements, enregistrerFrais } from './analyses'
 
 export type Frequence = 'mensuel' | 'annuel'
 export type Statut = (typeof s.STATUTS_ABONNEMENT)[number]
 export const STATUT_LIBELLE: Record<Statut, string> = { actif: 'actif', a_annuler: 'à annuler', a_bloquer: 'à bloquer', annule: 'annulé' }
 
+/** Où ranger un prélèvement récurrent : un vrai abonnement (à garder ou annuler), ou un frais qui n'en est pas un. */
+export const GENRES = {
+  abonnement: 'Abonnement',
+  frais_fixe: 'Frais fixe ou facture',
+  chalet: 'Frais du chalet',
+  duplex: 'Frais du duplex',
+  assurance_pret: 'Assurance de prêt (duplex)',
+} as const
+export type Genre = keyof typeof GENRES
+export const CLE_GENRES = 'prelevements-genre'
+/** Catégories de factures et d'assurances : des frais fixes, pas des abonnements. */
+const CATEGORIES_FRAIS = ['assurances', 'maison', 'frais']
+
+export function genresChoisis(bd: BD): Record<string, Genre> {
+  const v = bd.select().from(s.parametre).where(eq(s.parametre.cle, CLE_GENRES)).get()?.valeur
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return {}
+  return Object.fromEntries(Object.entries(v as Record<string, string>).filter(([, g]) => g in GENRES)) as Record<string, Genre>
+}
+
 export type Abonnement = {
   marchandId: string
+  /** Où il est rangé : choisi par vous, sinon déduit (frais d'un bien, catégorie de facture ou d'assurance). */
+  genre: Genre
+  genreChoisi: boolean
   nom: string
   categorie: string | null
   categorieId: string | null
@@ -19,6 +42,10 @@ export type Abonnement = {
   montantCents: number
   /** Coût par mois (un abonnement annuel compte pour 1/12). */
   parMoisCents: number
+  /** Payé depuis le 1er janvier de l'année des dernières données. */
+  anneeCents: number
+  /** L'année entière s'il continue : payé à date, plus les prélèvements attendus d'ici le 31 décembre. */
+  anneeEstimeeCents: number
   dernier: string
   prochain: string
   n: number
@@ -66,8 +93,22 @@ export function abonnements(bd: BD): Abonnement[] {
   if (!fin) return []
   const debut = plus(fin, -790) // deux ans et plus, pour voir revenir un abonnement annuel
   const decisions = new Map(bd.select().from(s.abonnement).all().map((a) => [a.marchandId, a]))
+  const choisis = genresChoisis(bd)
+  // Ce qui est déjà un frais d'un bien (par le texte de ses relevés, ou ses paiements liés) en est un ici aussi.
+  const fraisB = bd.select().from(s.fraisBien).all()
+  const liesB = bd.select({ d: s.fraisPaiement.description, bien: s.fraisBien.bienId }).from(s.fraisPaiement).innerJoin(s.fraisBien, eq(s.fraisBien.id, s.fraisPaiement.fraisId)).where(eq(s.fraisPaiement.choix, 'lie')).all()
+  const norm = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
+  const bienDe = (nom: string, descriptions: string[]): Genre | null => {
+    const n = norm(nom)
+    const f = fraisB.find((x) => x.motif && n.includes(norm(x.motif)))
+    const l = liesB.find((x) => descriptions.includes(norm(x.d)))
+    const b = f?.bienId ?? l?.bien
+    return b === 'chalet' || b === 'duplex' ? b : null
+  }
+  const genreDe = (m: string, nom: string, cat: string | null, descriptions: string[]): [Genre, boolean] =>
+    choisis[m] ? [choisis[m], true] : [bienDe(nom, descriptions) ?? (cat && CATEGORIES_FRAIS.includes(cat) ? 'frais_fixe' : 'abonnement'), false]
   const ops = bd
-    .select({ m: s.operation.marchandId, d: s.operation.dateOperation, c: s.operation.montantCents, nom: s.marchand.nom, cat: s.categorie.nom, catId: s.operation.categorieId })
+    .select({ m: s.operation.marchandId, d: s.operation.dateOperation, c: s.operation.montantCents, nom: s.marchand.nom, cat: s.categorie.nom, catId: s.operation.categorieId, desc: s.operation.descriptionMasquee })
     .from(s.operation)
     .innerJoin(s.marchand, eq(s.marchand.id, s.operation.marchandId))
     .leftJoin(s.categorie, eq(s.categorie.id, s.operation.categorieId))
@@ -93,14 +134,24 @@ export function abonnements(bd: BD): Abonnement[] {
     const ref = precedents.length ? mediane(precedents) : montantCents
     const hausse = precedents.length && montantCents > ref * 1.05 && montantCents - ref >= 200 ? { de: Math.round(ref), a: montantCents } : null
     const apres = dec && dec.statut !== 'actif' ? dates.find((d) => d > dec.depuis) : undefined
+    const an = fin.slice(0, 4)
+    const anneeCents = dates.filter((d) => d.startsWith(an)).reduce((x, d) => x + parJour.get(d)!, 0)
+    let aVenir = 0
+    if (!(jours(dernier, fin) > pasJours * 2 + 5) && (dec?.statut ?? 'actif') !== 'annule')
+      for (let d = plus(dernier, pasJours); d <= `${an}-12-31`; d = plus(d, pasJours)) if (d > fin) aVenir += montantCents
+    const [genre, genreChoisi] = genreDe(m, liste[0].nom, liste.at(-1)!.catId, [...new Set(liste.map((o) => norm(o.desc)))])
     res.push({
       marchandId: m,
+      genre,
+      genreChoisi,
       nom: liste[0].nom,
       categorie: liste.at(-1)!.cat,
       categorieId: liste.at(-1)!.catId,
       frequence: freq,
       montantCents,
       parMoisCents: freq === 'mensuel' ? montantCents : Math.round(montantCents / 12),
+      anneeCents,
+      anneeEstimeeCents: anneeCents + aVenir,
       dernier,
       prochain: plus(dernier, pasJours),
       n: dates.length,
@@ -119,15 +170,20 @@ export function abonnements(bd: BD): Abonnement[] {
     if (res.some((a) => a.marchandId === m)) continue
     const mm = bd.select().from(s.marchand).where(eq(s.marchand.id, m)).get()
     if (!mm) continue
-    res.push({ marchandId: m, nom: mm.nom, categorie: null, categorieId: null, frequence: 'mensuel', montantCents: 0, parMoisCents: 0, dernier: '', prochain: '', n: 0, payeCes3Mois: false, arrete: true, hausse: null, statut: dec.statut, depuis: dec.depuis, note: dec.note, aLaMain: dec.aLaMain, revient: null })
+    res.push({ marchandId: m, genre: choisis[m] ?? 'abonnement', genreChoisi: !!choisis[m], nom: mm.nom, categorie: null, categorieId: null, frequence: 'mensuel', montantCents: 0, parMoisCents: 0, anneeCents: 0, anneeEstimeeCents: 0, dernier: '', prochain: '', n: 0, payeCes3Mois: false, arrete: true, hausse: null, statut: dec.statut, depuis: dec.depuis, note: dec.note, aLaMain: dec.aLaMain, revient: null })
   }
   return res.sort((a, b) => b.parMoisCents - a.parMoisCents)
 }
 
-export function resume(liste: Abonnement[]) {
+export function resume(tous: Abonnement[]) {
+  // Les frais fixes et les frais des biens ne sont pas des abonnements : ni dans le coût, ni dans les économies.
+  const liste = tous.filter((a) => a.genre === 'abonnement')
   const vivants = liste.filter((a) => !a.arrete && a.statut !== 'annule')
   return {
     coutMois: vivants.reduce((x, a) => x + a.parMoisCents, 0),
+    /** Payé depuis le 1er janvier, et l'année entière au rythme actuel (tous, annulés compris pour ce qui est payé). */
+    annee: liste.reduce((x, a) => x + a.anneeCents, 0),
+    anneeEstimee: liste.reduce((x, a) => x + a.anneeEstimeeCents, 0),
     annulesAn: liste.filter((a) => a.statut === 'annule').reduce((x, a) => x + a.parMoisCents * 12, 0),
     aFaireAn: liste.filter((a) => (a.statut === 'a_annuler' || a.statut === 'a_bloquer') && !a.arrete).reduce((x, a) => x + a.parMoisCents * 12, 0),
     revenus: liste.filter((a) => a.revient).length,
@@ -148,9 +204,32 @@ export function decider(bd: BD, v: { marchandId: string; statut: Statut; note?: 
 /** La liste en CSV pour Excel (point-virgule, virgule décimale), avec « Payé ces 3 mois ? ». */
 export function abonnementsCsv(liste: Abonnement[], champ: (v: string | number | null) => string): string {
   const d = (c: number) => (c / 100).toFixed(2).replace('.', ',')
-  const tete = ['Service', 'Catégorie', 'Fréquence', 'Dernier montant', 'Par mois', 'Par an', 'Dernier prélèvement', 'Prochain', 'Payé ces 3 mois ?', 'Statut', 'Note']
+  const tete = ['Service', 'Catégorie', 'Fréquence', 'Dernier montant', 'Par mois', 'Par an', 'Payé cette année', 'Année entière estimée', 'Dernier prélèvement', 'Prochain', 'Payé ces 3 mois ?', 'Statut', 'Note']
   const lignes = liste.map((a) =>
-    [a.nom, a.categorie, a.frequence, d(a.montantCents), d(a.parMoisCents), d(a.parMoisCents * 12), a.dernier, a.arrete ? '' : a.prochain, a.payeCes3Mois ? 'Oui' : 'Non', STATUT_LIBELLE[a.statut], a.note].map(champ).join(';'),
+    [a.nom, a.categorie, a.frequence, d(a.montantCents), d(a.parMoisCents), d(a.parMoisCents * 12), d(a.anneeCents), d(a.anneeEstimeeCents), a.dernier, a.arrete ? '' : a.prochain, a.payeCes3Mois ? 'Oui' : 'Non', STATUT_LIBELLE[a.statut], a.note].map(champ).join(';'),
   )
   return '﻿' + [tete.join(';'), ...lignes].join('\r\n') + '\r\n'
+}
+
+/**
+ * Range un prélèvement récurrent. Vers le chalet, le duplex ou l'assurance de prêt : il devient aussi un frais de ce
+ * bien (s'il ne l'est pas déjà), ses paiements des deux dernières années liés ; les suivants, semblables, suivent seuls.
+ */
+export function rangerPrelevement(bd: BD, marchandId: string, genre: Genre, qui: Qui) {
+  const m = bd.select().from(s.marchand).where(eq(s.marchand.id, marchandId)).get()
+  if (!m) throw new Error('Marchand introuvable.')
+  const valeur = { ...genresChoisis(bd), [marchandId]: genre }
+  const resumeTxt = `${m.nom} rangé : ${GENRES[genre]}`
+  if (bd.select().from(s.parametre).where(eq(s.parametre.cle, CLE_GENRES)).get()) modifier(bd, 'parametre', CLE_GENRES, { valeur }, qui, resumeTxt)
+  else creer(bd, 'parametre', { cle: CLE_GENRES, valeur }, qui, resumeTxt)
+  if (genre !== 'chalet' && genre !== 'duplex' && genre !== 'assurance_pret') return
+  const bienId = genre === 'chalet' ? 'chalet' : 'duplex'
+  const a = abonnements(bd).find((x) => x.marchandId === marchandId)
+  const nom = genre === 'assurance_pret' ? `Assurance de prêt (${m.nom})` : m.nom
+  const fraisId = enregistrerFrais(bd, bienId, { nom, montantCents: a && a.montantCents ? a.parMoisCents : null, periode: 'mois', motif: a && a.montantCents ? null : m.nom }, qui)
+  const fin = dernierJour(bd)
+  const ops = fin
+    ? bd.select({ id: s.operation.id }).from(s.operation).where(and(eq(s.operation.marchandId, marchandId), eq(s.operation.statut, 'actif'), lt(s.operation.montantCents, 0), sql`${s.operation.dateOperation} >= ${plus(fin, -790)}`)).all().map((x) => x.id)
+    : []
+  if (ops.length) choisirPaiements(bd, fraisId, ops, ops, qui)
 }

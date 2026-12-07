@@ -3,6 +3,7 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { ICONES, type NomIcone } from './icones'
 import type { ResumeCouverture } from '@/lib/couverture'
+import { basculerReleveSansObjet } from '@/app/reglages/actions'
 import { nomMoisAnnee } from '@/lib/format'
 
 export function Icone({ nom, titre }: { nom: NomIcone; titre?: string }) {
@@ -97,7 +98,7 @@ export function Fiabilite({ resume }: { resume: ResumeCouverture }) {
     <details className="b-fiab is-manque note">
       <summary>
         <Icone nom="alerte" />
-        <span>{resume.attendus && resume.attendus === resume.manquants.length ? 'En attente' : 'Incomplet'} : {resume.phrase}</span>
+        <span>{resume.manquants.some((m) => !m.attendu) || resume.mesures < resume.total ? 'Incomplet' : 'En attente'} : {resume.phrase}</span>
       </summary>
       <div className="b-fiab-corps">
         {resume.manquants.length > 0 && (
@@ -106,6 +107,14 @@ export function Fiabilite({ resume }: { resume: ResumeCouverture }) {
               <li key={`${m.mois}-${m.compte}`}>
                 {m.compte}, {nomMoisAnnee(m.mois)}
                 {m.attendu ? ' : relevé pas encore dû' : ''}
+                {!m.attendu && m.compteId && (
+                  <form action={basculerReleveSansObjet} className="b-fiab-sans">
+                    <input type="hidden" name="compteId" value={m.compteId} />
+                    <input type="hidden" name="mois" value={m.mois} />
+                    <input type="hidden" name="inexistant" value="1" />
+                    <button type="submit">Ce relevé n’existe pas</button>
+                  </form>
+                )}
               </li>
             ))}
           </ul>
@@ -115,7 +124,8 @@ export function Fiabilite({ resume }: { resume: ResumeCouverture }) {
             {resume.total - resume.mesures} mois sans aucun relevé : les moyennes portent sur {resume.mesures} mois.
           </p>
         )}
-        <Link href="/deposer">{resume.attendus && resume.attendus === resume.manquants.length ? 'Déposer un relevé dès qu’il arrive' : 'Déposer les relevés qui manquent'}</Link>
+        {resume.manquants.some((m) => !m.attendu && m.compteId) && <p className="note b-muted">Une carte peu utilisée n’a pas de relevé les mois sans opération : dites-le, et le mois ne manque plus (à rétablir dans Réglages › Comptes).</p>}
+        <Link href="/deposer">{resume.manquants.some((m) => !m.attendu) ? 'Déposer les relevés qui manquent' : 'Déposer un relevé dès qu’il arrive'}</Link>
       </div>
     </details>
   )

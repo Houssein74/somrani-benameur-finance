@@ -4,7 +4,8 @@ import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
 import { ouvrirBase, type BD } from './db'
 import { semerBase } from './db/base'
 import * as s from './db/schema'
-import { abonnements, decider, frequenceDe, resume } from './abonnements'
+import { abonnements, decider, frequenceDe, rangerPrelevement, resume } from './abonnements'
+import { compteDeResultat } from './analyses'
 
 // Tout est fictif.
 let bd: BD
@@ -57,5 +58,36 @@ describe('abonnements', () => {
     // Plus prélevé depuis deux échéances : sans doute arrêté, il ne compte plus dans « à faire ».
     expect(gym.arrete).toBe(true)
     expect(resume(abonnements(bd)).aFaireAn).toBe(0)
+  })
+
+  it('les assurances et les factures ne sont pas des abonnements ; un prélèvement se range dans les frais d’un bien (7 déc. 2026)', () => {
+    bd.insert(s.marchand).values([
+      { id: 'assur', nom: 'Assurance Exemple', cleNormalisee: 'ASSURANCE EXEMPLE' },
+      { id: 'net', nom: 'Internet Exemple', cleNormalisee: 'INTERNET EXEMPLE' },
+    ]).run()
+    const ops: (typeof s.operation.$inferInsert)[] = []
+    for (let i = 1; i <= 11; i++) {
+      const m = String(i).padStart(2, '0')
+      ops.push({ id: `as${i}`, compteId: 'carte', marchandId: 'assur', dateOperation: `2026-${m}-24`, montantCents: -15_858, descriptionMasquee: 'ASSURANCE EXEMPLE', nature: 'depense', categorieId: 'assurances' })
+      ops.push({ id: `ne${i}`, compteId: 'carte', marchandId: 'net', dateOperation: `2026-${m}-09`, montantCents: -9_417, descriptionMasquee: 'INTERNET EXEMPLE', nature: 'depense', categorieId: 'loisirs' })
+    }
+    bd.insert(s.operation).values(ops).run()
+    const avant = resume(abonnements(bd)).coutMois
+    // L'assurance (catégorie Assurances) est un frais fixe d'office ; l'Internet, en loisirs, reste un abonnement.
+    expect(abonnements(bd).find((a) => a.marchandId === 'assur')).toMatchObject({ genre: 'frais_fixe', genreChoisi: false, anneeCents: 11 * 15_858, anneeEstimeeCents: 12 * 15_858 })
+    expect(abonnements(bd).find((a) => a.marchandId === 'net')?.genre).toBe('abonnement')
+    // L'Internet du chalet : rangé dans les frais du chalet, il sort des abonnements et entre au compte du chalet.
+    rangerPrelevement(bd, 'net', 'chalet', 'moi')
+    expect(abonnements(bd).find((a) => a.marchandId === 'net')).toMatchObject({ genre: 'chalet', genreChoisi: true })
+    expect(resume(abonnements(bd)).coutMois).toBe(avant - 9_417)
+    const chalet = compteDeResultat(bd, 'chalet', '2026-11-30')
+    expect(chalet?.frais.find((f) => f.nom === 'Internet Exemple')).toMatchObject({ n: expect.any(Number) })
+    expect(chalet!.frais.find((f) => f.nom === 'Internet Exemple')!.n).toBeGreaterThanOrEqual(10) // les mois de la période mesurée
+    // L'assurance du prêt : un frais du duplex, sous son propre nom.
+    rangerPrelevement(bd, 'assur', 'assurance_pret', 'moi')
+    expect(bd.select().from(s.fraisBien).all().map((f) => [f.bienId, f.nom])).toEqual(expect.arrayContaining([['duplex', 'Assurance de prêt (Assurance Exemple)']]))
+    // Et on peut le remettre dans les abonnements.
+    rangerPrelevement(bd, 'net', 'abonnement', 'moi')
+    expect(abonnements(bd).find((a) => a.marchandId === 'net')?.genre).toBe('abonnement')
   })
 })

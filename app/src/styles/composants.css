@@ -225,3 +225,5 @@ button.b-tag:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .b-filtres{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 var(--s-2)}
 .b-filtres a{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border-radius:var(--r-pill);border:1px solid var(--line-strong);color:var(--ink);text-decoration:none;font:500 13px/1 var(--font-sans)}
 .b-filtres a[aria-current="page"]{background:var(--ink);color:var(--on-ink);border-color:var(--ink)}
+.b-fiab-sans{display:inline;margin-left:8px}
+.b-fiab-sans button{background:none;border:0;padding:0;min-height:24px;font:inherit;color:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer}

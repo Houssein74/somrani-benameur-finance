@@ -1,7 +1,10 @@
 import { Icone, Retour, Tete } from '@/components/ui'
 import { biens, categories, comptes, dernierSolde, membres, motifsDePaiements, paiementsCoupes } from '@/lib/requetes'
 import { dateCourte, montant } from '@/lib/format'
-import { enregistrerBien, enregistrerCategorie, enregistrerCompte, enregistrerMembre } from '../actions'
+import { basculerReleveSansObjet, enregistrerBien, enregistrerCategorie, enregistrerCompte, enregistrerMembre } from '../actions'
+import { relevesSansObjet } from '@/lib/couverture'
+import { bd } from '@/lib/db'
+import { nomMoisAnnee } from '@/lib/format'
 import { Message } from '../Message'
 
 const TYPES: Record<string, string> = {
@@ -75,6 +78,7 @@ export default async function Comptes({ searchParams }: { searchParams: Promise<
   const cats = categories()
   const motifs = motifsDePaiements()
   const coupes = paiementsCoupes()
+  const sansReleve = relevesSansObjet(bd())
   const GROUPES: [string, (n: string) => boolean][] = [
     ['Dépenses', (n) => n === 'depense' || n === 'interets'],
     ['Revenus', (n) => n === 'revenu'],
@@ -198,6 +202,35 @@ export default async function Comptes({ searchParams }: { searchParams: Promise<
           </div>
         </div>
       ))}
+
+      {sansReleve.length > 0 && (
+        <>
+          <h2 className="titre-section sec-h">Relevés marqués inexistants</h2>
+          <p className="note b-muted">Mois sans relevé que vous avez dits sans opération : ils ne comptent pas comme manquants.</p>
+          <div className="b-card">
+            <table className="t">
+              <tbody>
+                {sansReleve.map((x) => {
+                  const c = cs.find((r) => r.c.id === x.compteId)?.c
+                  return (
+                    <tr key={`${x.compteId}-${x.mois}`}>
+                      <td>{c ? `${c.nom}${c.derniers4 ? ` ··${c.derniers4}` : ''}` : 'Compte retiré'}<span className="note b-muted">{nomMoisAnnee(x.mois)}</span></td>
+                      <td className="n">
+                        <form action={basculerReleveSansObjet}>
+                          <input type="hidden" name="compteId" value={x.compteId} />
+                          <input type="hidden" name="mois" value={x.mois} />
+                          <input type="hidden" name="ici" value="/reglages/comptes" />
+                          <button className="b-btn b-btn--quiet" type="submit">Rétablir</button>
+                        </form>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
 
       <h2 className="titre-section sec-h">Membres</h2>
       <div className="stack">

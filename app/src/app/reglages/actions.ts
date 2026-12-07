@@ -11,6 +11,9 @@ import { dette, evaluation, solde, TYPES_COMPTE } from '@/lib/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { idMembreCourant } from '@/lib/identite'
 import { annuler, creer, ErreurJournal, modifier } from '@/lib/journal'
+import { headers } from 'next/headers'
+import { marquerSansReleve } from '@/lib/couverture'
+import { compte as tableCompte } from '@/lib/db/schema'
 
 async function qui(): Promise<string> {
   const id = await idMembreCourant()
@@ -214,4 +217,18 @@ export async function restaurerSauvegarde(f: FormData) {
     retour('/reglages/systeme', { erreur: e instanceof Error ? e.message : String(e) })
   }
   retour('/reglages/systeme', { ok: `Base restaurée depuis ${nom}. La base d’avant la restauration est sauvegardée elle aussi.` })
+}
+
+/** « Ce relevé n'existe pas » (aucune opération ce mois-là) ou, depuis Réglages › Comptes, « Rétablir ». */
+export async function basculerReleveSansObjet(f: FormData) {
+  const moi = await qui()
+  const compteId = String(f.get('compteId') ?? '')
+  const mois = String(f.get('mois') ?? '')
+  const inexistant = f.get('inexistant') === '1'
+  const ref = (await headers()).get('referer')
+  const ici = String(f.get('ici') ?? '') || (ref ? new URL(ref).pathname : '/')
+  const c = bd().select().from(tableCompte).where(eq(tableCompte.id, compteId)).get()
+  if (!c || !/^\d{4}-\d{2}$/.test(mois)) retour(ici, { erreur: 'Relevé introuvable.' })
+  marquerSansReleve(bd(), { compteId, mois }, inexistant, moi, `${c!.nom}${c!.derniers4 ? ` ··${c!.derniers4}` : ''}`)
+  retour(ici, { ok: inexistant ? 'Noté : ce relevé ne manque plus.' : 'Relevé attendu de nouveau.' })
 }

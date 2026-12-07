@@ -184,3 +184,5 @@ summary{min-height:24px}
 .b-sauter{position:absolute;left:8px;top:-100px;z-index:100;padding:10px 14px;border-radius:var(--r-sm);background:var(--ink);color:var(--on-ink);text-decoration:none;font:600 14px/1 var(--font-sans)}
 .b-sauter:focus{top:8px}
 main:focus{outline:none}
+.ab-form.ab-ranger{grid-template-columns:auto minmax(0,1fr) auto;align-items:center}
+@media (max-width:520px){.ab-form.ab-ranger{grid-template-columns:1fr auto}.ab-form.ab-ranger label{grid-column:1/-1}}
