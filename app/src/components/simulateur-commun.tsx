@@ -226,6 +226,7 @@ export function tousLesReglages(base: Base, ref: Leviers): [string, Ctl[]][] {
         { cle: 'bn65', type: 'num', label: `Rente d’employeur de ${base.h.nom} à 65 ans` },
         { cle: 'hecOv', type: 'num', label: `Rente de ${base.d.nom} après 65 ans (0 = son relevé)` },
         { cle: 'autreH', type: 'num', label: `Autre rente de ${base.h.nom} dès 65 ans (ancien employeur)`, lire: (p) => p.autreH ?? 0 },
+        { cle: 'cotRegH', type: 'num', label: `Cotisation REER retenue sur la paie de ${base.h.nom} ($ par an, jusqu’à la retraite)`, lire: (p) => p.cotRegH ?? 0 },
         { cle: 'rrqH', type: 'num', label: `RRQ de ${base.h.nom} à 65 ans` },
         { cle: 'psvH', type: 'num', label: `Pension de vieillesse de ${base.h.nom}` },
         { cle: 'dRrq', type: 'num', label: `RRQ de ${base.d.nom} à 65 ans` },

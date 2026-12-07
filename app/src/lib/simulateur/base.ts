@@ -44,7 +44,7 @@ export type Hypotheses = {
   allocFin: string
   reeeFinAn: number
   rsu: { mois: string; net: number }[]
-  rentes: { bn65: number; hRed: number; rrqH: number; psvH: number; dRrq: number; dPsv: number; dDep: number; d65: number; hecPre: Courbe; hecPost: Courbe; autreH?: number }
+  rentes: { bn65: number; hRed: number; rrqH: number; psvH: number; dRrq: number; dPsv: number; dDep: number; d65: number; hecPre: Courbe; hecPost: Courbe; autreH?: number; cotRegH?: number }
   chaletCout: number | null
   courtageTaux: number
   anFin: number
@@ -575,6 +575,7 @@ export function construireBase(t: BD, aujourdhui?: string): BaseConstruite | nul
     dRrqAge: 65,
     bn65: h.rentes.bn65,
     autreH: h.rentes.autreH ?? 0,
+    cotRegH: h.rentes.cotRegH ?? 0,
     hecOv: 0,
     rrqH: h.rentes.rrqH,
     psvH: h.rentes.psvH,

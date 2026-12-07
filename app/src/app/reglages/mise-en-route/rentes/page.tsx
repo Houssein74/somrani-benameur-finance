@@ -31,6 +31,7 @@ export default async function Rentes({ searchParams }: { searchParams: Promise<{
                 <Champ nom="serviceA65" libelle="Années de participation créditées, à 65 ans" valeur={v(h.h.serviceA65)} unite="ans" largeur={160} aide="Relevé annuel : années de service créditées, comptées jusqu’à 65 ans." />
               </div>
               <Champ nom="autreH" libelle={`Autre rente de ${H} dès 65 ans (ancien employeur, par exemple le RRUM)`} valeur={v(r.autreH ?? 0)} unite="$ par an" aide="Le relevé de cet autre régime : la rente payable à 65 ans. Vide ou 0 : aucune. Indexée ensuite comme le RRUM." />
+              <Champ nom="cotRegH" libelle={`Cotisation REER retenue sur la paie de ${H}`} valeur={v(r.cotRegH ?? 0)} unite="$ par an" aide="Par exemple le régime d’actions de l’employeur : cotisation par paie × 26, plus la part de l’employeur. Elle va au REER chaque mois jusqu’à la retraite ; la paie nette l’exclut déjà. Vide ou 0 : aucune." />
               <details className="mer-regles">
                 <summary>Les règles du régime, déjà remplies</summary>
                 <p className="note b-muted">D’après la brochure du régime. Changez-les seulement si votre relevé dit autre chose.</p>

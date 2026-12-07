@@ -113,6 +113,7 @@ export const CHAMPS: Record<string, Champ> = {
   'rentes.dDep': { libelle: (h) => `Année où ${h.d.nom} prend sa retraite`, etape: 'vous-deux', format: 'annee' },
   'rentes.d65': { libelle: (h) => `Année des 65 ans de ${h.d.nom}`, etape: 'vous-deux', format: 'annee' },
   'rentes.bn65': { libelle: (h) => `Rente de ${h.h.nom} à 65 ans (régime de l’employeur)`, etape: 'rentes', format: 'dollarsAn', source: 'Relevé annuel du régime : « rente estimée à 65 ans ».' },
+  'rentes.cotRegH': { libelle: (h) => `Cotisation REER retenue sur la paie de ${h.h.nom}`, etape: 'rentes', format: 'dollarsAn', source: 'Talon de paie ou relevé du régime d’actions : cotisation par paie × nombre de paies, plus la part de l’employeur.' },
   'rentes.autreH': { libelle: (h) => `Autre rente de ${h.h.nom} dès 65 ans (ancien employeur)`, etape: 'rentes', format: 'dollarsAn', source: 'Relevé de cet autre régime (par exemple le RRUM) : « rente payable à 65 ans ».' },
   'rentes.hRed': a10('rentes.hRed', 'rentes'),
   'rentes.rrqH': { libelle: (h) => `Rente du Québec (RRQ) de ${h.h.nom} à 65 ans`, etape: 'rentes', format: 'dollarsAn', source: 'Retraite Québec, Mon dossier : relevé de participation.' },
@@ -221,6 +222,7 @@ export function lignesSupposees(b: BaseConstruite): { etape: (typeof ETAPES)[num
   ajouter('h.serviceA65')
   ajouter('rentes.bn65')
   if (h.rentes.autreH) ajouter('rentes.autreH')
+  if (h.rentes.cotRegH) ajouter('rentes.cotRegH')
   ajouter('rentes.hRed')
   ajouter('regimes.bnIndex')
   ajouter('regimes.bnReductionConjoint')

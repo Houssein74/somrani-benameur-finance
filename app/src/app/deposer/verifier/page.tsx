@@ -11,6 +11,8 @@ const ICI = '/deposer/verifier'
 
 function nomPropose(libelle: string, type: string) {
   if (type === 'carte') return libelle
+  // Placements : le nom lu sur le document (« Régime d'acquisition d'actions (REER) »…).
+  if (['reer', 'celi', 'reee', 'cri', 'courtage', 'rente'].includes(type)) return libelle
   if (type === 'hypotheque') return 'Prêt hypothécaire'
   if (type === 'marge') return 'Marge de crédit'
   if (/EPARGNE/i.test(libelle)) return 'Épargne'
@@ -70,7 +72,7 @@ export default async function AVerifier({ searchParams }: { searchParams: Promis
                         <select className="inp" name="titulaire" defaultValue=""><option value="">Commun</option>{mbs.map((m) => <option key={m.id} value={m.id}>{m.nom}</option>)}</select>
                       </label>
                     </div>
-                    <div className="b-actions"><button className="b-btn b-btn--pri" type="submit">Créer le compte ··{donnees.derniers4} et publier</button></div>
+                    <div className="b-actions"><button className="b-btn b-btn--pri" type="submit">{donnees.derniers4 ? `Créer le compte ··${donnees.derniers4} et publier` : 'Créer le compte et publier'}</button></div>
                   </form>
                   {cs.length > 0 && (
                     <form action={associerCompteDepuisCas} className="form">
