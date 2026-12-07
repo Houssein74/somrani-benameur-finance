@@ -66,10 +66,15 @@ export default async function Aujourdhui({ searchParams }: { searchParams: Promi
   void rediger(b, j.affiches).catch(() => undefined)
   const ej = enJeu(ouverts(j))
 
-  // 1. Ce mois-ci : le dernier mois clos.
+  // 1. Ce mois-ci : le dernier mois clos. Si ses relevés ne sont pas encore tous arrivés (le cycle d'un compte n'est
+  // pas fini : rien n'est en retard), on montre le dernier mois complet et on dit que l'autre est en attente.
   const e = ensemble(b, date)
-  const dernier = e?.parMois.at(-1)
-  const cMois = e?.periode.couverture.find((x) => x.mois === e.periode.fin)
+  const cFin = e?.periode.couverture.find((x) => x.mois === e.periode.fin)
+  const enAttente = cFin?.etat === 'incomplet' && cFin.manquants.length > 0 && cFin.manquants.every((m) => m.attendu)
+  const completPrec = enAttente ? [...(e?.periode.couverture ?? [])].reverse().find((x) => x.etat === 'complet') : undefined
+  const moisMontre = completPrec?.mois ?? e?.periode.fin
+  const dernier = e?.parMois.find((x) => x.mois === moisMontre) ?? e?.parMois.at(-1)
+  const cMois = e?.periode.couverture.find((x) => x.mois === moisMontre)
   const resume = cMois ? resumeCouverture([cMois]) : null
 
   // 2. Où on s'en va.
@@ -97,11 +102,11 @@ export default async function Aujourdhui({ searchParams }: { searchParams: Promi
       <Message ok={sp.ok} erreur={sp.erreur} />
 
       <div className="auj-reps">
-        <Reponse sur={e ? `Ce mois-ci · ${nomMoisAnnee(e.periode.fin)}` : 'Ce mois-ci'} id="rep-mois">
+        <Reponse sur={e && moisMontre ? `${completPrec ? 'Dernier mois complet' : 'Ce mois-ci'} · ${nomMoisAnnee(moisMontre)}` : 'Ce mois-ci'} id="rep-mois">
           {!e || !dernier ? (
             <p className="auj-rep-phrase">Pas encore de mois complet dans vos relevés.</p>
           ) : cMois?.etat === 'vide' ? (
-            <p className="auj-rep-phrase">Pas encore de relevé pour {nomMoisAnnee(e.periode.fin)}.</p>
+            <p className="auj-rep-phrase">Pas encore de relevé pour {nomMoisAnnee(moisMontre ?? e.periode.fin)}.</p>
           ) : (
             // La même mesure que Vue d'ensemble et Entrées et sorties (phraseFlux) : le flux, ici celui du dernier mois clos.
             <p className="auj-rep-phrase" data-flux={dernier.flux}>
@@ -113,6 +118,7 @@ export default async function Aujourdhui({ searchParams }: { searchParams: Promi
             </p>
           )}
           {resume && <Fiabilite resume={resume} />}
+          {completPrec && cFin && <Fiabilite resume={resumeCouverture([cFin])} />}
           <Link className="auj-rep-lien" href="/ensemble">
             Vue d’ensemble des 12 mois
           </Link>

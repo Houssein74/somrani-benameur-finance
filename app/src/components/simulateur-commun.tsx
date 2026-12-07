@@ -2,7 +2,8 @@
 // Briques communes du simulateur et de ses questions : formats, leviers (curseur, choix, case, champ) et la liste
 // complète des réglages, rangée par groupes pour le panneau « Tous les réglages ».
 import type { ReactNode } from 'react'
-import { calendrier, type Base, type Resultat } from '@/lib/simulateur/moteur'
+import { calendrier, reglesDe, type Base, type Resultat } from '@/lib/simulateur/moteur'
+import { FRV_AGE_LIBRE } from '@/lib/simulateur/frv'
 import type { Leviers } from '@/lib/simulateur/scenarios'
 
 const NB = ' '
@@ -152,6 +153,7 @@ export function tousLesReglages(base: Base, ref: Leviers): [string, Ctl[]][] {
         { cle: 'boni', type: 'range', label: 'Boni (100 % = le dernier reçu)', min: 0, max: 150, pas: 10, f: (v) => `${v} %`, note: base.revenus.boni ? `Dernier boni : ${M(base.revenus.boni)} net` : 'Aucun boni repéré dans les relevés' },
         { cle: 'sansBoni', type: 'check', label: 'Vivre sans le boni : il va entier aux dettes', note: 'Le budget du mois se fait sur le salaire seul.' },
         { cle: 'reeeStop', type: 'check', label: `Arrêter les cotisations REEE en ${an0 + 1}` },
+        { cle: 'reeeEtudes', type: 'check', label: 'Payer les études avec le REEE (retraits pendant les études)', note: 'Décoché : vous payez les études de votre poche, comme aujourd’hui, et le REEE reste de côté. Un REEE jamais utilisé pour les études rend ses subventions.' },
         { cle: 'surplus', type: 'seg', label: 'Un surplus va', choix: [['dettes', 'aux dettes'], ['placer', 'aux placements']] },
       ],
     ],
@@ -209,9 +211,13 @@ export function tousLesReglages(base: Base, ref: Leviers): [string, Ctl[]][] {
         { cle: 'dRrqAge', type: 'range', label: 'Sa RRQ à', min: 60, max: 72, pas: 1, f: (v) => `${v} ans` },
         { cle: 'hPsvAge', type: 'range', label: `Pension de vieillesse de ${base.h.nom} à`, min: 65, max: 70, pas: 1, f: (v) => `${v} ans` },
         { cle: 'dPsvAge', type: 'range', label: `Pension de vieillesse de ${base.d.nom} à`, min: 65, max: 70, pas: 1, f: (v) => `${v} ans` },
-        { cle: 'impot', type: 'range', label: 'Impôt moyen à la retraite', min: 15, max: 40, pas: 1, f: (v) => `${v} %` },
-        { cle: 'retDep', type: 'range', label: 'Dépenses une fois retraités', min: 50, max: 100, pas: 5, f: (v) => `${v} % d’aujourd’hui` },
-        { cle: 'frv', type: 'range', label: 'Retrait annuel des CRI et REER', min: 2, max: 10, pas: 0.5, f: (v) => `${pct(v)}/an` },
+        { cle: 'impotMode', type: 'seg', label: 'Impôt à la retraite', choix: [['fixe', 'Taux moyen fixe'], ['tranches', 'Par tranches (2026)']], lire: (p) => p.impotMode ?? 'fixe', note: 'Par tranches : un gros retrait paie un taux plus haut, un petit un taux plus bas. Estimation, sans les crédits d’âge et de pension.' },
+        { cle: 'impot', type: 'range', label: 'Impôt moyen à la retraite (taux fixe)', min: 15, max: 40, pas: 1, f: (v) => `${v} %` },
+        { cle: 'retDepActif', type: 'range', label: 'Dépenses des années actives de la retraite', min: 50, max: 130, pas: 5, f: (v) => `${v} % d’aujourd’hui`, lire: (p) => p.retDepActif ?? p.retDep, note: 'Voyages, loisirs : plus au début, tant que vous êtes en forme.' },
+        { cle: 'ageActifFin', type: 'range', label: `Les dépenses commencent à baisser quand ${base.h.nom} a`, min: 60, max: 85, pas: 1, f: (v) => `${v} ans`, lire: (p) => p.ageActifFin ?? 70, note: 'Puis elles baissent peu à peu sur 10 ans.' },
+        { cle: 'retDep', type: 'range', label: 'Dépenses une fois la baisse faite', min: 50, max: 100, pas: 5, f: (v) => `${v} % d’aujourd’hui` },
+        { cle: 'pont', type: 'range', label: `Retrait d’appoint jusqu’à la RRQ de ${base.h.nom} (REER et CRI)`, min: 0, max: Math.max(20_000, Math.ceil((base.avoirs.regH + base.avoirs.regD) / 5 / 10_000) * 10_000), pas: 1000, f: (v) => (v ? `${K(v)}/an` : 'aucun'), lire: (p) => p.pont ?? 0, note: 'Au moins ce montant par an (dollars d’aujourd’hui) de la retraite à la RRQ, pour des années actives sans creux.' },
+        { cle: 'frv', type: 'range', label: 'Retrait annuel des REER et CRI ensuite', min: 2, max: 15, pas: 0.5, f: (v) => `${pct(v)}/an`, note: `Au Québec, dès ${FRV_AGE_LIBRE} ans, un CRI (en FRV) n’a plus de maximum ; avant, ${pct(reglesDe(base).frvPlafondMoins55 ?? 6.25, 2)} au plus. Un minimum s’applique chaque année (celui d’un FERR).` },
       ],
     ],
     [
@@ -219,6 +225,7 @@ export function tousLesReglages(base: Base, ref: Leviers): [string, Ctl[]][] {
       [
         { cle: 'bn65', type: 'num', label: `Rente d’employeur de ${base.h.nom} à 65 ans` },
         { cle: 'hecOv', type: 'num', label: `Rente de ${base.d.nom} après 65 ans (0 = son relevé)` },
+        { cle: 'autreH', type: 'num', label: `Autre rente de ${base.h.nom} dès 65 ans (ancien employeur)`, lire: (p) => p.autreH ?? 0 },
         { cle: 'rrqH', type: 'num', label: `RRQ de ${base.h.nom} à 65 ans` },
         { cle: 'psvH', type: 'num', label: `Pension de vieillesse de ${base.h.nom}` },
         { cle: 'dRrq', type: 'num', label: `RRQ de ${base.d.nom} à 65 ans` },

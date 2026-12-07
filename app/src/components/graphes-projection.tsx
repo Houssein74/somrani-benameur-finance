@@ -3,7 +3,7 @@ import '@/styles/projection.css'
 // Les graphiques de projection du simulateur, dans le système de Boussole : un axe du temps réel (en années, avec les
 // mois), des repères pointillés nommés (retraites, vente du chalet), une fourchette en `data-soft`, un survol qui
 // donne les montants exacts. Les montants sont en dollars (pas en cents).
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 
 const NB = ' '
 const nf = (d: number) => new Intl.NumberFormat('fr-CA', { minimumFractionDigits: d, maximumFractionDigits: d })
@@ -135,6 +135,7 @@ export function AiresEmpilees({
 }) {
   const [boite, L] = useLargeur()
   const [actif, setActif] = useState<number | null>(null)
+  const idMotif = useId().replace(/:/g, '')
   const visibles = bandes.filter((b) => b.valeurs.some((v) => v >= 1))
   const totaux = xs.map((_, i) => visibles.reduce((a, b) => a + Math.max(0, b.valeurs[i]), 0))
   const max = Math.max(1, ...totaux, ...lignes.flatMap((l) => l.valeurs), ...(fourchette?.haut ?? []))
@@ -168,11 +169,16 @@ export function AiresEmpilees({
     <div className="g-fig" ref={boite} onMouseLeave={() => setActif(null)}>
       <svg viewBox={`0 0 ${L} ${hauteur}`} style={{ height: hauteur }} role="img" aria-label={libelle}>
         <Axes c={c} domaine={domaine} />
-        {fourchette && !fourchette.devant && <path d={zone} className="g-band" />}
+        <defs>
+          <pattern id={`hachures-${idMotif}`} width={6} height={6} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <line x1={0} y1={0} x2={0} y2={6} stroke="var(--hachures)" strokeWidth={1.5} />
+          </pattern>
+        </defs>
+        {fourchette && !fourchette.devant && <path d={zone} fill={`url(#hachures-${idMotif})`} fillOpacity={0.55} />}
         {aires.map(({ b, d }) => (
           <path key={b.nom} d={d} fill={b.couleur} fillOpacity={b.opacite} stroke="var(--surface)" strokeWidth={1.5} strokeLinejoin="round" />
         ))}
-        {fourchette?.devant && <path d={zone} className="g-band" fillOpacity={0.75} stroke="var(--data)" strokeOpacity={0.45} strokeWidth={1} />}
+        {fourchette?.devant && <path d={zone} fill={`url(#hachures-${idMotif})`} fillOpacity={0.6} stroke="var(--hachures)" strokeOpacity={0.6} strokeWidth={1} />}
         {lignes.map((l) => (
           <path key={l.nom} d={chemin(l.valeurs)} fill="none" stroke={l.couleur} strokeWidth={2} strokeDasharray={l.pointille ? '5 4' : undefined} strokeLinejoin="round" strokeLinecap="round" />
         ))}
@@ -198,13 +204,14 @@ export function AiresEmpilees({
         </Bulle>
       )}
       <div className="g-legend">
-        {aires.filter((x) => !x.place).map(({ b }) => (
+        {/* Toutes les aires, dans l'ordre de la pile vue de haut en bas. */}
+        {[...aires].reverse().map(({ b }) => (
           <span key={b.nom}><i className="sw" style={{ background: b.couleur, opacity: Math.max(0.35, b.opacite) }} />{b.nom}</span>
         ))}
         {lignes.map((l) => (
           <span key={l.nom}><i className={l.pointille ? 'tr tr--pointille' : 'tr'} style={{ borderColor: l.couleur }} />{l.nom}</span>
         ))}
-        {fourchette && <span><i className="sw" style={{ background: 'var(--data-soft)' }} />{fourchette.nom}</span>}
+        {fourchette && <span><i className="sw sw--hachures" />{fourchette.nom}</span>}
       </div>
     </div>
   )

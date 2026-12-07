@@ -82,7 +82,10 @@ describe('Notre plan figé (C6)', () => {
       const janviers = ecarts.filter((_, k) => cibles[k].mois.endsWith('-01'))
       for (const e of janviers) expect(e).toBeGreaterThan(1000)
       const autres = ecarts.filter((_, k) => !cibles[k].mois.endsWith('-01'))
-      for (const e of autres) expect(Math.abs(e)).toBeLessThan(0.05 * Math.min(...janviers))
+      // Exception : le mois où un prêt finit plus tôt grâce au boni (son paiement est libéré) ; un seul, et petit.
+      const seuil = 0.05 * Math.min(...janviers)
+      expect(autres.filter((e) => Math.abs(e) >= seuil).length).toBeLessThanOrEqual(1)
+      for (const e of autres) expect(Math.abs(e)).toBeLessThan(2 * seuil)
     }
   })
 

@@ -49,6 +49,23 @@ describe('couverture des relevés', () => {
     expect(resumeCouverture(couverture(bd, MOIS, '2026-12-06')).phrase).toBe('il manque Visa familiale de octobre 2026')
   })
 
+  it('cycle pas fini : le relevé de fin novembre n’est pas encore dû, il est en attente, pas manquant (6 déc. 2026)', () => {
+    compte('cheques', 'cheques', 'Chèques')
+    compte('visa', 'carte', 'Visa')
+    for (const [d, f] of [['2026-08-21', '2026-09-20'], ['2026-09-21', '2026-10-20'], ['2026-10-21', '2026-11-20']]) {
+      releve('cheques', d, f)
+      releve('visa', d, f)
+    }
+    const c = couverture(bd, MOIS, '2026-12-06')
+    expect(c[2].etat).toBe('incomplet')
+    expect(c[2].manquants.every((m) => m.attendu)).toBe(true)
+    const r = resumeCouverture([c[2]])
+    expect(r.attendus).toBe(2)
+    expect(r.phrase).toBe('2 relevés pas encore arrivés pour novembre 2026 (leur cycle n’est pas fini)')
+    // Le 5 janvier, le relevé du 20 décembre aurait dû arriver : il manque, il n'est plus « en attente ».
+    expect(couverture(bd, MOIS, '2027-01-05')[2].manquants.some((m) => m.attendu)).toBe(false)
+  })
+
   it('mois vide : aucun relevé d’aucun compte', () => {
     compte('cheques', 'cheques')
     releve('cheques', '2026-08-01', '2026-08-31')

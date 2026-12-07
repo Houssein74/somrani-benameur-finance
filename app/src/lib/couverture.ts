@@ -7,13 +7,18 @@ import * as s from './db/schema'
 import { nomMoisAnnee } from './format'
 
 export type EtatMois = 'complet' | 'incomplet' | 'vide'
-export type CouvertureMois = { mois: string; etat: EtatMois; manquants: { compteId: string; compte: string }[] }
+/** `attendu` : le relevé qui couvrira la fin du mois n'est pas encore dû (le cycle du compte n'est pas fini, plus
+ *  quelques jours pour le recevoir) : il n'est pas en retard, juste pas encore arrivé. */
+export type CouvertureMois = { mois: string; etat: EtatMois; manquants: { compteId: string; compte: string; attendu?: boolean }[] }
 
 /** Les comptes dont le relevé compte pour la couverture : ceux du flux, actifs, à relevé attendu. */
 const TYPES_COUVERTS = ['cheques', 'carte', 'marge'] as const
 
 /** Écart toléré entre deux relevés qui se suivent (un relevé qui finit un vendredi, le suivant qui commence lundi). */
 const JOINT_JOURS = 3
+/** Un relevé couvre un cycle d'environ un mois ; il arrive quelques jours après la fin du cycle. */
+const CYCLE_JOURS = 31
+const RECEPTION_JOURS = 7
 
 
 const jour = (d: string, n: number) => {
@@ -92,7 +97,12 @@ export function couverture(t: BD, mois: string[], aujourdhui = new Date().toISOS
       // Un compte ouvert après le mois ne manque pas.
       if (x.ps[0].debut > jour(a, -JOINT_JOURS)) continue
       if (touche(x.ps, de, a)) unRecu = true
-      if (!couvre(x.ps, de, a, true)) manquants.push({ compteId: x.c.id, compte: x.nom })
+      if (!couvre(x.ps, de, a, true)) {
+        // Le trou est après le dernier relevé et le suivant n'est pas encore dû : en attente, pas manquant.
+        const der = x.ps[x.ps.length - 1]
+        const attendu = der.fin >= jour(de, -JOINT_JOURS) && der.fin < a && jour(der.fin, CYCLE_JOURS + RECEPTION_JOURS) >= aujourdhui
+        manquants.push({ compteId: x.c.id, compte: x.nom, ...(attendu ? { attendu: true } : {}) })
+      }
     }
     const etat: EtatMois = a < de ? 'vide' : !unRecu ? 'vide' : manquants.length ? 'incomplet' : 'complet'
     return { mois: m, etat, manquants: etat === 'vide' ? [] : manquants }
@@ -101,10 +111,12 @@ export function couverture(t: BD, mois: string[], aujourdhui = new Date().toISOS
 
 export type ResumeCouverture = {
   complets: number
+  /** Relevés pas encore dus (cycle pas fini) parmi `manquants` ; s'ils sont tous en attente, rien n'est en retard. */
+  attendus: number
   /** Mois qui ont au moins un relevé (complets ou incomplets). */
   mesures: number
   total: number
-  manquants: { mois: string; compte: string }[]
+  manquants: { mois: string; compte: string; attendu?: boolean }[]
   /** « complet », « il manque Visa ··0002 de novembre 2026 », « 9 mois mesurés sur 12 ». */
   phrase: string
 }
@@ -112,9 +124,14 @@ export type ResumeCouverture = {
 export function resumeCouverture(c: CouvertureMois[]): ResumeCouverture {
   const complets = c.filter((x) => x.etat === 'complet').length
   const mesures = c.filter((x) => x.etat !== 'vide').length
-  const manquants = c.flatMap((x) => x.manquants.map((m) => ({ mois: x.mois, compte: m.compte })))
+  const manquants = c.flatMap((x) => x.manquants.map((m) => ({ mois: x.mois, compte: m.compte, ...(m.attendu ? { attendu: true } : {}) })))
+  const attendus = manquants.filter((m) => m.attendu).length
   let phrase: string
   if (complets === c.length) phrase = 'complet'
+  else if (mesures === c.length && manquants.length && attendus === manquants.length) {
+    const moisA = [...new Set(manquants.map((m) => m.mois))]
+    phrase = `${attendus === 1 ? `le relevé de ${manquants[0].compte} n’est pas encore arrivé` : `${attendus} relevés pas encore arrivés`} pour ${moisA.length === 1 ? nomMoisAnnee(moisA[0]) : `${moisA.length} mois`} (${attendus === 1 ? 'son cycle n’est pas fini' : 'leur cycle n’est pas fini'})`
+  }
   else if (mesures < c.length) {
     phrase = `${mesures} mois mesurés sur ${c.length}`
     if (manquants.length) phrase += `, et ${manquants.length === 1 ? `il manque ${manquants[0].compte} de ${nomMoisAnnee(manquants[0].mois)}` : `${manquants.length} relevés manquent`}`
@@ -123,5 +140,5 @@ export function resumeCouverture(c: CouvertureMois[]): ResumeCouverture {
     const comptes = [...new Set(manquants.map((m) => m.compte))]
     phrase = comptes.length === 1 ? `il manque ${comptes[0]} de ${manquants.length} mois` : `il manque ${manquants.length} relevés, dans ${c.length - complets} mois`
   }
-  return { complets, mesures, total: c.length, manquants, phrase }
+  return { complets, attendus, mesures, total: c.length, manquants, phrase }
 }

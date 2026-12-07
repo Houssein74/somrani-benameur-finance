@@ -44,7 +44,7 @@ export type Hypotheses = {
   allocFin: string
   reeeFinAn: number
   rsu: { mois: string; net: number }[]
-  rentes: { bn65: number; hRed: number; rrqH: number; psvH: number; dRrq: number; dPsv: number; dDep: number; d65: number; hecPre: Courbe; hecPost: Courbe }
+  rentes: { bn65: number; hRed: number; rrqH: number; psvH: number; dRrq: number; dPsv: number; dDep: number; d65: number; hecPre: Courbe; hecPost: Courbe; autreH?: number }
   chaletCout: number | null
   courtageTaux: number
   anFin: number
@@ -427,6 +427,8 @@ export function construireBase(t: BD, aujourdhui?: string): BaseConstruite | nul
   const soldeDe = (id: string) => t.select().from(s.solde).where(eq(s.solde.compteId, id)).orderBy(desc(s.solde.date)).limit(1).get()?.soldeCents ?? 0
   let regH = 0
   let regD = 0
+  let criH = 0
+  let criD = 0
   let titres = 0
   let soldeReee = 0
   for (const c of comptes) {
@@ -435,6 +437,11 @@ export function construireBase(t: BD, aujourdhui?: string): BaseConstruite | nul
     if (['reer', 'cri', 'rente'].includes(c.type)) {
       if (c.titulaire === h.h.membre) regH += dollars(v)
       else regD += dollars(v)
+      // La part immobilisée suit les règles du FRV (lib/simulateur/frv.ts).
+      if (c.type === 'cri') {
+        if (c.titulaire === h.h.membre) criH += dollars(v)
+        else criD += dollars(v)
+      }
     } else if (['celi', 'courtage'].includes(c.type)) titres += dollars(v)
     else if (c.type === 'reee') soldeReee += dollars(v)
   }
@@ -459,6 +466,7 @@ export function construireBase(t: BD, aujourdhui?: string): BaseConstruite | nul
     rrqPlusMois: pa('rrq-bonification-mois'),
     psvPlusMois: pa('psv-bonification-mois'),
     psvHausse75: pa('psv-hausse-75'),
+    frvPlafondMoins55: pa('frv-plafond-moins-55'),
   }
   const naissanceH = h.h.naissance || `${a0 - 50}-01`
   const plusJeune = Math.max(Number(naissanceH.slice(0, 4)), h.d.naissance ? Number(h.d.naissance.slice(0, 4)) : 0)
@@ -493,7 +501,7 @@ export function construireBase(t: BD, aujourdhui?: string): BaseConstruite | nul
       ...(termeDuplex ? { teuRenouvellementT: tDe(termeDuplex.mois) } : {}),
       termes,
     },
-    avoirs: { regH, regD, titres, duplex, reee: soldeReee, courants: 0 },
+    avoirs: { regH, regD, titres, duplex, reee: soldeReee, courants: 0, criH, criD },
     hec: { pre: h.rentes.hecPre.length ? h.rentes.hecPre : [[a0, 0]], post: h.rentes.hecPost.length ? h.rentes.hecPost : [[a0, 0]] },
     psvSeuil: (() => {
       const p = parametreAnnuel(t, 'psv-seuil')
@@ -566,6 +574,7 @@ export function construireBase(t: BD, aujourdhui?: string): BaseConstruite | nul
     d65: h.rentes.d65 || h.rentes.dDep || a0 + 10,
     dRrqAge: 65,
     bn65: h.rentes.bn65,
+    autreH: h.rentes.autreH ?? 0,
     hecOv: 0,
     rrqH: h.rentes.rrqH,
     psvH: h.rentes.psvH,
@@ -583,6 +592,11 @@ export function construireBase(t: BD, aujourdhui?: string): BaseConstruite | nul
     impot: h.fiscal.impotRetraite,
     retDep: 80,
     frv: 4,
+    reeeEtudes: false,
+    pont: 0,
+    retDepActif: 80,
+    ageActifFin: 70,
+    impotMode: 'fixe',
   }
   return { base, params, manques, sources, dettes: ds, hypotheses: h, mesure }
 }

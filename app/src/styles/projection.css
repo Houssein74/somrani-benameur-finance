@@ -14,3 +14,4 @@
 .b-sim{grid-template-columns:minmax(0,1fr)}
 .b-sim>*{min-width:0}
 @media (min-width:980px){.b-sim{grid-template-columns:340px minmax(0,1fr)}}
+.g-legend i.sw--hachures{background:repeating-linear-gradient(45deg,var(--hachures) 0 1.5px,transparent 1.5px 4px);border:1px solid var(--hachures)}

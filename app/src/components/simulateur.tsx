@@ -6,7 +6,8 @@
 // phrase de cette question. Le moteur tourne dans le navigateur ; il n'est lu que par `lancer` et `lecture.ts`.
 import Link from 'next/link'
 import { useDeferredValue, useMemo, useRef, useState, type ReactNode } from 'react'
-import { calendrier, lancer, type Base, type Resultat } from '@/lib/simulateur/moteur'
+import { calendrier, lancer, reglesDe, type Base, type Resultat } from '@/lib/simulateur/moteur'
+import { FRV_AGE_LIBRE } from '@/lib/simulateur/frv'
 import type { BaseConstruite } from '@/lib/simulateur/base'
 import type { Leviers, Scenario } from '@/lib/simulateur/scenarios'
 import { conseils as conseilsDuMoteur, effetsParLevier, fluxMesure, fourchetteBudget, pontBudget, prochainTerme, type Conseil, type Effet } from '@/lib/simulateur/lecture'
@@ -15,7 +16,7 @@ import { Projection } from '@/components/projection'
 import { fourchette } from '@/lib/format'
 import { changer, K, Levier, M, pct, quand, signe, tousLesReglages, type Ctl } from '@/components/simulateur-commun'
 import {
-  calculEtudes, comparerChalet, ETUDES_DEPART, PanneauChalet, PanneauEtudes, PanneauRenouvellement, PanneauRetraite, phraseChalet, phraseEtudes,
+  calculEtudes, comparerChalet, ETUDES_DEPART, PanneauChalet, PanneauEtudes, PanneauRenouvellement, PanneauRetraite, PanneauRetraits, phraseChalet, phraseEtudes,
   phraseRenouvellement, phraseRetraite, type Enfant, type ReglagesEtudes,
 } from '@/components/questions'
 import { estConseilRentes, QUESTIONS, type CleQuestion, type PretRenouvelable } from '@/components/questions-donnees'
@@ -27,6 +28,21 @@ const somme = (o: Record<string, number>) => Object.values(o).reduce((a, x) => a
 const annee = (S: Resultat, t: number | null | undefined) => (t == null ? null : S.cal.yrOf(t))
 
 /** Les leviers qui peuvent monter en haut de l'écran, par clé. « depVie » résume toutes les cibles de dépenses. */
+/** Avertit seulement quand un CRI ne peut pas verser le taux choisi : une retraite avant 55 ans (règles du FRV). */
+function avisFrv(base: Base, p: Leviers): string | false {
+  const rg = reglesDe(base)
+  if (!rg.frvQuebec) return false
+  const plafond = rg.frvPlafondMoins55 ?? 6.25
+  if (p.frv <= plafond) return false
+  const cal = calendrier(base)
+  const avant = [
+    base.avoirs.criH && p.hAge < FRV_AGE_LIBRE ? base.h.nom : '',
+    base.avoirs.criD && p.dDep - (cal.anNaissanceD ?? p.d65 - 65) < FRV_AGE_LIBRE ? base.d.nom : '',
+  ].filter(Boolean)
+  if (!avant.length) return false
+  return `Avant ${FRV_AGE_LIBRE} ans, un CRI (en FRV) verse au plus ${pct(plafond, 2)} par an : pour ${avant.join(' et ')}, la projection retire ${pct(plafond, 2)} du CRI jusqu’à ${FRV_AGE_LIBRE} ans, puis ${pct(p.frv)}.`
+}
+
 function catalogue(base: Base, initial: Leviers): Record<string, Ctl> {
   const cal = calendrier(base)
   const an0 = cal.anDebut
@@ -50,6 +66,7 @@ function catalogue(base: Base, initial: Leviers): Record<string, Ctl> {
     s === 0 ? 'comme aujourd’hui' : s === 100 ? (sansBudget ? 'comme aujourd’hui, sans budget' : 'vos budgets') : s > 100 ? `budgets −${s - 100} %` : sansBudget ? 'comme aujourd’hui, sans budget' : `${s} % vers vos budgets`
   const prix = initial.chaletPrix || 100_000
   const arrondi = (v: number) => Math.max(10_000, Math.round(v / 10_000) * 10_000)
+  const maxPont = Math.max(20_000, Math.ceil((base.avoirs.regH + base.avoirs.regD) / 5 / 10_000) * 10_000)
   return {
     depVie: {
       cle: 'depVie',
@@ -66,6 +83,8 @@ function catalogue(base: Base, initial: Leviers): Record<string, Ctl> {
     hAge: { cle: 'hAge', type: 'range', label: `Âge de la retraite de ${base.h.nom}`, min: 55, max: 65, pas: 1, f: (v) => `${v} ans (${cal.anNaissanceH + v})` },
     dDep: { cle: 'dDep', type: 'range', label: `Départ à la retraite de ${base.d.nom}`, min: an0 + 1, max: an0 + 16, pas: 1, f: (v) => String(v) },
     retDep: { cle: 'retDep', type: 'range', label: 'Dépenses une fois retraités', min: 50, max: 100, pas: 5, f: (v) => `${v} % d’aujourd’hui` },
+    retDepActif: { cle: 'retDepActif', type: 'range', label: 'Dépenses des années actives de la retraite', min: 50, max: 130, pas: 5, f: (v) => `${v} % d’aujourd’hui`, lire: (p) => p.retDepActif ?? p.retDep, note: `Voyages, loisirs : jusqu’à ${initial.ageActifFin ?? 70} ans de ${base.h.nom}, puis baisse sur 10 ans jusqu’à ${initial.retDep} % (Tous les réglages).` },
+    pont: { cle: 'pont', type: 'range', label: `Retrait d’appoint jusqu’à la RRQ de ${base.h.nom}`, min: 0, max: maxPont, pas: 1000, f: (v) => (v ? `${K(v)}/an` : 'aucun'), lire: (p) => p.pont ?? 0, note: `Retiré chaque année de la retraite à la RRQ, en dollars d’aujourd’hui ; ensuite ${pct(initial.frv)}/an. Dès 55 ans, un CRI (FRV) n’a plus de maximum au Québec.` },
     chalet: { cle: 'chaletVendu', type: 'seg', label: 'Le chalet', choix: [[false, 'On le garde'], [true, 'On le vend']] },
     venteAn: { cle: 'venteAn', type: 'range', label: 'Année de la vente (juillet)', min: an0 + 1, max: an0 + 14, pas: 1, f: (v) => String(v) },
     chaletPrix: { cle: 'chaletPrix', type: 'range', label: 'Prix de vente du chalet', min: arrondi(prix * 0.6), max: arrondi(prix * 1.4), pas: 10_000, f: K },
@@ -301,7 +320,7 @@ export function Simulateur({ bc, scenarios, initial, question, prets, enfants, r
   const avisVie = plusHaut.length ? `Budget plus haut que la dépense des 12 derniers mois : ${plusHaut.map((d) => `${d.label} (${K(initial.cibles[d.id])} contre ${K(d.base)})`).join(', ')}. Vos budgets dépensent alors plus qu’aujourd’hui.` : undefined
   const avertissements = [
     p.rend > 7 && `Un rendement de ${pct(p.rend)} par an pendant des décennies est optimiste ; 5 % est un choix prudent pour un portefeuille diversifié.`,
-    p.frv > 7 && `Retirer ${pct(p.frv)} par an : le retrait maximal d’un FRV tourne autour de 6 à 7 % par an entre 60 et 65 ans. Au-delà, la projection est trop optimiste.`,
+    avisFrv(base, p),
   ].filter(Boolean) as string[]
 
   const libre = annee(S, k.libre)
@@ -453,6 +472,7 @@ export function Simulateur({ bc, scenarios, initial, question, prets, enfants, r
 
       {/* Le panneau propre à la question. Pour les rentes : les conseils montent ici. */}
       {question === 'retraite' && <PanneauRetraite base={base} p={p} S={S} k={k} />}
+      {question === 'retraite' && <PanneauRetraits base={base} p={p} appliquer={appliquer} />}
       {question === 'chalet' && chalet && <PanneauChalet p={p} c={chalet} />}
       {question === 'renouvellement' && <PanneauRenouvellement base={base} p={p} prets={prets} terme={terme} appliquer={appliquer} />}
       {question === 'etudes' && <PanneauEtudes enfants={enfants} reee={reee} an0={cal.anDebut} r={etudes} setR={setEtudes} e={calEtudes} />}

@@ -222,3 +222,6 @@ button.b-tag--exemple{border:1px dashed var(--line-strong)}
 button.b-tag:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .b-tag-bulle{max-width:min(320px,calc(100vw - 32px));margin:auto;padding:12px 14px;border:1px solid var(--line-strong);border-radius:var(--r-md,10px);background:var(--surface);color:var(--ink);font:400 14px/1.4 var(--font-sans);box-shadow:0 8px 24px rgba(0,0,0,.16)}
 .b-tag-bulle::backdrop{background:transparent}
+.b-filtres{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 var(--s-2)}
+.b-filtres a{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border-radius:var(--r-pill);border:1px solid var(--line-strong);color:var(--ink);text-decoration:none;font:500 13px/1 var(--font-sans)}
+.b-filtres a[aria-current="page"]{background:var(--ink);color:var(--on-ink);border-color:var(--ink)}
