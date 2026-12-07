@@ -1,10 +1,10 @@
 import Link from 'next/link'
 import { Retour, Tete } from '@/components/ui'
 import { bd } from '@/lib/db'
-import { abonnements, resume, STATUT_LIBELLE, type Abonnement } from '@/lib/abonnements'
+import { abonnements, GENRES, resume, STATUT_LIBELLE, type Abonnement } from '@/lib/abonnements'
 import { dateCourte, montant } from '@/lib/format'
 import { Message } from '../../reglages/Message'
-import { deciderAction } from './actions'
+import { deciderAction, rangerAction } from './actions'
 
 export const dynamic = 'force-dynamic'
 
@@ -27,6 +27,7 @@ function Ligne({ a }: { a: Abonnement }) {
           {a.dernier && <span className="b-chip">{a.payeCes3Mois ? 'payé ces 3 mois' : 'pas payé ces 3 mois'}</span>}
           {a.arrete && a.dernier && a.statut === 'actif' && <span className="b-chip">plus prélevé, sans doute arrêté</span>}
         </span>
+        {a.dernier && <Annee a={a} />}
         {a.note && <span className="note">{a.note}</span>}
       </span>
       <span className="b-num ab-m">{a.montantCents ? `${montant(a.montantCents, { decimales: true })}${a.frequence === 'annuel' ? ' /an' : ' /mois'}` : '—'}</span>
@@ -37,6 +38,46 @@ function Ligne({ a }: { a: Abonnement }) {
         </select>
         <input className="inp" name="note" defaultValue={a.note ?? ''} placeholder="Note (facultative)" aria-label={`Note sur ${a.nom}`} />
         <button className="b-btn b-btn--quiet" type="submit">Enregistrer</button>
+      </form>
+      <form action={rangerAction} className="ab-form ab-ranger">
+        <input type="hidden" name="marchand" value={a.marchandId} />
+        <label className="note b-muted" htmlFor={`g-${a.marchandId}`}>Ranger dans</label>
+        <select className="inp" id={`g-${a.marchandId}`} name="genre" defaultValue={a.genre}>
+          {Object.entries(GENRES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </select>
+        <button className="b-btn b-btn--quiet" type="submit">Ranger</button>
+      </form>
+    </div>
+  )
+}
+
+/** Payé depuis le 1er janvier, et l'année entière s'il continue. */
+function Annee({ a }: { a: Abonnement }) {
+  return (
+    <span className="note">
+      Cette année : <b className="b-num">{montant(a.anneeCents)}</b> payés
+      {a.anneeEstimeeCents > a.anneeCents ? <>, environ <b className="b-num">{montant(a.anneeEstimeeCents)}</b> sur l’année s’il continue</> : ''}
+    </span>
+  )
+}
+
+/** Les prélèvements qui ne sont pas des abonnements : factures, assurances, frais des biens. Une ligne courte. */
+function LigneFrais({ a }: { a: Abonnement }) {
+  return (
+    <div className="ab-row" id={`a-${a.marchandId}`}>
+      <span className="x">
+        <span className="corps">{a.nom}</span>
+        <span className="note b-muted">{GENRES[a.genre]}{a.genreChoisi ? '' : ' (déduit)'} · {a.categorie ?? 'Sans catégorie'}{a.dernier ? ` · dernier le ${dateCourte(a.dernier)}` : ''}</span>
+        {a.dernier && <Annee a={a} />}
+      </span>
+      <span className="b-num ab-m">{a.montantCents ? `${montant(a.montantCents, { decimales: true })}${a.frequence === 'annuel' ? ' /an' : ' /mois'}` : '—'}</span>
+      <form action={rangerAction} className="ab-form ab-ranger">
+        <input type="hidden" name="marchand" value={a.marchandId} />
+        <label className="note b-muted" htmlFor={`g-${a.marchandId}`}>Ranger dans</label>
+        <select className="inp" id={`g-${a.marchandId}`} name="genre" defaultValue={a.genre}>
+          {Object.entries(GENRES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </select>
+        <button className="b-btn b-btn--quiet" type="submit">Ranger</button>
       </form>
     </div>
   )
@@ -82,7 +123,9 @@ function Filtres({ liste, sp }: { liste: Abonnement[]; sp: Sp }) {
 
 export default async function Abonnements({ searchParams }: { searchParams: Promise<Sp> }) {
   const sp = await searchParams
-  const liste = abonnements(bd())
+  const tous = abonnements(bd())
+  const liste = tous.filter((a) => a.genre === 'abonnement')
+  const autres = tous.filter((a) => a.genre !== 'abonnement' && !a.arrete)
   const r = resume(liste)
   const filtres = liste.filter((a) => (!sp.statut || a.statut === sp.statut) && (!sp.cat || (a.categorie ?? 'Sans catégorie') === sp.cat))
   const vivants = filtres.filter((a) => !a.arrete || a.statut !== 'actif')
@@ -97,6 +140,7 @@ export default async function Abonnements({ searchParams }: { searchParams: Prom
       <Message ok={sp.ok} erreur={sp.erreur} />
       <div className="kpis">
         <div className="b-card kpi"><span className="note b-muted">Coût actuel</span><b className="b-num">{montant(r.coutMois)}/mois</b><span className="note b-muted">{montant(r.coutMois * 12)} par an</span></div>
+        <div className="b-card kpi"><span className="note b-muted">Cette année</span><b className="b-num">{montant(r.annee)}</b><span className="note b-muted">payés ; environ {montant(r.anneeEstimee)} sur l’année</span></div>
         <div className="b-card kpi"><span className="note b-muted">Déjà annulés</span><b className="b-num">{montant(r.annulesAn)}</b><span className="note b-muted">économisés par an</span></div>
         <div className="b-card kpi"><span className="note b-muted">À faire</span><b className="b-num">{montant(r.aFaireAn)}</b><span className="note b-muted">par an si bloqués ou annulés</span></div>
       </div>
@@ -113,6 +157,13 @@ export default async function Abonnements({ searchParams }: { searchParams: Prom
         <details className="b-card" style={{ padding: '4px 16px', marginBottom: 16 }}>
           <summary className="titre-section" style={{ padding: '12px 0', cursor: 'pointer' }}>Plus prélevés depuis deux échéances ({arretes.length})</summary>
           {arretes.map((a) => <Ligne key={a.marchandId} a={a} />)}
+        </details>
+      )}
+      {autres.length > 0 && (
+        <details className="b-card" style={{ padding: '4px 16px', marginBottom: 16 }}>
+          <summary className="titre-section" style={{ padding: '12px 0', cursor: 'pointer' }}>Pas des abonnements : factures, assurances, frais des biens ({autres.length}, {montant(autres.reduce((x, a) => x + a.parMoisCents, 0))}/mois)</summary>
+          <p className="note b-muted">Prélevés chaque mois ou chaque année, mais ce sont des frais fixes : ils ne comptent pas dans le coût des abonnements. Rangés dans le chalet ou le duplex, ils comptent aussi dans les frais de ce bien.</p>
+          {autres.map((a) => <LigneFrais key={a.marchandId} a={a} />)}
         </details>
       )}
       <p className="note b-muted">

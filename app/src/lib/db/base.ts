@@ -28,7 +28,7 @@ export const CATEGORIES_BASE: Cat[] = [
   ['maison', 'Maison et services', 'Maison', 'depense', 'Taxes, électricité, Bell, ménage, entretien.'],
   ['comptant', 'Argent comptant et achats par débit', 'Comptant', 'depense', 'Retraits au guichet et paiements par carte de débit dont on ne connaît pas le détail.'],
   ['auto', 'Auto et transport', 'Auto', 'depense', 'Essence, entretien, stationnement, transport en commun. Sans le prêt auto.'],
-  ['assurances', 'Assurances auto et habitation', 'Assurances', 'depense', 'Primes d’assurance auto, habitation et chalet.'],
+  ['assurances', 'Assurances', 'Assurances', 'depense', 'Primes d’assurance auto, habitation, chalet et assurance des prêts.'],
   ['famille', 'Famille, éducation, dons', 'Famille', 'depense', 'Études, activités des enfants, dons.'],
   ['sante', 'Santé, soins, animaux', 'Santé', 'depense', 'Pharmacie, soins, vétérinaire.'],
   ['frais', 'Frais bancaires et administration', 'Frais', 'depense', 'Frais de compte, de conversion, d’administration.'],
@@ -57,4 +57,7 @@ export function semerBase(bd: BD) {
     .onConflictDoNothing()
     .run()
   bd.run(sql`insert or ignore into parametre (cle, valeur) values ('inflation', '2.1')`)
+  // 7 déc. 2026 : une seule catégorie pour toutes les assurances (auto, habitation, chalet, prêts). Seulement si
+  // l'ancien nom n'a pas été changé à la main.
+  bd.run(sql`update categorie set nom = 'Assurances', description = 'Primes d’assurance auto, habitation, chalet et assurance des prêts.' where id = 'assurances' and nom = 'Assurances auto et habitation'`)
 }

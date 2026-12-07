@@ -5,6 +5,7 @@ import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm'
 import type { BD } from './db'
 import * as s from './db/schema'
 import { nomMoisAnnee } from './format'
+import { creer, modifier, type Qui } from './journal'
 
 export type EtatMois = 'complet' | 'incomplet' | 'vide'
 /** `attendu` : le relevé qui couvrira la fin du mois n'est pas encore dû (le cycle du compte n'est pas fini, plus
@@ -32,7 +33,7 @@ const finMois = (m: string) => {
   return d.toISOString().slice(0, 10)
 }
 
-type Plage = { debut: string; fin: string; zero: boolean }
+type Plage = { debut: string; fin: string; zero: boolean; ouverture?: number | null; cloture?: number | null }
 
 /** Les périodes couvertes par les relevés publiés d'un compte, fusionnées. Une carte à zéro couvre jusqu'au relevé suivant. */
 function plages(t: BD, compteId: string, carte: boolean): Plage[] {
@@ -49,17 +50,22 @@ function plages(t: BD, compteId: string, carte: boolean): Plage[] {
     const fin = r.fin!
     const debut = r.debut ?? jour(fin, -30)
     const p = parFin.get(fin)
-    if (!p || r.date === fin) parFin.set(fin, { debut: p && p.debut < debut ? p.debut : debut, fin, zero: carte && r.date === fin && r.solde === 0 })
+    const ouverture = r.date === jour(debut, -1) ? r.solde : (p?.ouverture ?? null)
+    if (!p || r.date === fin) parFin.set(fin, { debut: p && p.debut < debut ? p.debut : debut, fin, zero: carte && r.date === fin && r.solde === 0, ouverture, cloture: r.date === fin ? r.solde : (p?.cloture ?? null) })
+    else p.ouverture = ouverture
   }
   const triees = [...parFin.values()].sort((a, b) => a.debut.localeCompare(b.debut))
   const res: Plage[] = []
   for (const p of triees) {
     const der = res[res.length - 1]
-    // Fusion : contigu (au joint près), chevauchant, ou après une carte à zéro (pas de relevé sans activité).
-    if (der && (p.debut <= jour(der.fin, JOINT_JOURS + 1) || der.zero)) {
+    // Fusion : contigu (au joint près), chevauchant, après une carte à zéro, ou une carte dont le relevé suivant
+    // s'ouvre au solde où le précédent a fermé : une carte peu utilisée n'a pas de relevé sans opération.
+    const sansActivite = carte && der && der.cloture != null && p.ouverture != null && der.cloture === p.ouverture
+    if (der && (p.debut <= jour(der.fin, JOINT_JOURS + 1) || der.zero || sansActivite)) {
       if (p.fin > der.fin) {
         der.fin = p.fin
         der.zero = p.zero
+        der.cloture = p.cloture
       }
     } else res.push({ ...p })
   }
@@ -74,6 +80,26 @@ function touche(ps: Plage[], de: string, a: string): boolean {
   return ps.some((p) => p.debut <= a && p.fin >= de)
 }
 
+/** Les relevés que vous avez dit inexistants (aucune opération ce mois-là, par exemple) : ils ne manquent plus.
+ *  Gardés dans un réglage, au journal, donc annulables ; rétablis depuis Réglages › Comptes. */
+export const CLE_SANS_RELEVE = 'releves-sans-objet'
+export type SansReleve = { compteId: string; mois: string }
+
+export function relevesSansObjet(t: BD): SansReleve[] {
+  const v = t.select().from(s.parametre).where(eq(s.parametre.cle, CLE_SANS_RELEVE)).get()?.valeur
+  return Array.isArray(v) ? (v as SansReleve[]).filter((x) => x && typeof x.compteId === 'string' && /^\d{4}-\d{2}$/.test(x.mois)) : []
+}
+
+/** Marque (ou rétablit) le relevé d'un compte pour un mois. */
+export function marquerSansReleve(t: BD, x: SansReleve, inexistant: boolean, qui: Qui, nomCompte: string) {
+  const avant = relevesSansObjet(t)
+  const sans = avant.filter((y) => !(y.compteId === x.compteId && y.mois === x.mois))
+  const valeur = inexistant ? [...sans, x].sort((a, b) => a.mois.localeCompare(b.mois)) : sans
+  const resume = inexistant ? `Pas de relevé pour ${nomCompte}, ${nomMoisAnnee(x.mois)} (aucune opération)` : `Relevé de ${nomCompte}, ${nomMoisAnnee(x.mois)}, attendu de nouveau`
+  if (t.select().from(s.parametre).where(eq(s.parametre.cle, CLE_SANS_RELEVE)).get()) modifier(t, 'parametre', CLE_SANS_RELEVE, { valeur }, qui, resume)
+  else creer(t, 'parametre', { cle: CLE_SANS_RELEVE, valeur }, qui, resume)
+}
+
 /** Pour chaque mois, les comptes du flux (chèques, cartes, marges) dont le relevé ne couvre pas tout le mois. */
 export function couverture(t: BD, mois: string[], aujourdhui = new Date().toISOString().slice(0, 10)): CouvertureMois[] {
   const cs = t
@@ -86,6 +112,7 @@ export function couverture(t: BD, mois: string[], aujourdhui = new Date().toISOS
     .map((c) => ({ c, nom: `${c.nom}${c.derniers4 ? ` ··${c.derniers4}` : ''}`, ps: plages(t, c.id, c.type === 'carte') }))
     // Un compte sans aucun relevé n'a pas de date d'ouverture connue : « Ce qui manque » le signale déjà.
     .filter((x) => x.ps.length > 0)
+  const sansObjet = new Set(relevesSansObjet(t).map((x) => `${x.compteId}|${x.mois}`))
   return mois.map((m) => {
     const de = `${m}-01`
     let a = finMois(m)
@@ -97,7 +124,7 @@ export function couverture(t: BD, mois: string[], aujourdhui = new Date().toISOS
       // Un compte ouvert après le mois ne manque pas.
       if (x.ps[0].debut > jour(a, -JOINT_JOURS)) continue
       if (touche(x.ps, de, a)) unRecu = true
-      if (!couvre(x.ps, de, a, true)) {
+      if (!couvre(x.ps, de, a, true) && !sansObjet.has(`${x.c.id}|${m}`)) {
         // Le trou est après le dernier relevé et le suivant n'est pas encore dû : en attente, pas manquant.
         const der = x.ps[x.ps.length - 1]
         const attendu = der.fin >= jour(de, -JOINT_JOURS) && der.fin < a && jour(der.fin, CYCLE_JOURS + RECEPTION_JOURS) >= aujourdhui
@@ -116,7 +143,7 @@ export type ResumeCouverture = {
   /** Mois qui ont au moins un relevé (complets ou incomplets). */
   mesures: number
   total: number
-  manquants: { mois: string; compte: string; attendu?: boolean }[]
+  manquants: { mois: string; compte: string; compteId?: string; attendu?: boolean }[]
   /** « complet », « il manque Visa ··0002 de novembre 2026 », « 9 mois mesurés sur 12 ». */
   phrase: string
 }
@@ -124,8 +151,11 @@ export type ResumeCouverture = {
 export function resumeCouverture(c: CouvertureMois[]): ResumeCouverture {
   const complets = c.filter((x) => x.etat === 'complet').length
   const mesures = c.filter((x) => x.etat !== 'vide').length
-  const manquants = c.flatMap((x) => x.manquants.map((m) => ({ mois: x.mois, compte: m.compte, ...(m.attendu ? { attendu: true } : {}) })))
+  const manquants = c.flatMap((x) => x.manquants.map((m) => ({ mois: x.mois, compte: m.compte, ...(m.compteId ? { compteId: m.compteId } : {}), ...(m.attendu ? { attendu: true } : {}) })))
   const attendus = manquants.filter((m) => m.attendu).length
+  // Les relevés pas encore dus ne manquent pas : la phrase parle des autres, puis les mentionne à part.
+  const enRetard = manquants.filter((m) => !m.attendu)
+  const enPlus = enRetard.length && attendus ? `, et ${attendus === 1 ? '1 relevé pas encore dû' : `${attendus} relevés pas encore dus`}` : ''
   let phrase: string
   if (complets === c.length) phrase = 'complet'
   else if (mesures === c.length && manquants.length && attendus === manquants.length) {
@@ -134,11 +164,12 @@ export function resumeCouverture(c: CouvertureMois[]): ResumeCouverture {
   }
   else if (mesures < c.length) {
     phrase = `${mesures} mois mesurés sur ${c.length}`
-    if (manquants.length) phrase += `, et ${manquants.length === 1 ? `il manque ${manquants[0].compte} de ${nomMoisAnnee(manquants[0].mois)}` : `${manquants.length} relevés manquent`}`
-  } else if (manquants.length === 1) phrase = `il manque ${manquants[0].compte} de ${nomMoisAnnee(manquants[0].mois)}`
+    if (enRetard.length) phrase += `, et ${enRetard.length === 1 ? `il manque ${enRetard[0].compte} de ${nomMoisAnnee(enRetard[0].mois)}` : `${enRetard.length} relevés manquent`}`
+  } else if (enRetard.length === 1) phrase = `il manque ${enRetard[0].compte} de ${nomMoisAnnee(enRetard[0].mois)}${enPlus}`
   else {
-    const comptes = [...new Set(manquants.map((m) => m.compte))]
-    phrase = comptes.length === 1 ? `il manque ${comptes[0]} de ${manquants.length} mois` : `il manque ${manquants.length} relevés, dans ${c.length - complets} mois`
+    const comptes = [...new Set(enRetard.map((m) => m.compte))]
+    const nMois = new Set(enRetard.map((m) => m.mois)).size
+    phrase = (comptes.length === 1 ? `il manque ${comptes[0]} de ${enRetard.length} mois` : `il manque ${enRetard.length} relevés, dans ${nMois} mois`) + enPlus
   }
   return { complets, attendus, mesures, total: c.length, manquants, phrase }
 }

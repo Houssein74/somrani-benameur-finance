@@ -876,7 +876,7 @@ const recommandation: Detecteur = {
       })
     }
     // c. Doublons de services : deux services de la même famille encore payés.
-    const actifs = memo(ctx, 'abonnements', () => abonnements(bd)).filter((a) => a.statut === 'actif' && a.payeCes3Mois && a.parMoisCents > 0)
+    const actifs = memo(ctx, 'abonnements', () => abonnements(bd)).filter((a) => a.genre === 'abonnement' && a.statut === 'actif' && a.payeCes3Mois && a.parMoisCents > 0)
     for (const f of FAMILLES_SERVICES) {
       const g = actifs.filter((a) => f.motif.test(a.nom)).sort((a, b) => b.parMoisCents - a.parMoisCents)
       if (g.length < 2) continue
