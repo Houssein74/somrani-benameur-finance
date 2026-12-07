@@ -37,3 +37,14 @@ export function fourchette(basCents: number, hautCents: number): string {
   if (Math.round(a / 100) === Math.round(b / 100)) return montant(a, signe)
   return `entre ${montant(a, signe)} et ${montant(b, signe)}`
 }
+
+/**
+ * Typographie française (audit UI, lot 3) : espace fine insécable avant ? ! ; : et dans les guillemets,
+ * pour qu'un « ? » ne tombe jamais seul à la ligne. Sans effet sur un texte déjà correct.
+ */
+export function typo<T>(t: T): T {
+  if (typeof t !== 'string') return t
+  return t
+    .replace(/[  ]([?!;:»])/g, ' $1')
+    .replace(/«[  ]/g, '« ') as T
+}

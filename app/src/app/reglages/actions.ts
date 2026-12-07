@@ -8,7 +8,8 @@ import { bd, etatBase, modeDemo } from '@/lib/db'
 import { reprendreRejeu, restaurer } from '@/lib/rejeu/reprise'
 import { estimerPaiements } from '@/lib/ingestion/estimation'
 import { dette, evaluation, solde, TYPES_COMPTE } from '@/lib/db/schema'
-import { and, eq } from 'drizzle-orm'
+import { and, desc, eq, gt, isNull, ne } from 'drizzle-orm'
+import { journal as tableJournal } from '@/lib/db/schema'
 import { idMembreCourant } from '@/lib/identite'
 import { annuler, creer, ErreurJournal, modifier } from '@/lib/journal'
 import { headers } from 'next/headers'
@@ -190,6 +191,44 @@ export async function annulerModification(f: FormData) {
     retour('/reglages/systeme', { erreur: e instanceof ErreurJournal ? e.message : 'Annulation impossible.' })
   }
   retour('/reglages/systeme', { ok: 'Modification annulée.' })
+}
+
+/**
+ * « Annuler » du bandeau (audit UI, lot 1) : défait ce que la dernière action de ce membre vient d'inscrire au journal,
+ * c'est-à-dire ses entrées plus récentes que `depuis` (le journal au moment de l'envoi) et faites dans les 5 secondes
+ * de la plus récente. Du plus récent au plus ancien, comme dans Réglages › Système.
+ */
+export async function annulerDerniereAction(f: FormData) {
+  const q = await qui()
+  const depuis = Number(f.get('depuis'))
+  const brut = String(f.get('retour') ?? '/')
+  const chemin = brut.startsWith('/') && !brut.startsWith('//') ? brut : '/'
+  const b = bd()
+  const entrees = Number.isFinite(depuis)
+    ? b
+        .select({ id: tableJournal.id, quand: tableJournal.quand })
+        .from(tableJournal)
+        .where(and(gt(tableJournal.id, depuis), eq(tableJournal.qui, q), isNull(tableJournal.annulePar), ne(tableJournal.action, 'annuler'), ne(tableJournal.action, 'reprendre')))
+        .orderBy(desc(tableJournal.id))
+        .all()
+    : []
+  const recentes = entrees.filter((e) => Date.parse(entrees[0].quand) - Date.parse(e.quand) <= 5000)
+  if (!recentes.length) retourAnnule(chemin, { erreur: 'Rien à annuler : cette modification est peut-être déjà défaite. Le journal complet est dans Réglages › Système.' })
+  try {
+    for (const e of recentes) annuler(b, e.id, q)
+  } catch (e) {
+    retourAnnule(chemin, { erreur: e instanceof ErreurJournal ? e.message : 'Annulation impossible. Le journal complet est dans Réglages › Système.' })
+  }
+  retourAnnule(chemin, { ok: 'C’est annulé.' })
+}
+
+function retourAnnule(chemin: string, o: { ok?: string; erreur?: string }): never {
+  revalidatePath('/', 'layout')
+  const [base, requete = ''] = chemin.split('?')
+  const p = new URLSearchParams(requete)
+  for (const [k, v] of Object.entries(o)) if (v) p.set(k, v)
+  p.set('annule', '1')
+  redirect(`${base}?${p}`)
 }
 
 /** Les relevés du rejeu deviennent les données de l'app ; la base d'avant est sauvegardée d'abord. */

@@ -17,6 +17,6 @@ export async function droitsReerAction(f: FormData) {
     enregistrerDroitsReer(bd(), annee, cents)
     q.set('ok', cents == null ? 'Droits REER retirés.' : 'Droits REER enregistrés.')
   }
-  revalidatePath('/analyses/fiscalite')
+  revalidatePath('/', 'layout')
   redirect(`/analyses/fiscalite?${q}`)
 }

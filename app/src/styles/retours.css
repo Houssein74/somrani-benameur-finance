@@ -1,0 +1,37 @@
+/* Retours de l'interface (audit UI du 7 déc. 2026, lot 1) : bouton en cours, bandeau flottant, chargement, pages d'état. */
+/* Un bouton qui envoie : il garde sa taille, son texte s'efface derrière une roue, il refuse le deuxième toucher. */
+button[data-envoi]{position:relative;color:transparent!important;pointer-events:none}
+button[data-envoi]>*{visibility:hidden}
+button[data-envoi]::after{content:"";position:absolute;top:50%;left:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;border:2px solid var(--ink);border-right-color:transparent;animation:b-spin .8s linear infinite}
+.b-btn--pri[data-envoi]::after{border-color:var(--on-ink);border-right-color:transparent}
+@media (prefers-reduced-motion:reduce){button[data-envoi]::after{animation:none;border-right-color:currentColor;opacity:.6}}
+/* Bandeau : fixe, en bas, au-dessus des onglets ; il ne pousse rien. */
+.b-bandeau-zone{position:fixed;left:0;right:0;bottom:calc(72px + env(safe-area-inset-bottom,0px));z-index:60;display:flex;justify-content:center;padding:0 var(--s-3);pointer-events:none}
+@media (min-width:960px){.b-bandeau-zone{bottom:24px;left:232px}}
+.b-bandeau{pointer-events:auto;display:flex;align-items:center;gap:var(--s-2);max-width:560px;width:100%;min-height:52px;padding:6px 6px 6px 14px;border-radius:var(--r-md);background:var(--ink);color:var(--on-ink);box-shadow:0 8px 28px rgba(13,20,16,.22);animation:b-monte var(--duree-feuille) ease-out}
+.b-bandeau.is-erreur{background:var(--problem-soft);color:var(--problem);border:1px solid var(--problem)}
+.b-bandeau-icone{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font:700 13px/1 var(--font-sans);background:color-mix(in srgb,currentColor 18%,transparent)}
+.b-bandeau-texte{flex:1;margin:0;font:500 14px/20px var(--font-sans)}
+.b-bandeau form{display:contents}
+.b-bandeau-btn{flex:none;min-height:44px;padding:0 12px;border:0;border-radius:var(--r-sm);background:none;color:inherit;font:600 14px/1 var(--font-sans);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.b-bandeau-fermer{flex:none;width:44px;height:44px;border:0;border-radius:var(--r-sm);background:none;color:inherit;font:400 22px/1 var(--font-sans);cursor:pointer;opacity:.8}
+.b-bandeau-btn:hover,.b-bandeau-fermer:hover{background:color-mix(in srgb,currentColor 12%,transparent)}
+.b-bandeau :focus-visible{outline:2px solid currentColor;outline-offset:2px}
+@keyframes b-monte{from{transform:translateY(12px);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.b-bandeau{animation:none}}
+/* Chargement : la forme de l'écran, pas une roue. */
+.b-chargement{display:block}
+.b-chargement-cartes{display:grid;gap:var(--s-3)}
+.b-chargement-carte{display:grid;gap:10px}
+/* Pages « introuvable » et « erreur ». */
+.b-page-etat{min-height:60vh;align-content:center}
+.b-page-etat h1{margin:var(--s-2) 0 0}
+.b-page-etat p{max-width:40ch}
+.jeton-confirmer{display:grid;gap:var(--s-3)}
+/* Navigation : l'onglet touché s'allume tout de suite (useLinkStatus), l'ancien s'éteint. */
+.b-encours{display:none}
+.b-tab:has(.b-encours.is-pending){color:var(--ink);font-weight:600}
+.b-tab:has(.b-encours.is-pending)::before{content:"";position:absolute;top:-7px;left:28%;right:28%;height:3px;border-radius:0 0 3px 3px;background:var(--ink)}
+.b-tabbar:has(.is-pending) .b-tab[aria-current="page"]:not(:has(.is-pending)){color:var(--ink-muted);font-weight:500}
+.b-tabbar:has(.is-pending) .b-tab[aria-current="page"]:not(:has(.is-pending))::before{opacity:0}
+.side a:has(.b-encours.is-pending){background:var(--surface-sunk);color:var(--ink)}

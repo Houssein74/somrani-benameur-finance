@@ -41,8 +41,6 @@ export default async function PageSimulateur({ searchParams }: { searchParams: P
   const pre = preReglages(b)
   const gardes = scenariosEnregistres(bd())
   const initial = leviersDuLien(pre[0].p, sp)
-  const ok = typeof sp.ok === 'string' ? sp.ok : undefined
-  const erreur = typeof sp.erreur === 'string' ? sp.erreur : undefined
   const aujourdhui = new Date().toISOString().slice(0, 10)
   return (
     <>
@@ -58,12 +56,6 @@ export default async function PageSimulateur({ searchParams }: { searchParams: P
         reee={question === 'etudes' ? soldeReee() : 0}
         enregistrer={scenarioAction}
         retirer={retirerScenarioAction}
-        messages={
-          <>
-            {ok && <p className="ok-msg" role="status">{ok}</p>}
-            {erreur && <p className="err-msg" role="alert">{erreur}</p>}
-          </>
-        }
       />
     </>
   )

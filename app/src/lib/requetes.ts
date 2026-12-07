@@ -152,3 +152,7 @@ export function paiementsCoupes(): { exacts: number; estimes: number; parPret: E
   }
   return { exacts: n('ventilation'), estimes: n('estimation'), parPret: [...par.values()].sort((a, b) => a.pret.localeCompare(b.pret)) }
 }
+
+/** La dernière entrée du journal écrite par ce membre : le bandeau « Annuler » ne défait que ce qui vient après. */
+export const dernierJournal = (qui: string): number =>
+  bd().select({ id: sql<number>`coalesce(max(${s.journal.id}), 0)` }).from(s.journal).where(eq(s.journal.qui, qui)).get()?.id ?? 0

@@ -1,6 +1,6 @@
 'use client'
 // Navigation : 5 onglets en bas sur téléphone, colonne à gauche sur ordinateur (option A, validée le 4 déc.).
-import Link from 'next/link'
+import Link, { useLinkStatus } from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Icone } from './ui'
 import type { NomIcone } from './icones'
@@ -21,6 +21,12 @@ export const ONGLETS: { id: NomIcone; nom: string; href: string; sous?: [string,
 
 const REGLAGES: [string, string][] = GROUPES_REGLAGES.flatMap(([, l]) => l.map(([nom, href]): [string, string] => [href, nom]))
 
+/** Le lien touché s'allume tout de suite, avant que l'écran arrive (audit UI, lot 1). */
+function EnCours() {
+  const { pending } = useLinkStatus()
+  return <span className={`b-encours${pending ? ' is-pending' : ''}`} aria-hidden="true" />
+}
+
 /** Sur ordinateur, les écrans de l'onglet ouvert s'affichent juste dessous (option A). */
 function SousEcrans({ path, sous }: { path: string; sous: [string, string][] }) {
   return (
@@ -28,6 +34,7 @@ function SousEcrans({ path, sous }: { path: string; sous: [string, string][] }) 
       {sous.map(([href, nom]) => (
         <Link key={href} className="sub" href={href} aria-current={path === href || path.startsWith(href + '/') ? 'page' : undefined}>
           {nom}
+          <EnCours />
         </Link>
       ))}
     </>
@@ -52,6 +59,7 @@ export function Navigation({ aVerifier }: { aVerifier: number }) {
             <Link href={o.href} aria-current={path === o.href ? 'page' : actif(path, o.href) ? 'true' : undefined}>
               <Icone nom={o.id} />
               {o.nom}
+              <EnCours />
               {o.id === 'deposer' && badge && <span className="b-badge" aria-label={`${aVerifier} cas à vérifier`}>{badge}</span>}
             </Link>
             {o.sous && actif(path, o.href) && <SousEcrans path={path} sous={o.sous} />}
@@ -62,6 +70,7 @@ export function Navigation({ aVerifier }: { aVerifier: number }) {
           <Link href="/reglages" aria-current={path === '/reglages' ? 'page' : path.startsWith('/reglages/') ? 'true' : undefined}>
             <Icone nom="reglages" />
             Réglages
+            <EnCours />
           </Link>
           {path.startsWith('/reglages') && <SousEcrans path={path} sous={REGLAGES} />}
         </div>
@@ -70,6 +79,7 @@ export function Navigation({ aVerifier }: { aVerifier: number }) {
         {ONGLETS.map((o) => (
           <Link key={o.id} className="b-tab" href={o.href} aria-current={actif(path, o.href) ? 'page' : undefined}>
             <Icone nom={o.id} />
+            <EnCours />
             <span>
               {o.nom}
               {o.id === 'deposer' && badge && (

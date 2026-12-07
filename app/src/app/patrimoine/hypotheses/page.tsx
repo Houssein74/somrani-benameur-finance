@@ -35,8 +35,6 @@ export default async function CeQueLaProjectionSuppose({ searchParams }: { searc
         titre={titre}
         contexte={<>Chaque valeur que la projection suppose, et d’où elle vient. Pour en changer une, « Modifier » ouvre la bonne étape de la <Link href="/reglages/mise-en-route">mise en route</Link> ({faites} sur {total} faites).</>}
       />
-      {sp.ok && <p className="ok-msg" role="status">{sp.ok}</p>}
-      {sp.erreur && <p className="err-msg" role="alert">{sp.erreur}</p>}
       {sp.import && (
         <div className="b-card mer-import">
           {lien ? (

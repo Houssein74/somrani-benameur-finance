@@ -25,6 +25,6 @@ export async function revoquerJetonAction() {
   if (!m) throw new Error('Membre non reconnu.')
   revoquerJeton()
   console.log(`[mcp] jeton révoqué par ${m}`)
-  revalidatePath('/reglages/acces')
+  revalidatePath('/', 'layout')
   redirect(`/reglages/acces?ok=${encodeURIComponent('Jeton révoqué : Claude Desktop ne peut plus lire Boussole.')}`)
 }

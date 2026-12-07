@@ -5,7 +5,7 @@
 // suppose. Une seule porte : `?question=retraite|rentes|chalet|renouvellement|etudes` met en haut les leviers et la
 // phrase de cette question. Le moteur tourne dans le navigateur ; il n'est lu que par `lancer` et `lecture.ts`.
 import Link from 'next/link'
-import { useDeferredValue, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { calendrier, lancer, reglesDe, type Base, type Resultat } from '@/lib/simulateur/moteur'
 import { FRV_AGE_LIBRE } from '@/lib/simulateur/frv'
 import type { BaseConstruite } from '@/lib/simulateur/base'
@@ -13,7 +13,7 @@ import type { Leviers, Scenario } from '@/lib/simulateur/scenarios'
 import { conseils as conseilsDuMoteur, effetsParLevier, fluxMesure, fourchetteBudget, pontBudget, prochainTerme, type Conseil, type Effet } from '@/lib/simulateur/lecture'
 import { Comparatif, DouVient, Tete } from '@/components/ui'
 import { Projection } from '@/components/projection'
-import { fourchette } from '@/lib/format'
+import { fourchette, typo } from '@/lib/format'
 import { changer, K, Levier, M, pct, quand, signe, tousLesReglages, type Ctl } from '@/components/simulateur-commun'
 import {
   calculEtudes, comparerChalet, ETUDES_DEPART, PanneauChalet, PanneauEtudes, PanneauRenouvellement, PanneauRetraite, PanneauRetraits, phraseChalet, phraseEtudes,
@@ -113,7 +113,7 @@ function TexteEffet({ e, an }: { e?: Effet; an: number }) {
   if (!e) return null
   const d = e.detteRetraite
   const b = e.budgetAn1
-  if (Math.abs(d) < 500 && Math.abs(b) < 5) return <>Aucun effet</>
+  if (Math.abs(d) < 500 && Math.abs(b) < 5) return <span className="sim-nul">Aucun effet</span>
   const parts: string[] = []
   if (Math.abs(d) >= 500) parts.push(d < 0 ? `retire ${K(-d)} de dette à la retraite` : `ajoute ${K(d)} de dette à la retraite`)
   if (Math.abs(b) >= 5) parts.push(`${signe(b)} par mois en ${an}`)
@@ -122,8 +122,10 @@ function TexteEffet({ e, an }: { e?: Effet; an: number }) {
 }
 
 /** Un écart de la barre des résultats : un mot et un signe, la couleur seulement en plus. */
-function Ecart({ d, f, mieux, seuil = 1 }: { d: number; f: (v: number) => string; mieux: (d: number) => boolean; seuil?: number }) {
+function Ecart({ d, f, mieux, seuil = 1, mots }: { d: number; f: (v: number) => string; mieux: (d: number) => boolean; seuil?: number; mots?: [string, string] }) {
   if (Math.abs(d) < seuil) return <span className="sim-ecart">pareil</span>
+  // Audit UI (lot 2) : dans la barre, l'écart se dit en mots (« de mieux »), pas seulement par un signe et une couleur.
+  if (mots) return <span className={`sim-ecart ${mieux(d) ? 'sim-bon' : 'sim-mauvais'}`}>{f(Math.abs(d))} {mieux(d) ? mots[0] : mots[1]}</span>
   return <span className={`sim-ecart ${mieux(d) ? 'sim-bon' : 'sim-mauvais'}`}>{signe(d, f)}</span>
 }
 
@@ -141,7 +143,7 @@ function CarteConseil({ c, appliquer }: { c: Conseil; appliquer: (x: Partial<Lev
   const mention = c.aSavoir.some((x) => /planificateur/i.test(x))
   return (
     <article className="sim-conseil">
-      <h3 className="titre-carte">{c.question}</h3>
+      <h3 className="titre-carte">{typo(c.question)}</h3>
       {rec ? (
         <p className="corps">
           <b>Le simulateur penche pour : {rec.libelle}.</b> {c.pourquoi}
@@ -259,6 +261,29 @@ export function Simulateur({ bc, scenarios, initial, question, prets, enfants, r
   const [choix, setChoix] = useState<string[]>(['actuel', 'rien'])
   const [etudes, setEtudes] = useState<ReglagesEtudes>(ETUDES_DEPART)
   const dialogue = useRef<HTMLDialogElement>(null)
+  // La barre des résultats passe sur une ligne quand elle colle en haut (le repère juste avant elle sort de l'écran).
+  const repere = useRef<HTMLDivElement>(null)
+  const [colle, setColle] = useState(false)
+  useEffect(() => {
+    const el = repere.current
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    const obs = new IntersectionObserver(([e]) => setColle(!e.isIntersecting && e.boundingClientRect.top < 0))
+    obs.observe(el)
+    return () => obs.disconnect()
+  }, [])
+  // La barre garde la même place dans la page quand elle rétrécit : rien ne saute sous le doigt.
+  const barre = useRef<HTMLDivElement>(null)
+  const hauteur = useRef<{ h: number; marge: number } | null>(null)
+  useLayoutEffect(() => {
+    const el = barre.current
+    if (!el) return
+    if (!colle) {
+      el.style.marginBottom = ''
+      hauteur.current = { h: el.offsetHeight, marge: parseFloat(getComputedStyle(el).marginBottom) || 0 }
+    } else if (hauteur.current) {
+      el.style.marginBottom = `${hauteur.current.marge + hauteur.current.h - el.offsetHeight}px`
+    }
+  }, [colle])
 
   const refSc = scenarios.find((s) => s.id === 'rien') ?? scenarios[0]
   const refNom = refSc.nom
@@ -335,12 +360,13 @@ export function Simulateur({ bc, scenarios, initial, question, prets, enfants, r
       <Tete sur={def?.titre ?? 'Serons-nous sans dette à la retraite ?'} titre={phrase} contexte={`Projection mois par mois jusqu’en ${base.anFin}, à partir de vos 12 derniers mois de relevés. Changez un levier : tout se recalcule.`} />
       {messages}
 
-      {/* 2. Les trois chiffres, collés en haut au défilement. */}
-      <div className="sim-barre" data-resultats role="region" aria-label="Ce que ça donne" aria-live="polite">
+      {/* 2. Les trois chiffres, collés en haut au défilement ; une fois collés, ils passent sur une ligne (audit UI, lot 2). */}
+      <div ref={repere} className="sim-repere" aria-hidden="true" />
+      <div ref={barre} className={`sim-barre${colle ? ' is-colle' : ''}`} data-resultats role="region" aria-label="Ce que ça donne" aria-live="polite">
         <div className="sim-chiffre" data-chiffre="dette">
           <span className="sim-chiffre-l">Dette à la retraite</span>
           <b className="b-num">{K(k.detteRetraite)}</b>
-          <Ecart d={k.detteRetraite - r.k.detteRetraite} f={K} mieux={(d) => d < 0} seuil={500} />
+          <Ecart d={k.detteRetraite - r.k.detteRetraite} f={K} mieux={(d) => d < 0} seuil={500} mots={['de moins', 'de plus']} />
         </div>
         <div className="sim-chiffre" data-chiffre="libre">
           <span className="sim-chiffre-l">Sans dette en</span>
@@ -348,10 +374,10 @@ export function Simulateur({ bc, scenarios, initial, question, prets, enfants, r
           <EcartAns a={libre} b={libreRef} />
         </div>
         <a className="sim-chiffre" data-chiffre="budget" href="#pont" onClick={() => setPontOuvert(true)}>
-          <span className="sim-chiffre-l">Budget {k.anPlein}, par mois</span>
+          <span className="sim-chiffre-l">Budget {k.anPlein}<span className="sim-pm">, par mois</span></span>
           <b className="b-num">{M(k.budgetAn1)}</b>
-          {Math.round(fr.bas) !== Math.round(fr.haut) && <span className="sim-fourchette">{fourchette(Math.round(fr.bas * 100), Math.round(fr.haut * 100))}</span>}
-          <Ecart d={k.budgetAn1 - r.k.budgetAn1} f={M} mieux={(d) => d > 0} seuil={5} />
+          {Math.round(fr.bas) !== Math.round(fr.haut) && <span className="sim-fourchette">{fourchette(Math.round(fr.bas * 100), Math.round(fr.haut * 100))} selon l’inflation et les taux</span>}
+          <Ecart d={k.budgetAn1 - r.k.budgetAn1} f={M} mieux={(d) => d > 0} seuil={5} mots={['de mieux', 'de moins']} />
         </a>
         <p className="sim-barre-ref">Écarts : par rapport à « {refNom} »</p>
       </div>
@@ -362,8 +388,9 @@ export function Simulateur({ bc, scenarios, initial, question, prets, enfants, r
         </p>
       )}
 
+      <div className="sim-corps">
       {/* 3. Les scénarios en cartes. */}
-      <section className="sim-bloc" aria-labelledby="sim-scenarios-t">
+      <section className="sim-bloc sim-col-g" aria-labelledby="sim-scenarios-t">
         <h2 id="sim-scenarios-t" className="titre-section sim-titre">Scénarios</h2>
         <div className="sim-cartes">
           {cartes.map(({ s, S: Sc, k: kc }) => {
@@ -433,7 +460,7 @@ export function Simulateur({ bc, scenarios, initial, question, prets, enfants, r
       </section>
 
       {/* 4. Cinq grands leviers, chacun avec son effet. 5. « Tous les réglages ». */}
-      <section className="sim-bloc" aria-labelledby="sim-leviers-t">
+      <section className="sim-bloc sim-col-g" aria-labelledby="sim-leviers-t">
         <h2 id="sim-leviers-t" className="titre-section sim-titre">Ce que vous pouvez changer</h2>
         <p className="note b-muted">Sous chaque levier, ce qu’il change par rapport à « {refNom} ».</p>
         {avertissements.map((t) => <p key={t} className="err-msg" role="note">{t}</p>)}
@@ -471,15 +498,19 @@ export function Simulateur({ bc, scenarios, initial, question, prets, enfants, r
       </dialog>
 
       {/* Le panneau propre à la question. Pour les rentes : les conseils montent ici. */}
+      <div className="sim-col-g sim-panneaux">
       {question === 'retraite' && <PanneauRetraite base={base} p={p} S={S} k={k} />}
       {question === 'retraite' && <PanneauRetraits base={base} p={p} appliquer={appliquer} />}
       {question === 'chalet' && chalet && <PanneauChalet p={p} c={chalet} />}
       {question === 'renouvellement' && <PanneauRenouvellement base={base} p={p} prets={prets} terme={terme} appliquer={appliquer} />}
       {question === 'etudes' && <PanneauEtudes enfants={enfants} reee={reee} an0={cal.anDebut} r={etudes} setR={setEtudes} e={calEtudes} />}
       {question === 'rentes' && <BlocConseils liste={rentes} appliquer={appliquer} titre="Quand commencer chaque rente" max={4} />}
+      </div>
 
       {/* 6. Un graphique à la fois. */}
-      <Projection base={base} p={p} S={S} refS={r.S} refNom={refNom} />
+      <div className="sim-graph">
+        <Projection base={base} p={p} S={S} refS={r.S} refNom={refNom} />
+      </div>
 
       {/* 7. D'où vient le budget de la première année. */}
       <section id="pont" className="b-card sim-bloc" aria-labelledby="sim-pont-t">
@@ -526,6 +557,7 @@ export function Simulateur({ bc, scenarios, initial, question, prets, enfants, r
           Ce que la projection suppose : inflation {pct(p.infl)} par an, rendement {pct(p.rend)}, hausse des salaires {pct(p.croiss)}, dépenses à la retraite {p.retDep} % d’aujourd’hui, impôt moyen à la retraite {p.impot} %. <Link href="/patrimoine/hypotheses">Voir et corriger ce que la projection suppose</Link>
         </p>
       </section>
+      </div>
     </>
   )
 }

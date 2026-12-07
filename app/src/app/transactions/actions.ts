@@ -10,7 +10,7 @@ import { corriger, marquerTransfert, separer, type Portee } from '@/lib/transact
 function retour(f: FormData, o: { ok?: string; erreur?: string }, garderOp = true): never {
   const garde = new URLSearchParams()
   const avant = new URLSearchParams(String(f.get('retour') ?? ''))
-  for (const k of ['q', 'mois', 'compte', 'nature', 'categorie', 'bien', 'marchand', ...(garderOp ? ['op'] : [])]) {
+  for (const k of ['q', 'mois', 'compte', 'nature', 'categorie', 'bien', 'marchand', 'du', 'au', 'n', ...(garderOp ? ['op'] : [])]) {
     const v = avant.get(k)
     if (v) garde.set(k, v)
   }

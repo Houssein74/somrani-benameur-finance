@@ -13,15 +13,23 @@ import { PiecesOperation } from '@/components/pieces-operation'
 
 export const dynamic = 'force-dynamic'
 
-type Params = Filtres & { op?: string; ok?: string; erreur?: string }
+type Params = Filtres & { op?: string; ok?: string; erreur?: string; n?: string }
 const CLES = ['q', 'mois', 'du', 'au', 'compte', 'nature', 'categorie', 'bien', 'marchand'] as const
 const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre']
 const moisLong = (m: string) => `${MOIS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`
 const PAR: Record<string, string> = { vous: 'votre correction', marchand: 'règle du marchand', classeur: 'le classeur', estimation: 'estimé par l’échéancier', ventilation: 'lu sur le relevé du prêt', separe: 'part d’un achat séparé' }
 
-function lien(f: Filtres, change: Partial<Params>): string {
+/** Audit UI (lot 2) : 50 opérations, puis « Voir 50 de plus ». */
+const PAR_PAGE = 50
+/** Les filtres des listes déroulantes (la recherche reste toujours visible). */
+const LISTES = ['mois', 'compte', 'nature', 'categorie', 'bien'] as const
+/** Ce que dit la source d'une ligne, seulement quand c'est utile (« fait par l'app » ou « relevé » sont la règle, pas l'exception). */
+const SOURCES_UTILES = new Set(['estimé', 'séparé', 'capture', 'export'])
+
+function lien(f: Filtres & { n?: string }, change: Partial<Params>): string {
   const p = new URLSearchParams()
   for (const k of CLES) if (f[k]) p.set(k, f[k]!)
+  if (f.n) p.set('n', f.n)
   for (const [k, v] of Object.entries(change)) {
     if (v) p.set(k, v)
     else p.delete(k)
@@ -35,7 +43,10 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
   const f: Filtres = Object.fromEntries(CLES.map((k) => [k, typeof sp[k] === 'string' && sp[k] ? sp[k] : undefined]))
   const b = bd()
   const tous = Object.values(f).every((v) => !v)
-  const { rows, n, totaux } = chercher(b, f)
+  const montrer = Math.min(Math.max(Number(sp.n) || PAR_PAGE, PAR_PAGE), 5000)
+  const { rows, n, totaux } = chercher(b, f, montrer)
+  // La profondeur affichée suit la ligne ouverte et la correction : on revient au même endroit de la liste.
+  const fp = { ...f, n: montrer > PAR_PAGE ? String(montrer) : undefined }
   const mois = moisConnus(b)
   if (!mois.length)
     return (
@@ -49,13 +60,24 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
   const biens = b.select().from(s.bien).all()
   const choisie = sp.op ? uneOperation(b, sp.op) : undefined
   const parMarchand = f.marchand ? marchandParMois(b, f.marchand) : null
-  const retour = new URLSearchParams(Object.entries({ ...f, op: sp.op }).filter(([, v]) => v) as [string, string][]).toString()
+  const retour = new URLSearchParams(Object.entries({ ...fp, op: sp.op }).filter(([, v]) => v) as [string, string][]).toString()
 
   const parMois = new Map<string, typeof rows>()
   for (const r of rows) {
     const m = r.o.dateOperation.slice(0, 7)
     parMois.set(m, [...(parMois.get(m) ?? []), r])
   }
+  const nomDe = (k: (typeof LISTES)[number], v: string): string => {
+    if (k === 'mois') return v.length === 4 ? `Année ${v}` : moisLong(v)
+    if (k === 'compte') return comptes.find((c) => c.id === v)?.nom ?? v
+    if (k === 'nature') return v === 'depenses' ? 'Dépenses' : v === 'aucune' ? 'Nature inconnue' : (NATURES_LIBELLE as Record<string, string>)[v] ?? v
+    if (k === 'categorie') return v === 'aucune' ? 'Sans catégorie' : (categories.find((c) => c.id === v)?.nom ?? v)
+    return biens.find((x) => x.id === v)?.nom ?? v
+  }
+  const actifs: [string, string][] = [
+    ...(f.q ? [['q', `« ${f.q} »`] as [string, string]] : []),
+    ...LISTES.filter((k) => f[k]).map((k): [string, string] => [k, nomDe(k, f[k]!)]),
+  ]
   const exporter = `/transactions/export?${new URLSearchParams(Object.entries(f).filter(([, v]) => v) as [string, string][])}`
 
   return (
@@ -76,45 +98,72 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
             {f.du || f.au ? <>{f.du ? `De ${moisLong(f.du)}` : 'Jusqu’'}{f.au ? `${f.du ? ' à' : 'à'} ${moisLong(f.au)}` : ''} · <Link href={lien(f, { du: undefined, au: undefined, op: undefined })}>toutes les dates</Link>. </> : null}
             Revenus {montant(totaux.revenus)}, dépenses {montant(totaux.depenses)} (intérêts compris, remboursements déduits).
             {totaux.autres.n > 0 && <> À part, ni revenus ni dépenses (virements entre vos comptes, paiements de carte, capital, épargne, à classer) : {montant(totaux.autres.entrees)} entrés, {montant(totaux.autres.sorties)} sortis.</>}
-            {' '}Touchez une ligne pour la corriger ; chaque correction est inscrite au journal et s’annule dans Réglages › Système.
+            {' '}Touchez une ligne pour la corriger.
           </>
         }
       />
       <Message ok={sp.ok} erreur={sp.erreur} />
 
       <form className="tx-filtres b-card" method="get" action="/transactions">
-        <input className="inp tx-q" type="search" name="q" defaultValue={f.q ?? ''} placeholder="Chercher un marchand, un montant…" aria-label="Recherche" />
-        <select className="inp" name="mois" defaultValue={f.mois ?? ''} aria-label="Période">
-          <option value="">Toutes les dates</option>
-          {[...new Set(mois.map((m) => m.slice(0, 4)))].map((a) => <option key={a} value={a}>Année {a}</option>)}
-          {mois.map((m) => <option key={m} value={m}>{moisLong(m)}</option>)}
-        </select>
-        <select className="inp" name="compte" defaultValue={f.compte ?? ''} aria-label="Compte">
-          <option value="">Tous les comptes</option>
-          {comptes.map((c) => <option key={c.id} value={c.id}>{c.nom}{c.derniers4 ? ` ··${c.derniers4}` : ''}</option>)}
-        </select>
-        <select className="inp" name="nature" defaultValue={f.nature ?? ''} aria-label="Nature">
-          <option value="">Toutes natures</option>
-          <option value="depenses">Dépenses, intérêts et remboursements</option>
-          {Object.entries(NATURES_LIBELLE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          <option value="aucune">Nature inconnue</option>
-        </select>
-        <select className="inp" name="categorie" defaultValue={f.categorie ?? ''} aria-label="Catégorie">
-          <option value="">Toutes catégories</option>
-          <option value="aucune">Sans catégorie</option>
-          {categories.map((c) => <option key={c.id} value={c.id}>{c.nom}</option>)}
-        </select>
-        <select className="inp" name="bien" defaultValue={f.bien ?? ''} aria-label="Bien">
-          <option value="">Tous les biens</option>
-          {biens.map((x) => <option key={x.id} value={x.id}>{x.nom}</option>)}
-        </select>
+        <div className="tx-cherche">
+          <input className="inp tx-q" type="search" name="q" defaultValue={f.q ?? ''} placeholder="Marchand ou montant…" aria-label="Recherche" />
+          <button className="b-btn b-btn--pri" type="submit">Chercher</button>
+        </div>
+        <details className="tx-plus">
+          <summary className="b-btn b-btn--sec">Filtres{actifs.length ? ` (${actifs.length})` : ''}</summary>
+          <div className="tx-listes">
+            <label className="champ"><span className="note">Période</span>
+              <select className="inp" name="mois" defaultValue={f.mois ?? ''}>
+                <option value="">Toutes les dates</option>
+                {[...new Set(mois.map((m) => m.slice(0, 4)))].map((a) => <option key={a} value={a}>Année {a}</option>)}
+                {mois.map((m) => <option key={m} value={m}>{moisLong(m)}</option>)}
+              </select>
+            </label>
+            <label className="champ"><span className="note">Compte</span>
+              <select className="inp" name="compte" defaultValue={f.compte ?? ''}>
+                <option value="">Tous les comptes</option>
+                {comptes.map((c) => <option key={c.id} value={c.id}>{c.nom}{c.derniers4 ? ` ··${c.derniers4}` : ''}</option>)}
+              </select>
+            </label>
+            <label className="champ"><span className="note">Nature</span>
+              <select className="inp" name="nature" defaultValue={f.nature ?? ''}>
+                <option value="">Toutes natures</option>
+                <option value="depenses">Dépenses, intérêts et remboursements</option>
+                {Object.entries(NATURES_LIBELLE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                <option value="aucune">Nature inconnue</option>
+              </select>
+            </label>
+            <label className="champ"><span className="note">Catégorie</span>
+              <select className="inp" name="categorie" defaultValue={f.categorie ?? ''}>
+                <option value="">Toutes catégories</option>
+                <option value="aucune">Sans catégorie</option>
+                {categories.map((c) => <option key={c.id} value={c.id}>{c.nom}</option>)}
+              </select>
+            </label>
+            <label className="champ"><span className="note">Bien</span>
+              <select className="inp" name="bien" defaultValue={f.bien ?? ''}>
+                <option value="">Tous les biens</option>
+                {biens.map((x) => <option key={x.id} value={x.id}>{x.nom}</option>)}
+              </select>
+            </label>
+            <div className="tx-boutons">
+              <button className="b-btn b-btn--pri" type="submit">Appliquer</button>
+            </div>
+          </div>
+        </details>
         {f.marchand && <input type="hidden" name="marchand" value={f.marchand} />}
         {f.du && <input type="hidden" name="du" value={f.du} />}
         {f.au && <input type="hidden" name="au" value={f.au} />}
-        <div className="tx-boutons">
-          <button className="b-btn b-btn--pri" type="submit">Filtrer</button>
-          {!tous && <Link className="b-btn b-btn--quiet" href="/transactions">Tout effacer</Link>}
-        </div>
+        {!tous && (
+          <div className="tx-actifs" aria-label="Filtres actifs">
+            {actifs.map(([k, mot]) => (
+              <Link key={k} className="tx-pastille" href={lien(f, { [k]: undefined, op: undefined })} aria-label={`Retirer le filtre ${mot}`}>
+                {mot} <span aria-hidden="true">×</span>
+              </Link>
+            ))}
+            <Link className="b-btn b-btn--quiet" href="/transactions">Tout effacer</Link>
+          </div>
+        )}
       </form>
 
       {parMarchand && (
@@ -125,7 +174,7 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
         </section>
       )}
 
-      {choisie && <Correction r={choisie} categories={categories} biens={biens} retour={retour} fermer={lien(f, { op: undefined })} semblables={nbSemblables(b, choisie.o)} />}
+      {choisie && <Correction r={choisie} categories={categories} biens={biens} retour={retour} fermer={lien(fp, { op: undefined })} semblables={nbSemblables(b, choisie.o)} parMois={choisie.o.marchandId && choisie.o.marchandId !== f.marchand ? lien(f, { marchand: choisie.o.marchandId, op: undefined }) : undefined} />}
 
       {!rows.length && <p className="corps b-muted">Aucune opération ne correspond à ces filtres.</p>}
       {[...parMois.entries()].map(([m, lignes]) => (
@@ -136,14 +185,12 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
               <li key={r.o.id} className={sp.op === r.o.id ? 'is-choisie' : undefined}>
                 <span className="d note b-muted">{dateCourte(r.o.dateOperation).replace(/ \d{4}$/, '')}</span>
                 <span className="x">
-                  <Link className="corps tx-lien" href={`${lien(f, { op: r.o.id })}#op`} scroll={false}>{r.o.descriptionMasquee}</Link>
+                  <Link className="corps tx-lien" href={`${lien(fp, { op: r.o.id })}#op`} scroll={false}>{r.o.descriptionMasquee}</Link>
                   <span className="note b-muted">
                     {r.categorie ?? (r.o.nature === 'transfert' ? 'Transfert' : 'À classer')}
-                    {r.bien ? ` · ${r.bien}` : ''} · {r.compte}{r.derniers4 ? ` ··${r.derniers4}` : ''} · {source(r.genre, r.o.regleId)}
+                    {r.bien ? ` · ${r.bien}` : ''} · {r.compte}{r.derniers4 ? ` ··${r.derniers4}` : ''}
+                    {SOURCES_UTILES.has(source(r.genre, r.o.regleId)) ? ` · ${source(r.genre, r.o.regleId)}` : ''}
                     {r.o.statut === 'en_attente_decision' ? ' · à vérifier' : ''}
-                    {r.marchand && r.o.marchandId !== f.marchand && (
-                      <> · <Link href={lien(f, { marchand: r.o.marchandId!, op: undefined })}>{r.marchand} par mois</Link></>
-                    )}
                   </span>
                 </span>
                 <span className="m b-num">{montant(r.o.montantCents, { decimales: true, signe: true })}</span>
@@ -152,7 +199,14 @@ export default async function Transactions({ searchParams }: { searchParams: Pro
           </ul>
         </section>
       ))}
-      {n > rows.length && <p className="note b-muted">Les {rows.length} plus récentes sur {n}. Filtrez pour voir les autres, ou exportez tout.</p>}
+      {n > rows.length && (
+        <div className="tx-suite">
+          <p className="note b-muted">{rows.length} sur {n}.</p>
+          <Link className="b-btn b-btn--sec" href={`${lien(f, { n: String(rows.length + PAR_PAGE) })}`} scroll={false}>
+            Voir {Math.min(PAR_PAGE, n - rows.length)} de plus
+          </Link>
+        </div>
+      )}
     </>
   )
 }
@@ -164,6 +218,7 @@ function Correction({
   retour,
   fermer,
   semblables,
+  parMois,
 }: {
   r: NonNullable<ReturnType<typeof uneOperation>>
   categories: (typeof s.categorie.$inferSelect)[]
@@ -171,6 +226,7 @@ function Correction({
   retour: string
   fermer: string
   semblables: number
+  parMois?: string
 }) {
   const o = r.o
   const peutRegle = !!r.marchand
@@ -195,6 +251,7 @@ function Correction({
         {dateCourte(o.dateOperation)} · {r.compte}{r.derniers4 ? ` ··${r.derniers4}` : ''} · {o.nature ? NATURES_LIBELLE[o.nature] : 'nature inconnue'}
         {r.categorie ? ` · ${r.categorie}${o.regleId && PAR[o.regleId] ? ` (${PAR[o.regleId]})` : ''}` : ' · sans catégorie'}
         {r.marchand ? ` · marchand ${r.marchand.nom}` : ''}
+        {r.marchand && parMois ? <> · <Link href={parMois}>{r.marchand.nom} mois par mois</Link></> : null}
       </p>
       <form action={corrigerAction} className="form">
         <input type="hidden" name="id" value={o.id} />

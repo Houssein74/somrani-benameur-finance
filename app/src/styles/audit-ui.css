@@ -1,0 +1,73 @@
+/* Audit UI du 7 déc. 2026, lots 2 et 3 : téléphone plus léger, zones à toucher, finition. Un seul fichier, pour relire d'un coup. */
+
+/* 5. Cartes d'Aujourd'hui : « nouveau » devient un point sur le rang ; « Ne plus me montrer » vit dans « Pourquoi ? ». */
+.b-item.is-nouveau .b-rank{position:relative}
+.b-item.is-nouveau .b-rank::after{content:"";position:absolute;top:-2px;right:-2px;width:10px;height:10px;border-radius:50%;background:var(--good);border:2px solid var(--surface)}
+.auj-items .b-item .b-actions{margin-bottom:0}
+.auj-moins{margin:var(--s-2) 0 0}
+.auj-moins .b-btn{padding:0;color:var(--ink)}
+
+/* 9. Zones à toucher d'au moins 44 px. */
+.b-why summary{min-height:44px}
+.b-why.calc summary{min-height:40px}
+.b-app input[type=checkbox],.app input[type=checkbox]{width:22px;height:22px;accent-color:var(--ink);flex:none;margin:0}
+.app label:has(>input[type=checkbox]),.app label:has(>input[type=radio]){min-height:44px;display:flex;align-items:center;gap:10px;cursor:pointer}
+.app input[type=radio]{width:20px;height:20px;accent-color:var(--ink);flex:none;margin:0}
+.auj-rep .auj-rep-lien{min-height:44px}
+/* Une ligne de liste se touche en entier : le lien principal s'étend à toute la ligne (lien « étiré »). */
+.b-file{position:relative}
+.b-file a.b-name::after{content:"";position:absolute;inset:0}
+.b-file a.note{position:relative;z-index:1;min-height:44px;display:inline-flex;align-items:center}
+.ops li{position:relative}
+.ops .tx-lien::after{content:"";position:absolute;inset:0}
+.ops li:hover{background:color-mix(in srgb,var(--surface-sunk) 60%,transparent)}
+/* Les libellés-liens des barres (catégories, postes) : la zone touchée dépasse le texte. */
+.g-lab a{display:inline-block;padding:10px 0;margin:-10px 0}
+/* « Voir plus » sous une liste raccourcie. */
+.b-voir-plus{margin-top:var(--s-3)}
+/* 6. Transactions : recherche toujours visible, listes repliées dans « Filtres », filtres actifs en pastilles, mois collant. */
+.tx-filtres{display:grid;gap:var(--s-2);grid-template-columns:minmax(0,1fr)}
+.tx-cherche{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--s-2)}
+.tx-filtres .tx-q{grid-column:auto}
+.tx-plus>summary{list-style:none;justify-self:start;width:max-content}
+.tx-plus>summary::-webkit-details-marker{display:none}
+.tx-plus[open]>summary{margin-bottom:var(--s-2)}
+.tx-listes{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(200px,100%),1fr));gap:var(--s-2);align-items:end}
+.tx-listes .champ{display:grid;gap:4px}
+.tx-actifs{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.tx-pastille{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border-radius:var(--r-pill);background:var(--ink);color:var(--on-ink);text-decoration:none;font:500 13px/1 var(--font-sans)}
+.mois-h{position:sticky;top:0;z-index:3;background:var(--bg);padding:8px 0;margin-bottom:0}
+.tx-suite{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s-2);margin-top:var(--s-3)}
+/* 7. Chaque mois en chiffres : un tableau compact, un mois par ligne. */
+.b-mois-wrap{overflow-x:auto}
+.b-mois-table{width:100%;border-collapse:collapse;font:400 14px/1.3 var(--font-sans)}
+.b-mois-table th,.b-mois-table td{padding:10px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+.b-mois-table thead th{font:600 12.5px/1.25 var(--font-sans);color:var(--ink-muted);white-space:normal;vertical-align:bottom}
+.b-mois-table th[scope=row],.b-mois-table thead th:first-child{text-align:left;font-weight:500}
+.b-mois-table th[scope=row] a{display:inline-block;padding:10px 0;margin:-10px 0}
+.b-mois-table .mesure-etat{display:block;font-size:12px}
+.b-mois-table tr:last-child>*{border-bottom:0}
+.b-mois-table td b{font-weight:600}
+@media (max-width:420px){.b-mois-table{font-size:13px}.b-mois-table th,.b-mois-table td{padding:9px 4px}}
+.budget-detail{grid-column:auto;margin-top:-4px}
+.budget-ajout{margin-top:var(--s-4)}
+.budget-ajout>summary{list-style:none;width:max-content;max-width:100%}
+.budget-ajout>summary::-webkit-details-marker{display:none}
+/* 8. Simulateur : « Aucun effet » discret ; barre collée sur une ligne ; deux colonnes sur grand écran. */
+.sim-effet .sim-nul{color:var(--ink-muted);font-weight:400}
+.sim-repere{height:1px;margin-bottom:-1px}
+.sim-barre.is-colle{padding-top:6px;padding-bottom:6px;gap:6px;box-shadow:0 6px 14px -10px rgba(13,20,16,.35)}
+.sim-barre.is-colle .sim-fourchette,.sim-barre.is-colle .sim-barre-ref{display:none}
+.sim-barre.is-colle .sim-chiffre{padding:4px 8px;gap:0}
+.sim-barre.is-colle .sim-chiffre b{font-size:16px;line-height:20px}
+.sim-barre.is-colle .sim-ecart{font-size:11.5px;line-height:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sim-barre.is-colle .sim-chiffre-l{font-size:11.5px;line-height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (min-width:1200px){
+  .app>main:has(.sim-corps){max-width:1320px}
+  .sim-corps{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);column-gap:var(--s-5);align-items:start}
+  .sim-corps>*{grid-column:1/-1}
+  .sim-corps>.sim-col-g{grid-column:1}
+  .sim-corps>.sim-graph{grid-column:2;grid-row:1/span 3;position:sticky;top:96px}
+  .sim-panneaux:empty{display:none}
+}
+.sim-barre.is-colle .sim-pm{display:none}

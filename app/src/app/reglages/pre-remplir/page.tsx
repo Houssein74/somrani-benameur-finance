@@ -26,8 +26,7 @@ export default async function PreRemplir({ searchParams }: { searchParams: Promi
     <>
       <Retour href="/reglages" libelle="Réglages" />
       <Tete titre="Ce que l’on sait déjà" contexte="Un lien reçu dans la conversation pose d’un coup ce qui est déjà connu : rien n’est enregistré avant votre clic, et tout passe par le journal (Réglages › Système), donc tout s’annule." />
-      {sp.ok && <p className="ok-msg" role="status">{sp.ok}</p>}
-      {erreur && <p className="err-msg" role="alert">{erreur}</p>}
+      {erreur && erreur !== sp.erreur && <p className="err-msg" role="alert">{erreur}</p>}
       {!sp.d && !sp.ok && <p className="corps b-muted">Ouvrez le lien reçu dans la conversation : il arrive ici avec son contenu.</p>}
       {a && (
         <div className="stack">
