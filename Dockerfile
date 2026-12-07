@@ -12,7 +12,10 @@ RUN npm ci
 
 FROM node:22-bookworm-slim AS build
 WORKDIR /src
-ENV NEXT_TELEMETRY_DISABLED=1
+# Construction sobre en mémoire (Docker Desktop sous Windows) : deux processus pour Next (next.config.ts) et un
+# plafond de mémoire par processus Node.
+ENV NEXT_TELEMETRY_DISABLED=1 \
+    NODE_OPTIONS=--max-old-space-size=1536
 COPY --from=deps /src/node_modules ./node_modules
 COPY app/ ./
 RUN npm test && npm run build && npm run build:rejeu
