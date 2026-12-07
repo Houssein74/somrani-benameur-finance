@@ -3,6 +3,7 @@ import { biens, categories, comptes, dernierSolde, membres, motifsDePaiements, p
 import { dateCourte, montant } from '@/lib/format'
 import { basculerReleveSansObjet, enregistrerBien, enregistrerCategorie, enregistrerCompte, enregistrerMembre } from '../actions'
 import { relevesSansObjet } from '@/lib/couverture'
+import { soldeSaisi } from '@/lib/solde-saisi'
 import { bd } from '@/lib/db'
 import { nomMoisAnnee } from '@/lib/format'
 import { Message } from '../Message'
@@ -20,6 +21,8 @@ type Ligne = ReturnType<typeof comptes>[number]
 function FormCompte({ r, mbs, bs }: { r?: Ligne; mbs: ReturnType<typeof membres>; bs: ReturnType<typeof biens> }) {
   const c = r?.c
   const d = r?.d
+  // Le dernier solde dû entré ici (0 compris : prêt remboursé), remontré pour qu'on voie ce qui est enregistré.
+  const connu = c ? soldeSaisi(bd(), c.id) : null
   return (
     <form action={enregistrerCompte} className="form">
       <input type="hidden" name="id" value={c?.id ?? ''} />
@@ -56,8 +59,8 @@ function FormCompte({ r, mbs, bs }: { r?: Ligne; mbs: ReturnType<typeof membres>
           <input className="inp" name="motifPaiement" defaultValue={d?.motifPaiement ?? ''} list="motifs-paiements" placeholder="ex. PRET AUTO" />
         </label>
         <div className="duo">
-          <label className="champ"><span>Solde dû connu ($)</span><input className="inp" name="soldeDu" inputMode="decimal" placeholder="ex. 10 000" /></label>
-          <label className="champ"><span>à la date du</span><input className="inp" type="date" min="1950-01-01" max="2099-12-31" name="soldeLe" /></label>
+          <label className="champ"><span>Solde dû connu ($)</span><input className="inp" name="soldeDu" inputMode="decimal" placeholder="ex. 10 000" defaultValue={connu ? dollars(connu.duCents) : ''} /></label>
+          <label className="champ"><span>à la date du</span><input className="inp" type="date" min="1950-01-01" max="2099-12-31" name="soldeLe" defaultValue={connu?.date ?? ''} /></label>
         </div>
         <p className="note b-muted" style={{ margin: 0 }}>
           Avec le taux, Boussole estime la part capital et la part intérêts de chaque paiement, quand le relevé du prêt ne les donne pas. Il part du solde connu le plus proche : celui d’un relevé, ou celui que vous donnez ici (contrat, appli du prêteur). Un prêt remboursé : entrez 0 $ à la date du remboursement, il sort des dettes et du simulateur. Les paiements d’avant le début du prêt (un ancien prêt au même texte) restent entiers.
