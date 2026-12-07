@@ -111,10 +111,13 @@ export function Projection({ base, p, S, refS, refNom }: { base: Base; p: Levier
     if (k === 'marge' && R.p.fusion) return 'fusionnée'
     return quand(R, R.fins[k])
   }
+  // Le taux que la projection applique vraiment : celui d'aujourd'hui, puis le taux supposé après une vraie fin de terme.
+  const tauxPuis = (avant: number, apres: number, tTerme: number | undefined) =>
+    tTerme != null && tTerme >= 0 && tTerme <= S.cal.T && Math.abs(apres - avant) >= 0.005 ? `${pct(avant, 2)}, puis ${pct(apres, 2)} dès ${quand(S, tTerme)}` : pct(avant, 2)
   const lignesDettes = [
     { k: 'marge', nom: noms.marge, solde: D.marge, taux: pct(p.tauxMarge, 2), paiement: 'intérêts seulement' },
-    { k: 'duplex', nom: noms.duplex, solde: D.teu, taux: pct(D.teuTaux, 2), paiement: M(D.teuP) },
-    { k: 'chalet', nom: noms.chalet, solde: D.chalet, taux: pct(D.chaletTaux, 2), paiement: M(D.chaletP) },
+    { k: 'duplex', nom: noms.duplex, solde: D.teu, taux: tauxPuis(p.tauxTeu, p.tauxApres, D.teuRenouvellementT), paiement: M(D.teuP) },
+    { k: 'chalet', nom: noms.chalet, solde: D.chalet, taux: tauxPuis(D.chaletTaux, p.tauxChalet, D.chaletRenouvellementT), paiement: M(D.chaletP) },
     ...D.prets.map((x) => ({ k: x.id, nom: x.nom, solde: x.solde, taux: pct(x.taux, 2), paiement: M(x.paiement) })),
     { k: 'courtage', nom: noms.courtage, solde: D.courtage, taux: pct(D.courtageTaux, 2), paiement: '—' },
   ].filter((l) => l.solde >= 1)

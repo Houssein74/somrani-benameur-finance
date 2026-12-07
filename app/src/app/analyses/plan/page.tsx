@@ -10,7 +10,7 @@ import { bd } from '@/lib/db'
 import { dateCourte, montant, nomMoisAnnee } from '@/lib/format'
 import { lienOperations } from '@/lib/ensemble'
 import { construireBase } from '@/lib/simulateur/base'
-import { VERSION_MOTEUR } from '@/lib/simulateur/moteur'
+import { rangRemboursement, VERSION_MOTEUR } from '@/lib/simulateur/moteur'
 import { preReglages } from '@/lib/simulateur/scenarios'
 import { conclusionPlan, MOIS_DE_SUITE, passageEnCents, planPropose, SEUIL_RETARD_CENTS, suiviPlan, type MoisPlan, type PassagePlan } from '@/lib/aujourdhui/sources-plan'
 import { planAction } from '../actions'
@@ -76,15 +76,18 @@ export default async function Plan({ searchParams }: { searchParams: Promise<{ o
   const sv = suiviPlan(t)
   const r = conclusionPlan(sv)
   const [mesures] = preReglages(b)
-  // L'ordre de remboursement : la dette la plus chère d'abord ; une dette moins chère que la marge se paie à son rythme.
+  // L'ordre de remboursement, le même que celui du simulateur : la dette la plus chère d'abord, la marge avant les
+  // hypothèques qui ne coûtent pas nettement plus ; une dette qui passe après la marge se paie à son rythme.
   const tauxMarge = mesures.p.tauxMarge
-  const ordre = b.dettes.filter((d) => d.role !== 'ignorer' && d.taux != null).sort((x, y) => (y.taux ?? 0) - (x.taux ?? 0))
+  const ecart = b.base.regles?.margeAvantHypotheques
+  const rang = (d: (typeof b.dettes)[number]) => (d.role === 'marge' ? tauxMarge : rangRemboursement(d.taux ?? 0, d.role === 'duplex' || d.role === 'chalet', tauxMarge, ecart))
+  const ordre = b.dettes.filter((d) => d.role !== 'ignorer' && d.taux != null).sort((x, y) => rang(y) - rang(x) || (y.taux ?? 0) - (x.taux ?? 0))
   const rembourser = (
-    <Section titre="Dans quel ordre rembourser" sous={`Un surplus va d’abord à la dette la plus chère. Une dette moins chère que la marge (${String(tauxMarge).replace('.', ',')} %) se paie à son rythme : la rembourser plus vite avec la marge coûterait plus. Pour rembourser une dette liée à un bien loué, empruntez dans un sous-compte à part : ses intérêts restent déductibles.`}>
+    <Section titre="Dans quel ordre rembourser" sous={`Un surplus va d’abord à la dette la plus chère, et à la marge avant les hypothèques : la marge remboursée reste disponible, un remboursement d’hypothèque en avance est limité et ne se reprend pas. Une hypothèque ne passe devant la marge (${String(tauxMarge).replace('.', ',')} %) que si elle coûte au moins ${String(ecart ?? 1).replace('.', ',')} point de plus. Une dette qui passe après la marge se paie à son rythme : la rembourser plus vite avec la marge coûterait plus. Pour rembourser une dette liée à un bien loué, empruntez dans un sous-compte à part : ses intérêts restent déductibles.`}>
       <Rangees
         lignes={ordre.map((d, i) => ({
           cle: d.compteId,
-          gauche: <>{i + 1}. {d.nom}<span className="note b-muted"> · {String(d.taux).replace('.', ',')} %{d.bienId ? ' · liée à un bien' : ''}{(d.taux ?? 0) < tauxMarge && d.role !== 'marge' ? ' · à son rythme' : ''}</span></>,
+          gauche: <>{i + 1}. {d.nom}<span className="note b-muted"> · {String(d.taux).replace('.', ',')} %{d.bienId ? ' · liée à un bien' : ''}{rang(d) < tauxMarge && d.role !== 'marge' ? ' · à son rythme' : ''}</span></>,
           droite: montant(d.solde),
         }))}
       />

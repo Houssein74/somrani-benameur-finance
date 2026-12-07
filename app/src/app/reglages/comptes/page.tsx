@@ -60,7 +60,7 @@ function FormCompte({ r, mbs, bs }: { r?: Ligne; mbs: ReturnType<typeof membres>
           <label className="champ"><span>à la date du</span><input className="inp" type="date" min="1950-01-01" max="2099-12-31" name="soldeLe" /></label>
         </div>
         <p className="note b-muted" style={{ margin: 0 }}>
-          Avec le taux, Boussole estime la part capital et la part intérêts de chaque paiement, quand le relevé du prêt ne les donne pas. Il part du solde connu le plus proche : celui d’un relevé, ou celui que vous donnez ici (contrat, appli du prêteur). Les paiements d’avant le début du prêt (un ancien prêt au même texte) restent entiers.
+          Avec le taux, Boussole estime la part capital et la part intérêts de chaque paiement, quand le relevé du prêt ne les donne pas. Il part du solde connu le plus proche : celui d’un relevé, ou celui que vous donnez ici (contrat, appli du prêteur). Un prêt remboursé : entrez 0 $ à la date du remboursement, il sort des dettes et du simulateur. Les paiements d’avant le début du prêt (un ancien prêt au même texte) restent entiers.
         </p>
       </fieldset>
       <label className="corps" style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input type="checkbox" name="releveAttendu" defaultChecked={c?.releveAttendu ?? true} /> Un relevé est attendu chaque mois</label>

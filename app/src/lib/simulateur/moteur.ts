@@ -28,6 +28,9 @@ export type Regles = {
   reductionConjoint: number
   /** Les prêts personnels entrent dans l'ordre de remboursement du surplus (taux le plus élevé d'abord). */
   pretsDansOrdre: boolean
+  /** Une hypothèque (duplex, fusion, chalet) ne passe devant la marge dans l'ordre de remboursement que si son taux
+   *  dépasse celui de la marge d'au moins cet écart, en points (7 déc. 2026). Absent : le taux seul décide. */
+  margeAvantHypotheques?: number
   /** Taux variables : une dette sans fin de terme n'a ni renouvellement ni pénalité ; le levier varEcart les fait bouger. */
   tauxVariables: boolean
   /** Études datées, REEE comme avoir retiré pendant les études, comptes courants et REEE dans la valeur nette. */
@@ -81,6 +84,7 @@ export const REGLES_REVUE: Regles = {
   psvHausse75: 10,
   frvQuebec: true,
   frvPlafondMoins55: 6.25,
+  margeAvantHypotheques: 1,
 }
 
 /** Bornes légales des âges de début : RRQ de 60 à 72 ans, PSV de 65 à 70 ans. */
@@ -345,6 +349,14 @@ export type Resultat = ReturnType<typeof simuler>
 
 const fmt = (v: number) => `${Math.round(v).toLocaleString('fr-CA').replace(/ | /g, ' ')} $`
 
+/**
+ * Le rang d'une dette dans l'ordre de remboursement d'un surplus (le plus grand d'abord) : son taux, sauf pour une
+ * hypothèque qui ne coûte pas au moins `ecart` points de plus que la marge : elle passe juste après la marge.
+ */
+export function rangRemboursement(taux: number, hypotheque: boolean, tauxMarge: number, ecart: number | undefined) {
+  return ecart != null && hypotheque && taux < tauxMarge + ecart ? Math.min(taux, tauxMarge) - 1e-9 : taux
+}
+
 export function simuler(base: Base, p: Params) {
   const { yrOf, moOf, tOf, anDebut, anNaissanceH, T } = calendrier(base)
   const g = p.croiss / 100
@@ -474,7 +486,12 @@ export function simuler(base: Base, p: Params) {
   const ids = D.prets.map((x) => x.id)
   const totDette = () => s.teu + s.fus + s.marge + s.chalet + ids.reduce((x, id) => x + s[id], 0) + s.bncd
   const lesDettes = (): Dettes => ({ marge: s.marge, duplex: s.teu + s.fus, chalet: s.chalet, ...Object.fromEntries(ids.map((id) => [id, s[id]])), courtage: s.bncd })
+  // Ordre de remboursement d'un surplus : le taux le plus élevé d'abord. Règle du 7 déc. : la marge passe devant les
+  // hypothèques, sauf une hypothèque nettement plus chère (`margeAvantHypotheques` points de plus). La marge
+  // remboursée reste disponible ; un remboursement anticipé d'hypothèque est limité et ne se reprend pas.
+  const HYPOTHEQUES = ['chalet', 'fus', 'teu']
   const payDebts = (x: number) => {
+    const cle = ([k, r]: [string, number]) => rangRemboursement(r, HYPOTHEQUES.includes(k), tauxMarge, rg.margeAvantHypotheques)
     const order: [string, number][] = (
       [
         ['bncd', D.courtageTaux],
@@ -484,7 +501,7 @@ export function simuler(base: Base, p: Params) {
         ['teu', s.teuR],
         ...(rg.pretsDansOrdre ? D.prets.map((x) => [x.id, x.taux]) : []),
       ] as [string, number][]
-    ).sort((a, b) => b[1] - a[1])
+    ).sort((a, b) => cle(b) - cle(a) || b[1] - a[1])
     for (const [k] of order) {
       const y = Math.min(x, s[k])
       s[k] -= y
