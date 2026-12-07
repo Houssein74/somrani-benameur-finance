@@ -47,6 +47,7 @@ institution : nom court (« BN » pour la Banque Nationale et ses filiales, « R
 genre :
 - releve_compte, releve_carte, releve_pret : relevé avec soldes et opérations. Liste toutes les opérations de la période, y compris intérêts et frais, pour que solde d'ouverture + opérations = solde de clôture. Si le document ne permet pas ce calcul, mets ouvertureCents à null.
 - placement : valeur de comptes de placement (REER, CELI, REEE, CRI, compte de courtage, rente) à une date. Un compte par compte de placement ; clotureCents = valeur marchande totale à la date du relevé ; fin = cette date ; debut et ouvertureCents = null ; operations = [].
+  Un régime d'actions de l'employeur (Shareworks, RAA…) vu dans son enveloppe (« REER ») : un seul compte de ce type (reer), même si la page sépare cotisations salariales et patronales ; clotureCents = valeur totale, liquidités à investir comprises.
 - capture : capture d'écran d'une app bancaire qui montre des opérations. Seulement les opérations visibles en entier ; soldes à null sauf s'ils sont affichés.
 - reference : tout le reste (régime de retraite, avis de cotisation, rapport de crédit, contrat, facture, police d'assurance). comptes = [].
 

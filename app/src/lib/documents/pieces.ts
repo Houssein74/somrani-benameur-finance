@@ -247,10 +247,28 @@ export async function apresLecture(bd: BD, id: string, octets: Uint8Array, o: Op
   const d = bd.select().from(s.document).where(eq(s.document.id, id)).get()
   if (!d || d.lecteur !== 'claude') return
   if (d.typeDocument !== 'reference' && d.typeDocument !== 'placement') return
+  // Un placement retenu (compte inconnu) : ses positions n'auraient aucun compte où aller. Elles sont lues une fois
+  // le compte créé ou associé (lirePositionsDe), ou au prochain démarrage.
+  if (d.typeDocument === 'placement' && d.statut !== 'publie') return
   // Le rejeu fournit son propre appel (avec cache) pour les relevés : la pièce n'y est lue que si on le demande.
   if (o.rejeu && !o.appelerPiece) return
   try {
     await lirePiece(bd, d, octets, o)
+  } catch (e) {
+    noter(bd, id, 'erreur', null, e instanceof Error ? e.message.slice(0, 200) : 'Erreur')
+  }
+}
+
+/** Les positions d'un relevé de placement qui vient d'être publié (après la création ou l'association de son compte). */
+export async function lirePositionsDe(bd: BD, id: string, o: OptionsPiece = {}) {
+  const d = bd.select().from(s.document).where(eq(s.document.id, id)).get()
+  if (!d || d.lecteur !== 'claude' || d.typeDocument !== 'placement' || d.statut !== 'publie') return
+  const deja = bd.select().from(s.lecturePiece).where(eq(s.lecturePiece.documentId, id)).get()
+  if (deja && (deja.statut === 'lue' || deja.statut === 'rien')) return
+  const f = path.join(dossierDonnees(), d.cheminArchive)
+  if (!fs.existsSync(f)) return
+  try {
+    await lirePiece(bd, d, new Uint8Array(fs.readFileSync(f)), o)
   } catch (e) {
     noter(bd, id, 'erreur', null, e instanceof Error ? e.message.slice(0, 200) : 'Erreur')
   }
@@ -264,7 +282,8 @@ export function gardesALire(bd: BD, quoi: 'pieces' | 'positions') {
     .where(and(eq(s.document.lecteur, 'claude'), quoi === 'positions' ? eq(s.document.typeDocument, 'placement') : eq(s.document.statut, 'reference')))
     .all()
   const faits = new Set(bd.select().from(s.lecturePiece).where(inArray(s.lecturePiece.statut, ['lue', 'rien'])).all().map((x) => x.documentId))
-  return docs.filter((x) => !faits.has(x.id) && (quoi === 'positions' || x.typeDocument === 'reference'))
+  // Positions : seulement d'un placement publié (retenu, son compte n'existe pas encore).
+  return docs.filter((x) => !faits.has(x.id) && (quoi === 'positions' ? x.statut === 'publie' : x.typeDocument === 'reference'))
 }
 
 /** Relit, à la demande, les documents gardés qui n'ont pas encore donné leur pièce (ou leurs positions). */

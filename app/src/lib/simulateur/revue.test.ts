@@ -315,4 +315,15 @@ describe('retraite active : retraits plus forts au début, dépenses qui baissen
     expect(an(S, 2042).src.autreH).toBeGreaterThan(1920) // indexée une fois versée
     expect(an(S, 2042).src.autreH).toBeLessThan(2000)
   })
+  it('une cotisation REER retenue sur la paie grossit le REER jusqu’à la retraite, sans toucher au budget', () => {
+    const q = { ...p, hAge: 59 }
+    const sans = simuler(base, q)
+    const avec = simuler(base, { ...q, cotRegH: 8000 })
+    expect(an(avec, 2030).ecart).toBeCloseTo(an(sans, 2030).ecart, 0) // la paie nette l'exclut déjà
+    const ecart = (y: number) => an(avec, y).enreg - an(sans, y).enreg
+    expect(ecart(2027)).toBeGreaterThan(7000)
+    expect(ecart(2030) - ecart(2029)).toBeGreaterThan(8000) // cotisation plus rendement
+    // Retraite en 2035 : plus de cotisation ensuite, l'écart ne grossit que du rendement (et fond avec les retraits).
+    expect(ecart(2040) / ecart(2036)).toBeLessThan(1.5)
+  })
 })

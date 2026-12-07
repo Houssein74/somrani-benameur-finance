@@ -93,8 +93,17 @@ export function ecranPlacements(t: BD, aujourdhui?: string) {
   for (const x of titres) x.part = base ? x.valeurCents / base : 0
   const top5 = titres.slice(0, 5).reduce((x, y) => x + y.part, 0)
   const hier = pos.filter((p) => p.variationJour != null).reduce((x, p) => x + Math.round(p.valeurCents - p.valeurCents / (1 + p.variationJour!)), 0)
+  // Un compte tout entier dans un seul titre (régime d'actions de l'employeur, par exemple) : un constat à part.
+  const parCompte = new Map<string, PositionValorisee[]>()
+  for (const p of pos) parCompte.set(p.compteId, [...(parCompte.get(p.compteId) ?? []), p])
+  const unSeulTitre = [...parCompte.values()].flatMap((ps) => {
+    const tot = ps.reduce((x, p) => x + p.valeurCents, 0)
+    const top = [...ps].sort((a, b) => b.valeurCents - a.valeurCents)[0]
+    return tot > 0 && top.valeurCents / tot >= 0.95 ? [{ compteId: top.compteId, compte: top.compte, titre: top.titre, symbole: top.symbole, valeurCents: tot, partTotal: base ? tot / base : 0 }] : []
+  })
   const r = reconciliation(t, aujourdhui)
   return {
+    unSeulTitre,
     total,
     totalPositions,
     hier: pos.some((p) => p.variationJour != null) ? hier : null,

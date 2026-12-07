@@ -95,6 +95,11 @@ export default async function Placements({ searchParams }: { searchParams: Promi
             ))}
           </tbody>
         </table>
+        {e.unSeulTitre.map((x) => (
+          <p key={x.compteId} className="note b-muted">
+            {x.compte} tient dans un seul titre : {x.titre}{x.symbole ? ` (${x.symbole})` : ''}, {montant(x.valeurCents)}, soit {pct(x.partTotal)} de vos placements. Si c’est l’action de votre employeur, votre salaire, votre rente et cette épargne dépendent de la même entreprise. C’est un constat, pas un conseil de placement.
+          </p>
+        ))}
       </Panneau>
 
       {e.rendement && (

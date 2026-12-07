@@ -263,7 +263,7 @@ export const TYPE_COMPTE: Record<CompteLu['type'], (typeof s.TYPES_COMPTE)[numbe
  * Publie un document lu : ses opérations entrent toutes d'un coup, avec les soldes d'ouverture et de clôture.
  * Retenu (statut « à vérifier ») si un solde ne balance pas ou si un compte est inconnu.
  */
-export function publier(bd: BD, id: string, qui: string, options: { malgreEcart?: boolean } = {}): { publie: boolean; nouvelles: number; connues: number } {
+export function publier(bd: BD, id: string, qui: string, options: { malgreEcart?: boolean; compteId?: string } = {}): { publie: boolean; nouvelles: number; connues: number } {
   const d = lire(bd, id)
   const lu = d.lu as ReleveLu | null
   const controles = (d.controles ?? []) as ControleCompte[]
@@ -281,7 +281,8 @@ export function publier(bd: BD, id: string, qui: string, options: { malgreEcart?
     })
     return { publie: false, nouvelles: 0, connues: 0 }
   }
-  const comptes = lu.comptes.map((c) => trouverCompte(bd, lu.institution, c))
+  // Un document à un seul compte associé à la main (placement sans numéro visible) : ce compte-là.
+  const comptes = lu.comptes.map((c) => (options.compteId && lu.comptes.length === 1 ? options.compteId : trouverCompte(bd, lu.institution, c)))
   const inconnus = lu.comptes.filter((_, i) => !comptes[i])
   if (inconnus.length) {
     bd.transaction((tx) => {

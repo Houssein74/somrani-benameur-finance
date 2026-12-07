@@ -11,6 +11,7 @@ import { idMembreCourant } from '@/lib/identite'
 import { creer, modifier } from '@/lib/journal'
 import { reveiller } from '@/lib/ingestion/file'
 import { publier, relire, resoudreCas, retirer } from '@/lib/ingestion/pipeline'
+import { lirePositionsDe } from '@/lib/documents/pieces'
 
 async function qui() {
   const id = await idMembreCourant()
@@ -36,15 +37,17 @@ export async function creerCompteDepuisCas(f: FormData) {
   const moi = await qui()
   const ici = champ(f, 'ici') || '/deposer/verifier'
   const v = z
-    .object({ cas: z.string(), institution: z.string().min(1), nom: z.string().min(1), type: z.enum(s.TYPES_COMPTE), titulaire: z.string(), derniers4: z.string().regex(/^\d{4}$/) })
+    .object({ cas: z.string(), institution: z.string().min(1), nom: z.string().min(1), type: z.enum(s.TYPES_COMPTE), titulaire: z.string(), derniers4: z.string().regex(/^(\d{4})?$/) })
     .safeParse(Object.fromEntries(['cas', 'institution', 'nom', 'type', 'titulaire', 'derniers4'].map((k) => [k, champ(f, k)])))
   if (!v.success) retour(ici, { erreur: 'Vérifiez les champs du compte.' })
   const d = v.data!
   const c = cas(d.cas)
   const id = crypto.randomUUID()
-  creer(bd(), 'compte', { id, institution: d.institution, nom: d.nom, type: d.type, titulaire: d.titulaire || null, derniers4: d.derniers4 }, moi, `Compte ${d.institution} ${d.nom} ··${d.derniers4} ajouté depuis un dépôt`)
+  // Sans numéro visible (placement lu sur une capture) : le compte est reconnu ensuite par son institution et son type.
+  creer(bd(), 'compte', { id, institution: d.institution, nom: d.nom, type: d.type, titulaire: d.titulaire || null, derniers4: d.derniers4 || null }, moi, `Compte ${d.institution} ${d.nom}${d.derniers4 ? ` ··${d.derniers4}` : ''} ajouté depuis un dépôt`)
   resoudreCas(bd(), c.id, `compte ${id}`, moi)
-  const r = c.documentId ? publier(bd(), c.documentId, moi) : null
+  const r = c.documentId ? publier(bd(), c.documentId, moi, d.derniers4 ? {} : { compteId: id }) : null
+  if (r?.publie && c.documentId) await lirePositionsDe(bd(), c.documentId)
   retour(ici, { ok: r?.publie ? `Compte ajouté, document publié : ${r.nouvelles} opération(s).` : 'Compte ajouté.' })
 }
 
@@ -55,10 +58,12 @@ export async function associerCompteDepuisCas(f: FormData) {
   const c = cas(champ(f, 'cas'))
   const compteId = champ(f, 'compteId')
   const derniers4 = (c.donnees as { derniers4?: string } | null)?.derniers4
-  if (!compteId || !derniers4) retour(ici, { erreur: 'Choisissez un compte.' })
-  modifier(bd(), 'compte', compteId, { derniers4 }, moi, `Compte associé aux relevés ··${derniers4}`)
+  if (!compteId) retour(ici, { erreur: 'Choisissez un compte.' })
+  // Sans numéro visible (placement lu sur une page ou une capture) : ce document va à ce compte, sans le renommer.
+  if (derniers4) modifier(bd(), 'compte', compteId, { derniers4 }, moi, `Compte associé aux relevés ··${derniers4}`)
   resoudreCas(bd(), c.id, `compte ${compteId}`, moi)
-  const r = c.documentId ? publier(bd(), c.documentId, moi) : null
+  const r = c.documentId ? publier(bd(), c.documentId, moi, derniers4 ? {} : { compteId }) : null
+  if (r?.publie && c.documentId) await lirePositionsDe(bd(), c.documentId)
   retour(ici, { ok: r?.publie ? `Document publié : ${r.nouvelles} opération(s).` : 'Compte associé.' })
 }
 

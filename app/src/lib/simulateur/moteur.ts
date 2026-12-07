@@ -199,6 +199,9 @@ export type Params = {
   bn65: number
   /** Autre rente de la personne 1 dès 65 ans ($ par an, ancien employeur) ; absent : aucune. */
   autreH?: number
+  /** Cotisation REER retenue sur la paie de la personne 1, part de l'employeur comprise ($ d'aujourd'hui par an),
+   *  versée chaque mois jusqu'à sa retraite (régime d'actions de l'employeur, par exemple) ; absent : aucune. */
+  cotRegH?: number
   hecOv: number
   rrqH: number
   psvH: number
@@ -763,6 +766,8 @@ export function simuler(base: Base, p: Params) {
       if (need > 0) s.marge += need
     } else if (p.surplus === 'dettes') s.libre += payDebts(cash)
     else s.libre += cash
+    // Cotisation retenue sur la paie : la paie nette mesurée l'exclut déjà, elle n'entre que dans le REER.
+    if ((p.cotRegH ?? 0) > 0 && t < R.tH) s.regH += ((p.cotRegH as number) * Math.pow(1 + infl, t / 12)) / 12
     // Croissance des avoirs
     s.regH *= 1 + mr
     s.regD *= 1 + mr

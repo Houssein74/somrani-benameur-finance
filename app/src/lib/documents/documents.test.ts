@@ -9,11 +9,11 @@ import { ouvrirBase, type BD } from '../db'
 import { semerBase } from '../db/base'
 import * as s from '../db/schema'
 import { choisirPlafond } from '../ia/reglages'
-import { recevoir, traiterDocument } from '../ingestion/pipeline'
+import { publier, recevoir, resoudreCas, traiterDocument } from '../ingestion/pipeline'
 import type { Appeler, LectureClaude } from '../ingestion/lecteurs/claude'
 import { valeurAu } from '../analyses'
 import type { AppelerPiece, Piece } from './lecture-piece'
-import { lireGardesAuDemarrage, lirePiece } from './pieces'
+import { lireGardesAuDemarrage, lirePiece, lirePositionsDe } from './pieces'
 import { apparierPieces } from './appariement'
 import { attribuerLieu, consommations, ecranFactures, lignesSuivies, polices } from './factures'
 import { enregistrerAmazon, lireAmazon } from './amazon'
@@ -331,6 +331,46 @@ describe('placements', () => {
     expect(e.titres.map((t) => [t.titre, t.valeurCents])).toEqual([['Fonds Exemple', 900_000], ['Exemple Corp', 154_000]])
     expect(bd.select().from(s.solde).where(eq(s.solde.date, '2026-12-04')).get()).toMatchObject({ soldeCents: 1_114_000, documentId: 'cours:2026-12-04' })
     expect(e.titres[1].variationJour).toBeCloseTo(0.1)
+  })
+})
+
+describe('régime d’actions de l’employeur (sans numéro de compte)', () => {
+  const page: LectureClaude = {
+    lisible: true, genre: 'placement', institution: 'BN', dateDocument: '2026-12-06', resume: 'Détail du fonds d’un régime d’actions.',
+    comptes: [{ numero: '', type: 'reer', libelle: 'Régime d’acquisition d’actions (REER)', debut: null, fin: '2026-12-06', ouvertureCents: null, clotureCents: 6_194_281, operations: [] }],
+    faits: [],
+  }
+  const lu: Appeler = async (r) => ({ lecture: page, arret: 'end_turn', modeleServi: r.modele, entree: 1000, sortie: 100 })
+  const positions: Piece = { ...vide, genre: 'positions', date: '2026-12-06', positions: [{ compte: '', nom: 'Banque Exemple', symbole: 'EX', bourse: 'TSX', devise: 'CAD', quantite: 298.079147, valeurCadCents: 6_168_152 }] }
+
+  it('compte créé sans numéro, positions lues après ; ensuite reconnu par son nom, ou associé à la main', async () => {
+    const { id } = recevoir(bd, { octets: new Uint8Array([...PDF, 201]), nom: 'detail-du-fonds.pdf', deposePar: 'houssein' })
+    const f = fauxPiece(positions)
+    await traiterDocument(bd, id, { appeler: lu, appelerPiece: f.appelerPiece })
+    // Retenu : compte inconnu ; les positions ne sont pas lues tant qu'elles n'ont pas de compte.
+    expect(bd.select().from(s.document).where(eq(s.document.id, id)).get()?.statut).toBe('a_verifier')
+    expect(f.recues).toHaveLength(0)
+    const cas = bd.select().from(s.aVerifier).get()!
+    expect(cas.type).toBe('compte_inconnu')
+    bd.insert(s.compte).values({ id: 'raa', institution: 'Banque Nationale', nom: 'Régime d’actions', type: 'reer', titulaire: null, derniers4: null }).run()
+    resoudreCas(bd, cas.id, 'compte raa', 'houssein')
+    expect(publier(bd, id, 'houssein', { compteId: 'raa' }).publie).toBe(true)
+    await lirePositionsDe(bd, id, { appelerPiece: f.appelerPiece })
+    expect(positionsActuelles(bd).map((p) => [p.compteId, p.titre])).toEqual([['raa', 'Banque Exemple']])
+    const e = ecranPlacements(bd, '2026-12-07')
+    expect(e.unSeulTitre).toMatchObject([{ compteId: 'raa', titre: 'Banque Exemple' }])
+    // Le relevé suivant, nommé comme le compte : reconnu tout seul.
+    bd.update(s.compte).set({ nom: page.comptes[0].libelle }).where(eq(s.compte.id, 'raa')).run()
+    const suivant = (libelle: string, fin: string, cents: number): Appeler => async (r) => ({ lecture: { ...page, dateDocument: fin, comptes: [{ ...page.comptes[0], libelle, fin, clotureCents: cents }] }, arret: 'end_turn', modeleServi: r.modele, entree: 1000, sortie: 100 })
+    const deux = recevoir(bd, { octets: new Uint8Array([...PDF, 202]), nom: 'detail-janvier.pdf', deposePar: 'houssein' })
+    await traiterDocument(bd, deux.id, { appeler: suivant(page.comptes[0].libelle, '2027-01-06', 6_300_000), appelerPiece: fauxPiece(positions).appelerPiece })
+    expect(bd.select().from(s.document).where(eq(s.document.id, deux.id)).get()?.statut).toBe('publie')
+    // Nommé autrement : retenu, puis associé à la main au compte sans numéro.
+    const trois = recevoir(bd, { octets: new Uint8Array([...PDF, 203]), nom: 'detail-fevrier.pdf', deposePar: 'houssein' })
+    await traiterDocument(bd, trois.id, { appeler: suivant('RAA BNC REER', '2027-02-06', 6_400_000), appelerPiece: fauxPiece(positions).appelerPiece })
+    expect(bd.select().from(s.document).where(eq(s.document.id, trois.id)).get()?.statut).toBe('a_verifier')
+    expect(publier(bd, trois.id, 'houssein', { compteId: 'raa' }).publie).toBe(true)
+    expect(bd.select().from(s.solde).where(eq(s.solde.compteId, 'raa')).all().map((x) => x.soldeCents)).toEqual(expect.arrayContaining([6_300_000, 6_400_000]))
   })
 })
 
