@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chiffresCles, lancer, REGLES_ORIGINE, REGLES_REVUE, simuler, type Base, type Params } from './moteur'
+import { chiffresCles, lancer, rangRemboursement, REGLES_ORIGINE, REGLES_REVUE, simuler, type Base, type Params } from './moteur'
 import { conseils, prochainTerme, variantesTaux } from './lecture'
 import { analyserDepots } from './base'
 import { minimumFerr, tauxFrv, tauxReer } from './frv'
@@ -123,6 +123,29 @@ describe('règles revues du moteur', () => {
     const ancien = simuler(avec({ pretsDansOrdre: false }), p)
     expect(revue.fins.toit).toBeLessThan(ancien.fins.toit)
     expect(revue.fins.toit).toBeLessThan(revue.fins.marge ?? Infinity)
+  })
+
+  it('la marge passe avant les hypothèques qui ne coûtent pas au moins 1 point de plus (7 déc.)', () => {
+    // Une fin de terme du duplex ce mois-ci : le taux supposé après (4,25 %) dépasse à peine celui de la marge (4,18 %).
+    const terme: Base = { ...base, dettes: { ...base.dettes, teuRenouvellementT: 0 } }
+    const q = { ...p, tauxTeu: 3.75, tauxMarge: 4.18, tauxApres: 4.25, chaletVendu: true, venteAn: 2029 }
+    const S = simuler(terme, q)
+    expect(S.fins.marge).toBeLessThan(S.fins.duplex ?? Infinity)
+    expect(S.fins.toit).toBeLessThan(S.fins.marge!) // un prêt plus cher que la marge passe toujours devant
+    // Le taux seul (avant le 7 déc.) remboursait d'abord le duplex.
+    const ancien = simuler({ ...terme, regles: { ...REGLES_REVUE, margeAvantHypotheques: undefined } }, q)
+    expect(ancien.fins.duplex).toBeLessThan(ancien.fins.marge ?? Infinity)
+    // Une hypothèque nettement plus chère (1 point de plus ou davantage) passe devant la marge.
+    const chere = simuler(terme, { ...q, tauxApres: 5.5 })
+    expect(chere.fins.duplex).toBeLessThan(chere.fins.marge ?? Infinity)
+  })
+
+  it('rangRemboursement : le taux, sauf une hypothèque à moins de 1 point au-dessus de la marge', () => {
+    expect(rangRemboursement(13.99, false, 4.18, 1)).toBe(13.99)
+    expect(rangRemboursement(4.25, true, 4.18, 1)).toBeLessThan(4.18)
+    expect(rangRemboursement(3.75, true, 4.18, 1)).toBeLessThan(rangRemboursement(4.25, true, 4.18, 1) + 1e-6)
+    expect(rangRemboursement(5.18, true, 4.18, 1)).toBe(5.18)
+    expect(rangRemboursement(4.25, true, 4.18, undefined)).toBe(4.25)
   })
 
   it('une dette sans fin de terme ne déclenche ni renouvellement ni pénalité', () => {

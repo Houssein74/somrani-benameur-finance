@@ -120,7 +120,7 @@ export async function enregistrerCompte(f: FormData) {
     // Un solde connu sans relevé (contrat, appli du prêteur) : il sert de point de départ aux estimations.
     // Un solde lu sur un relevé, au même jour, l'emporte et n'est pas remplacé.
     if (soldeDu !== null && soldeLe !== null && DETTES.includes(c.type)) {
-      const cents = -Math.abs(soldeDu)
+      const cents = soldeDu === 0 ? 0 : -Math.abs(soldeDu) // 0 : le prêt est remboursé, il sort des dettes
       const deja = base.select().from(solde).where(and(eq(solde.compteId, compteId), eq(solde.date, soldeLe))).get()
       if (!deja) base.insert(solde).values({ compteId, date: soldeLe, soldeCents: cents }).run()
       else if (deja.documentId == null) base.update(solde).set({ soldeCents: cents }).where(and(eq(solde.compteId, compteId), eq(solde.date, soldeLe))).run()
