@@ -88,6 +88,21 @@ export function frequenceDe(dates: string[], montants: number[]): Frequence | nu
   return null
 }
 
+/**
+ * Services connus pour être des abonnements : reconnus dès un seul prélèvement (un abonnement annuel ne se voit
+ * qu'une fois par an), et même quand le montant change (dollars américains convertis, changement de forfait).
+ * Les paiements par PayPal portent le nom du marchand derrière (« PAYPAL *GODADDY ») : ils sont reconnus aussi.
+ */
+export const SERVICES_CONNUS =
+  /GOOGLE\s*\*?\s*(ONE|GEMINI|STORAGE|WORKSPACE|GSUITE|SERVICES|PLAY)|ANTHROPIC|CLAUDE\s*\.?\s*AI|OPENAI|CHATGPT|GODADDY|NAMECHEAP|SQUARESPACE|WIX|AMAZON\s*PRIME|AMZN\s*PRIME|PRIME\s*VIDEO|NETFLIX|SPOTIFY|APPLE\s*\.?\s*COM|ICLOUD|MICROSOFT|MSFT|ADOBE|DROPBOX|YOUTUBE|DISNEY|CRAVE|AUDIBLE|LINKEDIN|GITHUB|NOTION|CANVA|1PASSWORD|NORDVPN|PATREON|ZOOM\.US|MIDJOURNEY|PERPLEXITY/i
+
+/** La fréquence d'un service connu : un seul prélèvement depuis moins de 13 mois = annuel ; sinon l'écart médian. */
+function frequenceConnue(dates: string[], fin: string): Frequence | null {
+  if (dates.length === 1) return jours(dates[0], fin) <= 400 ? 'annuel' : null
+  const e = mediane(dates.slice(1).map((d, i) => jours(dates[i], d)))
+  return e >= 20 && e <= 40 ? 'mensuel' : e >= 300 && e <= 400 ? 'annuel' : null
+}
+
 export function abonnements(bd: BD): Abonnement[] {
   const fin = dernierJour(bd)
   if (!fin) return []
@@ -125,7 +140,12 @@ export function abonnements(bd: BD): Abonnement[] {
     for (const o of liste) parJour.set(o.d, (parJour.get(o.d) ?? 0) - o.c)
     const dates = [...parJour.keys()]
     const montants = [...parJour.values()]
-    const freq = frequenceDe(dates, montants) ?? (dec ? (dates.length >= 2 && jours(dates.at(-2)!, dates.at(-1)!) > 300 ? 'annuel' : 'mensuel') : null)
+    const connu = SERVICES_CONNUS.test(liste[0].nom) || SERVICES_CONNUS.test(liste.at(-1)!.desc)
+    // Ajouté à la main avec un seul prélèvement : un abonnement annuel.
+    const freq =
+      frequenceDe(dates, montants) ??
+      (connu ? frequenceConnue(dates, fin) : null) ??
+      (dec ? (dates.length === 1 || jours(dates.at(-2)!, dates.at(-1)!) > 300 ? 'annuel' : 'mensuel') : null)
     if (!freq) continue
     const dernier = dates.at(-1)!
     const pasJours = freq === 'mensuel' ? 30 : 365

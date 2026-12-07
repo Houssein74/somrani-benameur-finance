@@ -90,4 +90,26 @@ describe('abonnements', () => {
     rangerPrelevement(bd, 'net', 'abonnement', 'moi')
     expect(abonnements(bd).find((a) => a.marchandId === 'net')?.genre).toBe('abonnement')
   })
+
+  it('un abonnement annuel connu se voit dès un seul prélèvement, et un montant en dollars américains qui varie ne le cache pas', () => {
+    bd.insert(s.marchand).values([
+      { id: 'g1', nom: 'Google *google One', cleNormalisee: 'GOOGLE *GOOGLE ONE' },
+      { id: 'gd', nom: 'Paypal *godaddy', cleNormalisee: 'PAYPAL *GODADDY' },
+      { id: 'ia', nom: 'Anthropic', cleNormalisee: 'ANTHROPIC' },
+      { id: 'resto', nom: 'Resto Exemple', cleNormalisee: 'RESTO EXEMPLE' },
+    ]).run()
+    const ops: (typeof s.operation.$inferInsert)[] = [
+      { id: 'g1a', compteId: 'carte', marchandId: 'g1', dateOperation: '2026-04-02', montantCents: -26_999, descriptionMasquee: 'GOOGLE *Google One', nature: 'depense' },
+      { id: 'gda', compteId: 'carte', marchandId: 'gd', dateOperation: '2026-06-15', montantCents: -4_520, descriptionMasquee: 'PAYPAL *GODADDY', nature: 'depense' },
+      { id: 'rea', compteId: 'carte', marchandId: 'resto', dateOperation: '2026-06-15', montantCents: -4_520, descriptionMasquee: 'RESTO EXEMPLE', nature: 'depense' },
+      // En dollars américains : 28,15 $, puis 29,02 $, puis un forfait plus cher.
+      ...[['2026-08-03', 2_815], ['2026-09-03', 2_902], ['2026-10-03', 14_210], ['2026-11-03', 14_388]].map(([d, c], i) => ({ id: `ia${i}`, compteId: 'carte', marchandId: 'ia', dateOperation: d as string, montantCents: -(c as number), descriptionMasquee: 'ANTHROPIC', nature: 'depense' as const })),
+    ]
+    bd.insert(s.operation).values(ops).run()
+    const l = abonnements(bd)
+    expect(l.find((a) => a.marchandId === 'g1')).toMatchObject({ frequence: 'annuel', prochain: '2027-04-02' })
+    expect(l.find((a) => a.marchandId === 'gd')).toMatchObject({ frequence: 'annuel' })
+    expect(l.find((a) => a.marchandId === 'ia')).toMatchObject({ frequence: 'mensuel', montantCents: 14_388 })
+    expect(l.find((a) => a.marchandId === 'resto')).toBeUndefined()
+  })
 })
