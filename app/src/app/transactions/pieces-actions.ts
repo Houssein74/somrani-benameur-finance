@@ -11,7 +11,7 @@ export async function etiquetteAction(f: FormData) {
   if (!membre) throw new Error('Membre non reconnu.')
   const garde = new URLSearchParams()
   const avant = new URLSearchParams(String(f.get('retour') ?? ''))
-  for (const k of ['q', 'mois', 'compte', 'nature', 'categorie', 'bien', 'marchand', 'op']) {
+  for (const k of ['q', 'mois', 'compte', 'nature', 'categorie', 'bien', 'marchand', 'du', 'au', 'n', 'op']) {
     const v = avant.get(k)
     if (v) garde.set(k, v)
   }

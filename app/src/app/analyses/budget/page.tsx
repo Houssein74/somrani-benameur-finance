@@ -29,8 +29,6 @@ export default async function Budget({ searchParams }: { searchParams: Promise<{
       <Retour href="/analyses" libelle="Analyses" />
       <Tete sur="Tenons-nous nos budgets ?" titre={reponseBudget(bd())?.titre ?? 'Tenons-nous nos budgets ?'} contexte={`${moisLong(b.periode.fin)} est le dernier mois clos. Budgets au mois (épicerie) et enveloppes annuelles (voyages, magasinage), comptées de janvier à décembre, et seulement depuis leur date de départ l’année où vous les fixez.`} />
       <FiabiliteMesure m={b.mesure} />
-      {sp.ok && <p className="ok-msg" role="status">{sp.ok}</p>}
-      {sp.erreur && <p className="err-msg" role="alert">{sp.erreur}</p>}
       <div className="cote" style={{ marginBottom: 16 }}>
         <Section titre="Vos budgets" sous="La barre noire marque le budget ; pendant le mois, le trait pointillé marque la part du mois écoulée.">
           {b.lignes.length === 0 ? (
@@ -49,12 +47,20 @@ export default async function Budget({ searchParams }: { searchParams: Promise<{
                         note={
                           <>
                             <Link href={lienOperations({ categorie: l.categorieId, du: l.debutPeriode!.slice(0, 7), au: (l.au ?? l.finPeriode!).slice(0, 7) })}>{montant(l.depenseDepuis ?? 0)} dépensés depuis le {dateCourte(l.debutPeriode!)}</Link>
-                            {l.projeteAn != null ? ` ; à ce rythme, ${montant(l.projeteAn)} sur l’année, pour un budget de ${montant(l.montant)}.` : ` ; le rythme sur l’année se calcule après 30 jours. Budget de ${montant(l.montant)} par an.`}
-                            {(l.enveloppePeriode ?? l.montant) !== l.montant && ` Enveloppe jusqu’au ${dateCourte(l.finPeriode!)} : ${montant(l.enveloppePeriode!)}, au prorata des jours.`}
+                            {l.projeteAn != null ? ` · à ce rythme, ${montant(l.projeteAn)} sur l’année` : ''}
                           </>
                         }
                       />
-                      {l.repere12Mois != null && <p className="note b-muted mesure-repere">Repère : {montant(l.repere12Mois)} sur les 12 derniers mois complets.</p>}
+                      {/* Audit UI (lot 2) : une ligne par budget ; le détail de l'enveloppe se déplie. */}
+                      <details className="b-why budget-detail">
+                        <summary>Détail</summary>
+                        <p style={{ margin: 0 }}>
+                          Budget de {montant(l.montant)} par an.
+                          {l.projeteAn == null && ' Le rythme sur l’année se calcule après 30 jours.'}
+                          {(l.enveloppePeriode ?? l.montant) !== l.montant && ` Enveloppe jusqu’au ${dateCourte(l.finPeriode!)} : ${montant(l.enveloppePeriode!)}, au prorata des jours.`}
+                          {l.repere12Mois != null && ` Repère : ${montant(l.repere12Mois)} sur les 12 derniers mois complets.`}
+                        </p>
+                      </details>
                     </>
                   ) : (
                     <Jauge nom={<Link href={`/analyses/budget?modifier=${l.categorieId}#budget-form`}>{l.nom}</Link>} depense={l.depense} budget={l.montant} note={<><Link href={lienOperations({ categorie: l.categorieId, mois: b.periode.fin })}>{moisLong(b.periode.fin)}</Link> · {montant(l.montant)} par mois</>} />
@@ -66,7 +72,9 @@ export default async function Budget({ searchParams }: { searchParams: Promise<{
               ))}
             </div>
           )}
-          <form action={budgetAction} className="b-form-ligne" id="budget-form" style={{ marginTop: 16 }}>
+          <details className="budget-ajout" open={aModifier ? true : undefined}>
+          <summary className="b-btn b-btn--sec">{aModifier ? `Changer le budget ${aModifier.nom}` : 'Ajouter ou changer un budget'}</summary>
+          <form action={budgetAction} className="b-form-ligne" id="budget-form" style={{ marginTop: 12 }}>
             <label className="note">
               Catégorie
               <select className="inp" name="categorie" defaultValue={aModifier?.categorieId ?? ''} required>
@@ -88,6 +96,7 @@ export default async function Budget({ searchParams }: { searchParams: Promise<{
             <button className="b-btn b-btn--pri" type="submit">{aModifier ? 'Modifier' : 'Ajouter'}</button>
             {aModifier && <button className="b-btn" type="submit" name="retirer" value="1" formNoValidate>Retirer ce budget</button>}
           </form>
+          </details>
         </Section>
         <Section titre={`Paiements fixes : ${montant(totalFixes)} par mois`} sous="Les paiements de vos dettes, tels qu’entrés dans Réglages › Comptes. Ils se renégocient plutôt qu’ils ne se surveillent.">
           {b.fixes.length ? (

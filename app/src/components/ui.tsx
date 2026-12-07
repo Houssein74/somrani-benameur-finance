@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { ICONES, type NomIcone } from './icones'
 import type { ResumeCouverture } from '@/lib/couverture'
 import { basculerReleveSansObjet } from '@/app/reglages/actions'
-import { nomMoisAnnee } from '@/lib/format'
+import { nomMoisAnnee, typo } from '@/lib/format'
 
 export function Icone({ nom, titre }: { nom: NomIcone; titre?: string }) {
   return (
@@ -21,8 +21,8 @@ export function Tete({ titre, chiffre, contexte, enHaut, sur }: { titre: ReactNo
     <>
       {enHaut}
       <header className="b-head" style={{ paddingTop: 6 }}>
-        {sur && <p className="note b-muted b-head-sur">{sur}</p>}
-        <h1 className="titre-ecran">{titre}</h1>
+        {sur && <p className="note b-muted b-head-sur">{typo(sur)}</p>}
+        <h1 className="titre-ecran">{typo(titre)}</h1>
         {chiffre && <div className="b-fig">{chiffre}</div>}
         {contexte && <p className="b-ctx note">{contexte}</p>}
       </header>
@@ -34,10 +34,10 @@ export function Ligne({ href, titre, sur, reponse, note, desactivee }: { href?: 
   const corps = (
     <>
       <span>
-        {sur && <span className="note b-muted" style={{ display: 'block' }}>{sur}</span>}
-        <span className="titre-carte" style={{ display: 'block' }}>{titre}</span>
-        {reponse && <span className="ans">{reponse}</span>}
-        {note && <span className="note b-muted" style={{ display: 'block', marginTop: 2 }}>{note}</span>}
+        {sur && <span className="note b-muted" style={{ display: 'block' }}>{typo(sur)}</span>}
+        <span className="titre-carte" style={{ display: 'block' }}>{typo(titre)}</span>
+        {reponse && <span className="ans">{typo(reponse)}</span>}
+        {note && <span className="note b-muted" style={{ display: 'block', marginTop: 2 }}>{typo(note)}</span>}
       </span>
       {!desactivee && <Icone nom="chevron" />}
     </>
@@ -75,7 +75,7 @@ export function ReponseDuJour({ r }: { r: { courte: string; etiquette?: 'proviso
   return (
     <span className={`reponse-jour${r.attention ? ' is-attention' : ''}`}>
       {r.attention && <Icone nom="alerte" titre="à regarder" />}
-      <span className="b-num">{r.courte}</span>
+      <span className="b-num">{typo(r.courte)}</span>
       {r.etiquette && <Etiquette type={r.etiquette} simple />}
     </span>
   )

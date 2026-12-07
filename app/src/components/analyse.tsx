@@ -152,21 +152,46 @@ export function PontFlux({ e }: { e: Ensemble }) {
 
 /** Les mois en chiffres, chacun menant à ses opérations ; un mois incomplet ou sans relevé le dit. */
 export function MoisEnChiffres({ e }: { e: Ensemble }) {
+  // Audit UI (lots 2 et 3) : un vrai tableau, un mois par ligne, même sur téléphone ; une seule colonne de solde,
+  // « Entré moins sorti », le même mot que le titre et le graphique. « Revenus moins dépenses » est expliqué dans « Comprendre l'écart ».
   return (
-    <Comparatif
-      colonnes={['Revenus', 'Dépenses', 'Revenus moins dépenses', 'Entré moins sorti']}
-      lignes={e.parMois.map((m) => ({
-        libelle: (
-          <>
-            <Link href={lienOperations({ mois: m.mois })}>{moisLong(m.mois)}</Link>
-            {m.etat !== 'complet' && <span className="note b-muted mesure-etat"> · {m.etat === 'vide' ? 'pas de relevé' : 'incomplet'}</span>}
-          </>
-        ),
-        valeurs: m.etat === 'vide' ? ['—', '—', '—', '—'] : [montant(m.revenus), montant(m.depenses), montant(m.resultat, { signe: true }), montant(m.flux, { signe: true })],
-      }))}
-    />
+    <div className="b-mois-wrap">
+      <table className="b-mois-table">
+        <thead>
+          <tr>
+            <th scope="col">Mois</th>
+            <th scope="col">Revenus</th>
+            <th scope="col">Dépenses</th>
+            <th scope="col">Entré moins sorti</th>
+          </tr>
+        </thead>
+        <tbody>
+          {e.parMois.map((m) => (
+            <tr key={m.mois} className={m.etat !== 'complet' ? 'is-incomplet' : undefined}>
+              <th scope="row">
+                <Link href={lienOperations({ mois: m.mois })}>{moisCourt(m.mois)}</Link>
+                {m.etat !== 'complet' && <span className="note b-muted mesure-etat">{m.etat === 'vide' ? 'pas de relevé' : 'incomplet'}</span>}
+              </th>
+              {m.etat === 'vide' ? (
+                <><td>—</td><td>—</td><td>—</td></>
+              ) : (
+                <>
+                  <td className="b-num">{montant(m.revenus)}</td>
+                  <td className="b-num">{montant(m.depenses)}</td>
+                  <td className="b-num"><b>{montant(m.flux, { signe: true })}</b></td>
+                </>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   )
 }
+
+const MOIS_COURT = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juill.', 'août', 'sept.', 'oct.', 'nov.', 'déc.']
+/** « nov. 2026 » : les tableaux tiennent sur un téléphone. */
+export const moisCourt = (m: string) => `${MOIS_COURT[Number(m.slice(5, 7)) - 1]}\u00a0${m.slice(0, 4)}`
 
 /** Un total ramené au mois : divisé par les mois mesurés, jamais par 12 s'il en manque. */
 export const parMoisMesure = (cents: number, m: Pick<Mesure, 'moisMesures'>) => Math.round(cents / Math.max(1, m.moisMesures))

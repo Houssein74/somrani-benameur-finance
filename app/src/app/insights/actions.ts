@@ -34,7 +34,7 @@ export async function faitAction(f: FormData) {
   } catch (e) {
     retour(f, { erreur: message(e) })
   }
-  retour(f, { ok: 'C’est noté. Vous pouvez l’annuler dans Réglages › Système.' })
+  retour(f, { ok: 'C’est noté.' })
 }
 
 export async function ignorerAction(f: FormData) {

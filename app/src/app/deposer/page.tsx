@@ -15,7 +15,7 @@ function phraseManque(m: Manque) {
   return `Relevé attendu vers le ${dateCourte(m.attenduLe!)}, après le ${dateCourte(m.du!)}.`
 }
 
-export default async function Deposer({ searchParams }: { searchParams: Promise<{ partage?: string }> }) {
+export default async function Deposer({ searchParams }: { searchParams: Promise<{ partage?: string; tout?: string }> }) {
   const sp = await searchParams
   const docs = documents(60)
   const n = enCours()
@@ -24,6 +24,10 @@ export default async function Deposer({ searchParams }: { searchParams: Promise<
   const cle = !!lireCle()
   const lus = docs.filter((d) => d.statut !== 'non_lu')
   const nonLus = docs.filter((d) => d.statut === 'non_lu')
+  // Audit UI (lot 2) : les 6 derniers dépôts, le reste derrière « Voir tout ». Ceux qui demandent un geste restent visibles.
+  const tout = sp.tout === '1'
+  const PREMIERS = 6
+  const montres = tout ? lus : lus.filter((d, i) => i < PREMIERS || d.statut === 'a_verifier')
   const titre = !docs.length
     ? 'Déposez vos relevés : Boussole en tire la liste de ce qu’elle attend'
     : manques.length
@@ -62,12 +66,12 @@ export default async function Deposer({ searchParams }: { searchParams: Promise<
         <Ligne href="/deposer/verifier" titre="À vérifier" sur="Ils ne comptent pas dans les totaux tant que vous n’avez pas décidé." reponse={verif ? `${verif} cas attend${verif > 1 ? 'ent' : ''} votre décision` : 'Rien à vérifier'} />
       </div>
 
-      <h2 className="titre-section sec-h">Derniers dépôts</h2>
+      <h2 className="titre-section sec-h" id="tous-depots">Derniers dépôts</h2>
       {!lus.length ? (
         <p className="corps b-muted">Vos fichiers apparaîtront ici avec ce que Boussole y a lu.</p>
       ) : (
         <ul className="b-card" style={{ listStyle: 'none', margin: 0, padding: '4px 16px' }}>
-          {lus.map((d) => {
+          {montres.map((d) => {
             const st = STATUT[d.statut]
             const lu = d.lu as ReleveLu | null
             const comptes = lu?.comptes.filter((c) => c.derniers4).map((c) => `··${c.derniers4}`) ?? []
@@ -93,6 +97,11 @@ export default async function Deposer({ searchParams }: { searchParams: Promise<
             )
           })}
         </ul>
+      )}
+      {lus.length > montres.length && (
+        <Link className="b-btn b-btn--sec b-voir-plus" href="/deposer?tout=1#tous-depots" scroll={false}>
+          Voir les {lus.length} dépôts
+        </Link>
       )}
 
       {nonLus.length > 0 && (

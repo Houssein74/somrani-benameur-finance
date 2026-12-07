@@ -6,6 +6,11 @@ import '@/styles/mesure.css'
 import '@/styles/simulateur.css'
 import '@/styles/plan.css'
 import '@/styles/mise-en-route.css'
+import '@/styles/retours.css'
+import '@/styles/audit-ui.css'
+import { Suspense } from 'react'
+import { Retours } from '@/components/retours'
+import { dernierJournal } from '@/lib/requetes'
 import { Navigation } from '@/components/Navigation'
 import { Etiquette } from '@/components/ui'
 import { idMembreCourant } from '@/lib/identite'
@@ -62,6 +67,9 @@ export default async function Racine({ children }: { children: React.ReactNode }
             {children}
           </main>
         </div>
+        <Suspense>
+          <Retours dernierJournal={dernierJournal(m.id)} />
+        </Suspense>
       </body>
     </html>
   )

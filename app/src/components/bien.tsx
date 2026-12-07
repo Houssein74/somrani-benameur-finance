@@ -45,8 +45,6 @@ export function EcranBien({ bienId, question, sp, selecteur }: { bienId: string;
         contexte={`${periodeTexte(c.periode)} · avant impôt, sans compter le capital remboursé${c.totalDeclare ? ` · dont ${montant(c.totalDeclare)} de frais que vous avez déclarés` : ''}${c.bien.valeur ? ` · valeur ${montant(c.bien.valeur.cents)} (${SOURCE[c.bien.valeur.source]}, ${dateCourte(c.bien.valeur.date)})` : ''}${part ? ` · logement loué : ${part} des frais communs` : ''}.`}
       />
       <FiabiliteMesure m={c.mesure} />
-      {sp.ok && <p className="ok-msg" role="status">{sp.ok}</p>}
-      {sp.erreur && <p className="err-msg" role="alert">{sp.erreur}</p>}
       {rien && (
         <div className="b-card" style={{ marginBottom: 16, borderLeft: '3px solid var(--watch)' }}>
           <p className="corps" style={{ margin: 0 }}>

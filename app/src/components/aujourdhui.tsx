@@ -6,7 +6,7 @@ import { faitAction, ignorerAction } from '@/app/insights/actions'
 import { sensDe, type Element, type Sens } from '@/lib/aujourdhui/moteur'
 import { DETECTEURS } from '@/lib/aujourdhui/detecteurs'
 import { delai } from '@/lib/aujourdhui/dates'
-import { montant } from '@/lib/format'
+import { montant, typo } from '@/lib/format'
 
 export const NOM_DETECTEUR = Object.fromEntries(DETECTEURS.map((d) => [d.id, d.nom])) as Record<string, string>
 export const GENRE = { echeance: 'Échéance', observation: 'Observation', recommandation: 'Recommandation' } as const
@@ -21,19 +21,23 @@ export function Repere({ e, aujourdhui }: { e: Element; aujourdhui: string }) {
       {j && <span className={`b-chip ${e.c.date! < aujourdhui ? 'b-chip--bad' : e.note.urgence >= 1 ? 'b-chip--watch' : ''}`}>{j.charAt(0).toUpperCase() + j.slice(1)}</span>}
       {!!e.c.effetAnCents && <span className="b-chip">{montant(Math.abs(e.c.effetAnCents))} {QUOI[sensDe(e.c)]}</span>}
       {e.c.confiance < 1 && <span className="b-chip">estimé</span>}
-      {e.note.nouveaute === 1 && e.etat == null && <span className="b-chip b-chip--good">nouveau</span>}
     </div>
   )
 }
 
 export function Carte({ e, rang, aujourdhui, retour }: { e: Element; rang: number; aujourdhui: string; retour: string }) {
   const urgent = e.c.genre === 'echeance' && e.note.urgence >= 1
+  // « nouveau » : un point sur le rang plutôt qu'une pastille de plus (audit UI, lot 2).
+  const nouveau = e.note.nouveaute === 1 && e.etat == null
   return (
-    <article className={`b-item${urgent ? ' is-urgent' : ''}`} aria-labelledby={`el-${rang}`}>
+    <article className={`b-item${urgent ? ' is-urgent' : ''}${nouveau ? ' is-nouveau' : ''}`} aria-labelledby={`el-${rang}`}>
       <span className="b-rank">{rang}</span>
       <div>
-        <h3 className="titre-carte" id={`el-${rang}`}>{e.c.titre}</h3>
-        <p className="corps">{e.texte}</p>
+        <h3 className="titre-carte" id={`el-${rang}`}>
+          {typo(e.c.titre)}
+          {nouveau && <span className="b-sr"> (nouveau)</span>}
+        </h3>
+        <p className="corps">{typo(e.texte)}</p>
         <Repere e={e} aujourdhui={aujourdhui} />
         <div className="b-actions">
           {e.c.actions.map((a, i) => (
@@ -45,14 +49,9 @@ export function Carte({ e, rang, aujourdhui, retour }: { e: Element; rang: numbe
             <form action={faitAction}>
               <input type="hidden" name="id" value={e.id} />
               <input type="hidden" name="retour" value={retour} />
-              <button className="b-btn b-btn--quiet">{e.c.fermer}</button>
+              <button className={`b-btn ${e.c.actions.length ? 'b-btn--quiet' : 'b-btn--sec'}`}>{e.c.fermer}</button>
             </form>
           )}
-          <form action={ignorerAction}>
-            <input type="hidden" name="id" value={e.id} />
-            <input type="hidden" name="retour" value={retour} />
-            <button className="b-btn b-btn--quiet">Ne plus me montrer ce genre de chose</button>
-          </form>
         </div>
       </div>
       <details className="b-why">

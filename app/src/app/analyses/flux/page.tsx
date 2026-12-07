@@ -59,6 +59,9 @@ export default function FluxEtResultat() {
             ...(marges.length ? [{ cle: 'marges', gauche: hausseMarge >= 0 ? 'Dette de plus sur les marges, mesurée aux soldes' : 'Dette de moins sur les marges, mesurée aux soldes', droite: montant(Math.abs(hausseMarge)) }] : []),
           ]}
         />
+        <p className="note">
+          « Revenus moins dépenses » ({montant(total.resultat, { signe: true })} sur la période) ne compte ni le capital remboursé ni l’épargne : c’est pourquoi il diffère d’« Entré moins sorti », qui suit l’argent qui quitte vraiment vos comptes.
+        </p>
         <p className="note" style={{ marginBottom: 0 }}><Link href="/analyses/reconciliation">Voir la vérification avec les soldes</Link></p>
       </DouVient>
 

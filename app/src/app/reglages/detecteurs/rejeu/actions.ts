@@ -15,6 +15,6 @@ export async function rejouerAction() {
   } catch (e) {
     q = `erreur=${encodeURIComponent(`Le rejeu n’a pas abouti : ${e instanceof Error ? e.message : 'erreur inconnue'}`)}`
   }
-  revalidatePath('/reglages/detecteurs/rejeu')
+  revalidatePath('/', 'layout')
   redirect(`/reglages/detecteurs/rejeu?${q}`)
 }

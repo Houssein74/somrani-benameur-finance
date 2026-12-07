@@ -6,19 +6,30 @@ import { nouveauJetonAction, type EtatNouveauJeton } from './actions'
 export function NouveauJeton({ existe }: { existe: boolean }) {
   const [etat, action, enCours] = useActionState<EtatNouveauJeton, FormData>(nouveauJetonAction, {})
   const [copie, setCopie] = useState(false)
+  const [confirmer, setConfirmer] = useState(false)
   const ligne = etat.jeton ? `Authorization: Bearer ${etat.jeton}` : ''
   return (
     <div>
-      <form
-        action={action}
-        onSubmit={(e) => {
-          if (existe && !confirm('Un nouveau jeton remplace l’ancien : Claude Desktop devra recevoir le nouveau. Continuer ?')) e.preventDefault()
-        }}
-      >
-        <button className="b-btn b-btn--pri" disabled={enCours}>
-          {enCours ? 'Création…' : 'Nouveau jeton'}
+      {existe && !confirmer && !etat.jeton ? (
+        <button className="b-btn b-btn--pri" type="button" onClick={() => setConfirmer(true)}>
+          Nouveau jeton
         </button>
-      </form>
+      ) : (
+        // Confirmation dans la page (audit UI) : plus de boîte grise du navigateur. Ce formulaire montre son propre « en cours ».
+        <form action={action} data-sans-envoi="" className={existe && !etat.jeton ? 'b-card jeton-confirmer' : undefined}>
+          {existe && !etat.jeton && <p className="corps" style={{ margin: 0 }}>Un nouveau jeton remplace l’ancien : Claude Desktop devra recevoir le nouveau.</p>}
+          <div className="b-actions">
+            <button className="b-btn b-btn--pri" disabled={enCours} aria-busy={enCours || undefined}>
+              {enCours ? 'Création…' : existe && !etat.jeton ? 'Remplacer le jeton' : 'Nouveau jeton'}
+            </button>
+            {existe && !etat.jeton && (
+              <button className="b-btn b-btn--quiet" type="button" onClick={() => setConfirmer(false)} disabled={enCours}>
+                Garder l’ancien
+              </button>
+            )}
+          </div>
+        </form>
+      )}
       {etat.erreur && <p className="err-msg" role="alert">{etat.erreur}</p>}
       {etat.jeton && (
         <div style={{ marginTop: 12 }}>

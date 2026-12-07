@@ -81,7 +81,7 @@ export function Levier({ c, p, depart, onChange, effet, avis }: { c: Ctl; p: Lev
         </span>
         <span className="b-range" style={{ ['--p' as string]: `${Math.max(0, Math.min(100, pos))}%` }}>
           {Number(r) !== n && posRef >= 0 && posRef <= 100 && <span className="b-tick" style={{ left: `${posRef}%` }} aria-hidden />}
-          <input type="range" min={c.min} max={c.max} step={c.pas} value={Number.isFinite(n) ? n : c.min} onChange={(e) => onChange(Number(e.target.value))} />
+          <input type="range" min={c.min} max={c.max} step={c.pas} value={Number.isFinite(n) ? n : c.min} aria-label={c.label} aria-valuetext={c.f(n)} onChange={(e) => onChange(Number(e.target.value))} />
         </span>
         {bas}
       </label>
